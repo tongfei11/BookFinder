@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
@@ -27,6 +29,7 @@ class InstancesPage extends ConsumerStatefulWidget {
 
 class _InstancesPageState extends ConsumerState<InstancesPage> {
   bool _refreshing = false;
+  bool _probing = false;
 
   @override
   void initState() {
@@ -55,73 +58,263 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     MirrorService.annasArchive: "Anna's Archive",
   };
 
-  static const _serviceSubtitles = {
-    MirrorService.libgen: 'Fast, challenge-free downloads when a mirror is up',
-    MirrorService.zlibrary: 'DiamWall mirrors solve headlessly',
-    MirrorService.welib: 'Cloudflare-gated search, open book pages',
-    MirrorService.annasArchive: 'Reading, details and downloads',
-  };
+  static String _serviceSubtitle(AppLocalizations l10n, MirrorService service) {
+    switch (service) {
+      case MirrorService.libgen:
+        return l10n.mirrorLibgenSubtitle;
+      case MirrorService.zlibrary:
+        return l10n.mirrorZlibSubtitle;
+      case MirrorService.welib:
+        return l10n.mirrorWelibSubtitle;
+      case MirrorService.annasArchive:
+        return l10n.mirrorAnnasSubtitle;
+    }
+  }
 
   Future<void> _refresh() async {
     if (_refreshing) return;
     setState(() => _refreshing = true);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
     try {
       final result = await ref.read(instanceManagerProvider).refresh();
       if (!mounted) return;
       for (final service in _serviceOrder) {
         ref.invalidate(serviceInstancesProvider(service));
       }
+      ref.invalidate(annaArchiveBaseUrlProvider);
       if (!result.hasMirrorList) {
-        // Nothing is known - saying "up to date" would claim the empty
-        // list is SLUM's answer.
         messenger.showSnackBar(SnackBar(
-          content: const Text(
-              'Could not reach open-slum.org - no mirror list available'),
-          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(l10n.mirrorCatalogUnreachable),
+          backgroundColor: errorColor,
         ));
         return;
       }
       messenger.showSnackBar(SnackBar(
         content: Text(result.changes.isEmpty
-            ? 'Mirror list is up to date'
-            : 'Mirror list updated: ${result.changes.length} change(s)'),
+            ? l10n.mirrorListUpToDate
+            : l10n.mirrorListUpdatedCount(result.changes.length)),
         duration: const Duration(seconds: 2),
       ));
     } catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(SnackBar(
-        content: Text('Refresh failed: $e'),
-        backgroundColor: Theme.of(context).colorScheme.error,
+        content: Text(l10n.refreshFailed('$e')),
+        backgroundColor: errorColor,
       ));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
   }
 
+  Future<void> _probeAll() async {
+    if (_probing) return;
+    setState(() => _probing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.probingMirrors),
+      duration: const Duration(seconds: 2),
+    ));
+
+    try {
+      final manager = ref.read(instanceManagerProvider);
+      final batches = await Future.wait([
+        for (final service in _serviceOrder) manager.probeService(service),
+      ]);
+      if (!mounted) return;
+
+      var total = 0;
+      var reachable = 0;
+      for (final batch in batches) {
+        total += batch.length;
+        for (final res in batch.values) {
+          if (res.reachable) reachable++;
+        }
+      }
+
+      for (final service in _serviceOrder) {
+        ref.invalidate(serviceInstancesProvider(service));
+      }
+      ref.invalidate(annaArchiveBaseUrlProvider);
+
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.probeSummary(reachable, total)),
+        duration: const Duration(seconds: 3),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.testingFailed('$e')),
+        backgroundColor: errorColor,
+      ));
+    } finally {
+      if (mounted) setState(() => _probing = false);
+    }
+  }
+
+  Future<void> _showAddCustomMirrorDialog(MirrorService service) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    final controller = TextEditingController();
+
+    final submittedUrl = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        String? validationError;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text(l10n.addServiceMirror(
+                _serviceTitles[service] ?? service.name)),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: InputDecoration(
+                labelText: l10n.urlLabel,
+                hintText: l10n.customMirrorUrlHint,
+                errorText: validationError,
+              ),
+              onSubmitted: (val) {
+                final normalized = normalizeCustomMirrorUrl(val);
+                if (normalized == null) {
+                  setDialogState(() => validationError = l10n.enterValidUrl);
+                } else {
+                  Navigator.pop(dialogContext, normalized);
+                }
+              },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final normalized = normalizeCustomMirrorUrl(controller.text);
+                  if (normalized == null) {
+                    setDialogState(
+                        () => validationError = l10n.enterValidUrl);
+                  } else {
+                    Navigator.pop(dialogContext, normalized);
+                  }
+                },
+                child: Text(l10n.add),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    controller.dispose();
+
+    if (submittedUrl == null || !mounted) return;
+    final manager = ref.read(instanceManagerProvider);
+    final added = await manager.addCustomMirror(service, submittedUrl);
+    if (added == null) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.enterValidUrl),
+        backgroundColor: errorColor,
+      ));
+      return;
+    }
+
+    await manager.probeService(service);
+    if (!mounted) return;
+    ref.invalidate(serviceInstancesProvider(service));
+    ref.invalidate(annaArchiveBaseUrlProvider);
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.mirrorAlreadyExists),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  Future<void> _confirmDeleteCustomMirror(
+    MirrorService service,
+    InstanceView view,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.deleteMirror),
+        content: Text(l10n.deleteMirrorConfirm(view.host)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref
+        .read(instanceManagerProvider)
+        .removeCustomMirror(service, view.host);
+    if (!mounted) return;
+    ref.invalidate(serviceInstancesProvider(service));
+    ref.invalidate(annaArchiveBaseUrlProvider);
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.mirrorDeleted),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final autoMode = ref.watch(instanceAutoModeProvider);
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const TitleText('Mirrors')),
+      appBar: AppBar(
+        title: TitleText(l10n.mirrorsTitle),
+        actions: [
+          IconButton(
+            icon: _probing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.speed_rounded),
+            tooltip: l10n.probeMirrorsTooltip,
+            onPressed: _probing ? null : _probeAll,
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: l10n.reloadHealthData,
+            onPressed: _refreshing ? null : _refresh,
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.only(bottom: 32),
           children: [
-            _buildModeCard(autoMode),
+            _buildModeCard(l10n, autoMode),
             for (final service in _serviceOrder) ...[
-              _sectionHeader(context, service),
-              _serviceList(service, autoMode),
+              _sectionHeader(context, l10n, service),
+              _serviceList(context, l10n, service, autoMode),
             ],
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               child: Text(
-                'Mirror addresses and their status come from open-slum.org '
-                'and refresh automatically. A mirror reported DOWN is never '
-                'contacted.',
-                style: TextStyle(fontSize: 12),
+                l10n.mirrorFooterNote,
+                style: const TextStyle(fontSize: 12),
               ),
             ),
           ],
@@ -130,7 +323,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
-  Widget _buildModeCard(bool autoMode) {
+  Widget _buildModeCard(AppLocalizations l10n, bool autoMode) {
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: SwitchListTile(
@@ -142,35 +335,56 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
             ref.invalidate(serviceInstancesProvider(service));
           }
         },
-        title: const Text('Automatic mirror order'),
+        title: Text(l10n.automaticMirrorOrder),
         subtitle: Text(autoMode
-            ? 'Easiest protection first, then fastest. Recommended.'
-            : 'Manual: use the arrows to set your own order.'),
+            ? l10n.automaticMirrorOrderSubtitle
+            : l10n.manualMirrorOrderSubtitle),
         secondary: Icon(autoMode ? Icons.auto_awesome : Icons.touch_app),
       ),
     );
   }
 
-  Widget _sectionHeader(BuildContext context, MirrorService service) {
+  Widget _sectionHeader(
+    BuildContext context,
+    AppLocalizations l10n,
+    MirrorService service,
+  ) {
+    final title = _serviceTitles[service] ?? service.name;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(16, 18, 8, 4),
+      child: Row(
         children: [
-          Text(
-            _serviceTitles[service] ?? service.name,
-            style: Theme.of(context).textTheme.titleMedium,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  _serviceSubtitle(l10n, service),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
-          Text(
-            _serviceSubtitles[service] ?? '',
-            style: Theme.of(context).textTheme.bodySmall,
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline, size: 22),
+            tooltip: l10n.addServiceMirror(title),
+            onPressed: () => _showAddCustomMirrorDialog(service),
           ),
         ],
       ),
     );
   }
 
-  Widget _serviceList(MirrorService service, bool autoMode) {
+  Widget _serviceList(
+    BuildContext context,
+    AppLocalizations l10n,
+    MirrorService service,
+    bool autoMode,
+  ) {
     final async = ref.watch(serviceInstancesProvider(service));
 
     return async.when(
@@ -179,9 +393,8 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           return ListTile(
             dense: true,
             leading: const Icon(Icons.cloud_off),
-            title: const Text('No mirrors reported'),
-            subtitle: const Text(
-                'open-slum.org has no entry (yet) or could not be reached.'),
+            title: Text(l10n.noMirrorsReported),
+            subtitle: Text(l10n.noMirrorsReportedSubtitle),
             trailing: IconButton(
               icon: const Icon(Icons.refresh),
               onPressed: _refresh,
@@ -191,7 +404,8 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         return Column(
           children: [
             for (var i = 0; i < views.length; i++)
-              _mirrorTile(service, views[i], i, views.length, autoMode),
+              _mirrorTile(context, l10n, service, views[i], i, views.length,
+                  autoMode),
           ],
         );
       },
@@ -202,45 +416,75 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       error: (error, _) => ListTile(
         dense: true,
         leading: const Icon(Icons.error_outline),
-        title: const Text('Could not load mirrors'),
+        title: Text(l10n.couldNotLoadMirrors),
         subtitle: Text('$error'),
       ),
     );
   }
 
-  Widget _mirrorTile(MirrorService service, InstanceView view, int index,
-      int total, bool autoMode) {
+  Widget _mirrorTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    MirrorService service,
+    InstanceView view,
+    int index,
+    int total,
+    bool autoMode,
+  ) {
     final site = view.site;
-    final down = site.isDown;
+    final down = view.isDown;
+    final probe = view.probeResult;
+    final protectionText = LocalizedErrors.protectionLabel(l10n, site.protection);
+    final effectiveHost = probe?.reachable == true && probe?.finalOrigin != null
+        ? Uri.tryParse(probe!.finalOrigin!)?.host
+        : null;
+
+    final metaParts = <String>[
+      if (view.isCustom) l10n.customPinnedBadge,
+      LocalizedErrors.slumStatusLabel(l10n, site.status),
+      if (protectionText.isNotEmpty) protectionText,
+      if (probe?.latencyMs != null)
+        '${probe!.latencyMs}ms'
+      else if (site.latencyMs != null)
+        '${site.latencyMs}ms',
+      if (effectiveHost != null &&
+          effectiveHost.toLowerCase() != site.host.toLowerCase())
+        '-> $effectiveHost',
+      if (view.isCircuitOpen) l10n.circuitTrippedBadge,
+      if (view.isLocallyUnreachable) l10n.locallyUnreachableBadge,
+      if (down) l10n.reportedDownNeverContacted,
+    ];
 
     return Opacity(
       opacity: down ? 0.55 : 1,
       child: ListTile(
         dense: true,
-        leading: _statusDot(site.status),
+        leading: _statusDot(view),
         title: Text(
           site.host,
           style: TextStyle(
+            fontWeight: view.isCustom ? FontWeight.bold : FontWeight.normal,
             decoration: down ? TextDecoration.lineThrough : null,
           ),
         ),
         subtitle: Text(
-          [
-            site.status.name.toUpperCase(),
-            if (site.protection != Protection.none) site.protection.label,
-            if (site.latencyMs != null) '${site.latencyMs}ms',
-            if (down) 'reported down - never contacted',
-          ].join(' · '),
+          metaParts.join(' · '),
           style: const TextStyle(fontSize: 12),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (view.isCustom)
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 20),
+                tooltip: l10n.deleteMirrorTooltip,
+                onPressed: () => _confirmDeleteCustomMirror(service, view),
+              ),
             if (!autoMode) ...[
               IconButton(
                 icon: const Icon(Icons.keyboard_arrow_up),
                 iconSize: 20,
-                tooltip: 'Move up',
+                tooltip: l10n.moveUp,
                 onPressed: index == 0
                     ? null
                     : () async {
@@ -253,7 +497,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
               IconButton(
                 icon: const Icon(Icons.keyboard_arrow_down),
                 iconSize: 20,
-                tooltip: 'Move down',
+                tooltip: l10n.moveDown,
                 onPressed: index == total - 1
                     ? null
                     : () async {
@@ -281,8 +525,17 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
-  Widget _statusDot(SlumStatus status) {
-    final (color, icon) = switch (status) {
+  Widget _statusDot(InstanceView view) {
+    if (view.isCustom) {
+      return const Icon(Icons.push_pin, color: Colors.blue);
+    }
+    if (view.isCircuitOpen || view.isLocallyUnreachable) {
+      return const Icon(Icons.block, color: Colors.redAccent);
+    }
+    if (view.probeResult?.reachable == true) {
+      return const Icon(Icons.check_circle, color: Colors.green);
+    }
+    final (color, icon) = switch (view.site.status) {
       SlumStatus.up => (Colors.green, Icons.check_circle),
       SlumStatus.degraded => (Colors.orange, Icons.error_outline),
       SlumStatus.protected => (Colors.blue, Icons.shield),

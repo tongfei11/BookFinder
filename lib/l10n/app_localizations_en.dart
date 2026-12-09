@@ -770,4 +770,288 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get whatsNewFeatureCovers =>
       'Missing LibGen covers are fetched from the book\'s detail page.';
+
+  @override
+  String get mirrorsTitle => 'Mirrors';
+
+  @override
+  String get automaticMirrorOrder => 'Automatic mirror order';
+
+  @override
+  String get automaticMirrorOrderSubtitle =>
+      'Easiest protection first, then fastest reachable mirror. Recommended.';
+
+  @override
+  String get manualMirrorOrderSubtitle =>
+      'Manual: use the arrows to set your own order.';
+
+  @override
+  String get mirrorLibgenSubtitle =>
+      'Fast, challenge-free downloads when a mirror is up';
+
+  @override
+  String get mirrorZlibSubtitle => 'DiamWall mirrors solve headlessly';
+
+  @override
+  String get mirrorWelibSubtitle => 'Cloudflare-gated search, open book pages';
+
+  @override
+  String get mirrorAnnasSubtitle => 'Reading, details and downloads';
+
+  @override
+  String get mirrorListUpToDate => 'Mirror list is up to date';
+
+  @override
+  String mirrorListUpdatedCount(int count) {
+    return 'Mirror list updated: $count change(s)';
+  }
+
+  @override
+  String get mirrorCatalogUnreachable =>
+      'Could not reach mirror directories - no mirror list available';
+
+  @override
+  String refreshFailed(String error) {
+    return 'Refresh failed: $error';
+  }
+
+  @override
+  String get noMirrorsReported => 'No mirrors reported';
+
+  @override
+  String get noMirrorsReportedSubtitle =>
+      'Directory has no entry (yet) or could not be reached.';
+
+  @override
+  String get couldNotLoadMirrors => 'Could not load mirrors';
+
+  @override
+  String get reportedDownNeverContacted => 'reported down - never contacted';
+
+  @override
+  String get mirrorFooterNote =>
+      'Mirror addresses come from open-slum.org, open-slum.pages.dev, Awesome-Zlibrary, and your custom pins. Down or tripped mirrors are skipped automatically.';
+
+  @override
+  String get moveUp => 'Move up';
+
+  @override
+  String get moveDown => 'Move down';
+
+  @override
+  String get probeMirrorsTooltip => 'Probe local mirror connectivity';
+
+  @override
+  String get probingMirrors => 'Testing mirror connectivity…';
+
+  @override
+  String probeSummary(int reachable, int total) {
+    return 'Probed $reachable/$total mirrors reachable locally';
+  }
+
+  @override
+  String get customPinnedBadge => 'Pinned';
+
+  @override
+  String get circuitTrippedBadge => 'Cooldown';
+
+  @override
+  String get locallyUnreachableBadge => 'Blocked';
+
+  @override
+  String get protectionDiamwall => 'DiamWall';
+
+  @override
+  String get protectionDdosGuard => 'DDoS-Guard';
+
+  @override
+  String get protectionCloudflare => 'Cloudflare';
+
+  @override
+  String get protectionUnknown => 'Protected';
+
+  @override
+  String get slumStatusUp => 'UP';
+
+  @override
+  String get slumStatusProtected => 'PROTECTED';
+
+  @override
+  String get slumStatusDegraded => 'DEGRADED';
+
+  @override
+  String get slumStatusDown => 'DOWN';
+
+  @override
+  String get slumStatusUnknown => 'UNKNOWN';
+
+  @override
+  String get searchHint => 'Search';
+
+  @override
+  String get filterTypeLabel => 'Type';
+
+  @override
+  String get filterSortLabel => 'Sort by';
+
+  @override
+  String get filterFileTypeLabel => 'File type';
+
+  @override
+  String get filterLanguageLabel => 'Language';
+
+  @override
+  String get filterYearLabel => 'Year Published';
+
+  @override
+  String get filterAll => 'All';
+
+  @override
+  String get filterLanguageChinese => '中文 (Chinese)';
+
+  @override
+  String get syncTraditionalSimplified => 'Sync Simp/Trad';
+
+  @override
+  String get syncTraditionalSimplifiedHint =>
+      'Also match Traditional/Simplified Chinese variants';
+
+  @override
+  String get clearFilters => 'Clear filters';
+
+  @override
+  String get streamingSearching => 'Searching enabled catalogs concurrently…';
+
+  @override
+  String get providerStatusSearching => 'Searching';
+
+  @override
+  String providerStatusResults(int count) {
+    return '$count';
+  }
+
+  @override
+  String get providerStatusFailed => 'Failed';
+
+  @override
+  String providerStatusRateLimited(int seconds) {
+    return 'Limit (${seconds}s)';
+  }
+
+  @override
+  String activeFiltersBar(String summary) {
+    return 'Filters: $summary';
+  }
+
+  @override
+  String get exportBackupTitle => 'Export Backup';
+
+  @override
+  String get exportBackupSubtitle => 'Save data to a file';
+
+  @override
+  String get importBackupTitle => 'Import Backup';
+
+  @override
+  String get importBackupSubtitle => 'Restore data from a file';
+
+  @override
+  String get downloadsHeader => 'Downloads';
+
+  @override
+  String get downloadVerify => 'Verify';
+
+  @override
+  String get downloadStatusQueued => 'Queued';
+
+  @override
+  String get downloadStatusFetchingMirrors => 'Getting mirrors...';
+
+  @override
+  String get downloadStatusDownloadingMirrors => 'Finding mirror...';
+
+  @override
+  String get downloadStatusDownloading => 'Downloading';
+
+  @override
+  String get downloadStatusPaused => 'Paused';
+
+  @override
+  String get downloadStatusVerifying => 'Verifying';
+
+  @override
+  String get downloadStatusCompleted => 'Completed';
+
+  @override
+  String get downloadStatusFailed => 'Failed';
+
+  @override
+  String get downloadStatusCancelled => 'Cancelled';
+
+  @override
+  String get errorTitleNoInternet => 'No Internet Connection';
+
+  @override
+  String get errorTitleCloudflare => 'Access Blocked';
+
+  @override
+  String get errorTitleForbidden => 'Access Forbidden';
+
+  @override
+  String get errorTitleTimeout => 'Connection Timed Out';
+
+  @override
+  String get errorTitleServerUnavailable => 'Service Unavailable';
+
+  @override
+  String get errorTitleRateLimited => 'Too Many Requests';
+
+  @override
+  String get errorTitleDns => 'DNS Resolution Failed';
+
+  @override
+  String get errorTitleSsl => 'Secure Connection Failed';
+
+  @override
+  String get errorTitleUnknown => 'Something Went Wrong';
+
+  @override
+  String errorMsgRateLimited(int seconds) {
+    return 'Too many requests (HTTP 429). Cooling down for ${seconds}s without hammering mirrors.';
+  }
+
+  @override
+  String get errorSolutionRateLimited =>
+      '• Wait for the cooldown timer to finish\n• Try selecting an alternate source (LibGen or Z-Library)\n• Avoid rapid repeated searches';
+
+  @override
+  String get errorSolutionNoInternet =>
+      '• Check Wi-Fi or mobile data connectivity\n• If behind a proxy or VPN, confirm it is active';
+
+  @override
+  String get errorSolutionCloudflare =>
+      '• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked';
+
+  @override
+  String get errorSolutionTimeout =>
+      '• Probe mirrors in Settings > Mirrors to skip timed-out hosts\n• Add a reachable custom mirror in Settings > Mirrors';
+
+  @override
+  String get errorSolutionDns =>
+      '• Domain may be unreachable or DNS-poisoned on this network\n• Probe mirrors or add a custom mirror in Settings > Mirrors';
+
+  @override
+  String get suggestedSolutions => 'Suggested Solutions';
+
+  @override
+  String technicalDetailsLabel(String details) {
+    return 'Error: $details';
+  }
+
+  @override
+  String get mirrorAlreadyExists => 'Mirror pinned with top priority';
+
+  @override
+  String get customMirrorUrlHint =>
+      'e.g. z-lib.example.com or https://mirror.example';
 }

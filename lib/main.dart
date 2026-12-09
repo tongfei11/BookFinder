@@ -50,7 +50,8 @@ import 'package:openlib/state/state.dart'
         selectedSortState,
         selectedFileTypeState,
         selectedLanguageState,
-        selectedYearState;
+        selectedYearState,
+        syncTraditionalSimplifiedProvider;
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,6 +95,12 @@ void main(List<String> args) async {
           0
       ? false
       : true;
+
+  final syncS2TRaw = await dataBase
+      .getPreference('syncTraditionalSimplified')
+      .catchError((e) => null);
+  final bool syncTraditionalSimplified =
+      syncS2TRaw == 1 || syncS2TRaw == true;
 
   // Stored as 0 = off; anything else (or missing) = headless on.
   bool backgroundVerification = await dataBase
@@ -203,6 +210,8 @@ void main(List<String> args) async {
         selectedFileTypeState.overrideWith((ref) => savedFileType),
         selectedLanguageState.overrideWith((ref) => savedLanguage),
         selectedYearState.overrideWith((ref) => savedYear),
+        syncTraditionalSimplifiedProvider
+            .overrideWith((ref) => syncTraditionalSimplified),
       ],
       child: MyApp(
         onboardingCompleted: onboardingCompleted,

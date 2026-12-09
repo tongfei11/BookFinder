@@ -1,30 +1,61 @@
 {
   "readerForFormat": "Lector de {format}",
-  "@readerForFormat": {"description": "Reader selection setting: readerForFormat", "placeholders": {"format": {"type": "String"}}},
+  "@readerForFormat": {
+    "description": "Reader selection setting: readerForFormat",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
   "builtInReader": "Lector integrado",
-  "@builtInReader": {"description": "Reader selection setting: builtInReader"},
+  "@builtInReader": {
+    "description": "Reader selection setting: builtInReader"
+  },
   "askEveryTime": "Preguntar siempre",
-  "@askEveryTime": {"description": "Reader selection setting: askEveryTime"},
+  "@askEveryTime": {
+    "description": "Reader selection setting: askEveryTime"
+  },
   "systemDefaultReader": "Aplicación predeterminada del sistema",
-  "@systemDefaultReader": {"description": "Reader selection setting: systemDefaultReader"},
+  "@systemDefaultReader": {
+    "description": "Reader selection setting: systemDefaultReader"
+  },
   "readerSaveFailed": "No se pudo guardar el lector. Inténtalo de nuevo.",
-  "@readerSaveFailed": {"description": "Reader selection setting: readerSaveFailed"},
+  "@readerSaveFailed": {
+    "description": "Reader selection setting: readerSaveFailed"
+  },
   "readerLoadFailed": "No se pudo cargar el lector. Toca para reintentar.",
-  "@readerLoadFailed": {"description": "Reader selection setting: readerLoadFailed"},
+  "@readerLoadFailed": {
+    "description": "Reader selection setting: readerLoadFailed"
+  },
   "readerListFailed": "No se pudieron listar los lectores instalados.",
-  "@readerListFailed": {"description": "Reader selection setting: readerListFailed"},
+  "@readerListFailed": {
+    "description": "Reader selection setting: readerListFailed"
+  },
   "readerListLoading": "Cargando lectores instalados…",
-  "@readerListLoading": {"description": "Reader selection setting: readerListLoading"},
+  "@readerListLoading": {
+    "description": "Reader selection setting: readerListLoading"
+  },
   "readerOpenHint": "Se usa al tocar Abrir.",
-  "@readerOpenHint": {"description": "Reader selection setting: readerOpenHint"},
+  "@readerOpenHint": {
+    "description": "Reader selection setting: readerOpenHint"
+  },
   "readerLoading": "Cargando lector…",
-  "@readerLoading": {"description": "Reader selection setting: readerLoading"},
+  "@readerLoading": {
+    "description": "Reader selection setting: readerLoading"
+  },
   "readerUnavailable": "Lector no disponible",
-  "@readerUnavailable": {"description": "Reader selection setting: readerUnavailable"},
+  "@readerUnavailable": {
+    "description": "Reader selection setting: readerUnavailable"
+  },
   "readerOpenFailed": "No se pudo abrir el lector seleccionado. Elige otro en Ajustes.",
-  "@readerOpenFailed": {"description": "Reader selection setting: readerOpenFailed"},
+  "@readerOpenFailed": {
+    "description": "Reader selection setting: readerOpenFailed"
+  },
   "noDescriptionAvailable": "No hay descripción disponible",
-  "@noDescriptionAvailable": {"description": "Shown when the book source has no description"},
+  "@noDescriptionAvailable": {
+    "description": "Shown when the book source has no description"
+  },
   "searchSource": "Fuente de búsqueda",
   "automaticSource": "Automático (fuentes activadas)",
   "@@locale": "es",
@@ -251,5 +282,90 @@
   "whatsNewContinue": "Continuar",
   "whatsNewFeatureSpeed": "Las descargas empiezan más rápido: sin sondear mirrors, servidores rápidos primero y las puertas IPFS lentas al final.",
   "whatsNewFeatureSourceLabels": "Cada resultado de búsqueda y cada descarga muestra ahora de qué catálogo proviene.",
-  "whatsNewFeatureCovers": "Las portadas de LibGen que faltan se obtienen de la página de detalle del libro."
+  "whatsNewFeatureCovers": "Las portadas de LibGen que faltan se obtienen de la página de detalle del libro.",
+  "mirrorsTitle": "Espejos",
+  "automaticMirrorOrder": "Orden automático de espejos",
+  "automaticMirrorOrderSubtitle": "Primero protección más simple, luego el espejo accesible más rápido. Recomendado.",
+  "manualMirrorOrderSubtitle": "Manual: usa las flechas para fijar tu propio orden.",
+  "mirrorLibgenSubtitle": "Descargas rápidas sin verificación cuando hay un espejo activo",
+  "mirrorZlibSubtitle": "Los espejos DiamWall se resuelven en segundo plano",
+  "mirrorWelibSubtitle": "Búsqueda protegida por Cloudflare, páginas abiertas",
+  "mirrorAnnasSubtitle": "Lectura, detalles y descargas",
+  "mirrorListUpToDate": "La lista de espejos está actualizada",
+  "mirrorListUpdatedCount": "Lista de espejos actualizada: {count} cambio(s)",
+  "mirrorCatalogUnreachable": "No se pudo acceder a los directorios de espejos",
+  "refreshFailed": "Error al actualizar: {error}",
+  "noMirrorsReported": "Sin espejos disponibles",
+  "noMirrorsReportedSubtitle": "El directorio no tiene entradas o es inaccesible.",
+  "couldNotLoadMirrors": "No se pudieron cargar los espejos",
+  "reportedDownNeverContacted": "caído · omitido",
+  "mirrorFooterNote": "Los espejos provienen de open-slum.org, open-slum.pages.dev, Awesome-Zlibrary y tus espejos fijados.",
+  "moveUp": "Subir",
+  "moveDown": "Bajar",
+  "probeMirrorsTooltip": "Probar conectividad local",
+  "probingMirrors": "Probando conectividad de espejos…",
+  "probeSummary": "{reachable}/{total} espejos accesibles localmente",
+  "customPinnedBadge": "Fijado",
+  "circuitTrippedBadge": "Enfriando",
+  "locallyUnreachableBadge": "Bloqueado",
+  "protectionDiamwall": "DiamWall",
+  "protectionDdosGuard": "DDoS-Guard",
+  "protectionCloudflare": "Cloudflare",
+  "protectionUnknown": "Protegido",
+  "slumStatusUp": "ACTIVO",
+  "slumStatusProtected": "PROTEGIDO",
+  "slumStatusDegraded": "INESTABLE",
+  "slumStatusDown": "CAÍDO",
+  "slumStatusUnknown": "DESCONOCIDO",
+  "searchHint": "Buscar",
+  "filterTypeLabel": "Tipo",
+  "filterSortLabel": "Ordenar por",
+  "filterFileTypeLabel": "Formato",
+  "filterLanguageLabel": "Idioma",
+  "filterYearLabel": "Año de publicación",
+  "filterAll": "Todos",
+  "filterLanguageChinese": "中文 (Chino)",
+  "syncTraditionalSimplified": "Simp/Trad",
+  "syncTraditionalSimplifiedHint": "Buscar variantes en chino simplificado y tradicional",
+  "clearFilters": "Limpiar filtros",
+  "streamingSearching": "Buscando fuentes habilitadas en paralelo…",
+  "providerStatusSearching": "Buscando",
+  "providerStatusResults": "{count}",
+  "providerStatusFailed": "Error",
+  "providerStatusRateLimited": "Límite ({seconds}s)",
+  "activeFiltersBar": "Filtros: {summary}",
+  "exportBackupTitle": "Exportar copia",
+  "exportBackupSubtitle": "Guardar datos en un archivo",
+  "importBackupTitle": "Importar copia",
+  "importBackupSubtitle": "Restaurar datos desde un archivo",
+  "downloadsHeader": "Descargas",
+  "downloadVerify": "Verificar",
+  "downloadStatusQueued": "En cola",
+  "downloadStatusFetchingMirrors": "Buscando espejos…",
+  "downloadStatusDownloadingMirrors": "Resolviendo enlace…",
+  "downloadStatusDownloading": "Descargando",
+  "downloadStatusPaused": "Pausado",
+  "downloadStatusVerifying": "Verificando",
+  "downloadStatusCompleted": "Completado",
+  "downloadStatusFailed": "Error",
+  "downloadStatusCancelled": "Cancelado",
+  "errorTitleNoInternet": "Sin conexión a Internet",
+  "errorTitleCloudflare": "Acceso bloqueado",
+  "errorTitleForbidden": "Acceso denegado",
+  "errorTitleTimeout": "Tiempo de espera agotado",
+  "errorTitleServerUnavailable": "Servicio no disponible",
+  "errorTitleRateLimited": "Demasiadas solicitudes (429)",
+  "errorTitleDns": "Error de resolución DNS",
+  "errorTitleSsl": "Error de conexión segura",
+  "errorTitleUnknown": "Algo salió mal",
+  "errorMsgRateLimited": "Demasiadas solicitudes (HTTP 429). Esperando {seconds}s.",
+  "errorSolutionRateLimited": "• Espere a que finalice el tiempo de espera\n• Cambie temporalmente a otra fuente arriba\n• Evite búsquedas repetidas rápidas",
+  "errorSolutionNoInternet": "• Compruebe Wi-Fi o datos móviles\n• Si usa proxy/VPN, verifique la conexión",
+  "errorSolutionCloudflare": "• Pulse Verificar en navegador abajo\n• Pruebe otro espejo en Ajustes > Espejos",
+  "errorSolutionTimeout": "• Pruebe la conectividad en Ajustes > Espejos\n• Añada un espejo personalizado accesible",
+  "errorSolutionDns": "• Dominio posiblemente bloqueado o con fallo DNS\n• Pruebe espejos o añada uno personalizado",
+  "suggestedSolutions": "Soluciones sugeridas",
+  "technicalDetailsLabel": "Error: {details}",
+  "mirrorAlreadyExists": "Espejo fijado con máxima prioridad",
+  "customMirrorUrlHint": "ej. z-lib.example.com o https://mirror.example"
 }

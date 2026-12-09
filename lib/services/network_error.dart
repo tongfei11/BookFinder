@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/services/logger.dart';
 
 // Enum for categorized network error types
@@ -32,6 +33,7 @@ class NetworkError implements Exception {
   final String? technicalDetails;
   final String? rawResponseBody;
   final String? blockedUrl; // URL that was blocked (for opening in browser)
+  final int? retryAfterSeconds;
 
   NetworkError({
     required this.type,
@@ -40,6 +42,7 @@ class NetworkError implements Exception {
     this.technicalDetails,
     this.rawResponseBody,
     this.blockedUrl,
+    this.retryAfterSeconds,
   });
 
   @override
@@ -55,6 +58,19 @@ class NetworkError implements Exception {
     // which stripped the type and the blockedUrl - and silently disabled
     // the webview capture that [searchBooks] and [bookInfo] gate on it.
     if (error is NetworkError) return error;
+
+    if (error is ProviderRateLimitException) {
+      final seconds = error.retryAfter.inSeconds;
+      return NetworkError(
+        type: NetworkErrorType.rateLimited,
+        userMessage: "Too many requests. Please wait $seconds seconds.",
+        solution:
+            "• Wait for the cooldown timer to finish\n• Try another catalog source\n• Avoid rapid repeated requests",
+        technicalDetails: error.toString(),
+        blockedUrl: error.mirrorUrl,
+        retryAfterSeconds: seconds,
+      );
+    }
 
     // Log technical details for debugging
     logger.error(
@@ -133,6 +149,21 @@ class NetworkError implements Exception {
         "hasResponseBody": responseBody != null,
       },
     );
+
+    if (error is NetworkError) return error;
+
+    if (error is ProviderRateLimitException) {
+      final seconds = error.retryAfter.inSeconds;
+      return NetworkError(
+        type: NetworkErrorType.rateLimited,
+        userMessage: "Too many requests. Please wait $seconds seconds.",
+        solution:
+            "• Wait for the cooldown timer to finish\n• Try another catalog source\n• Avoid rapid repeated requests",
+        technicalDetails: error.toString(),
+        blockedUrl: error.mirrorUrl,
+        retryAfterSeconds: seconds,
+      );
+    }
 
     // Handle TimeoutException
     if (error is TimeoutException) {
@@ -566,29 +597,32 @@ class NetworkError implements Exception {
 class ConnectivityChecker {
   static final AppLogger _logger = AppLogger();
 
-  // Quick check if device can reach the internet
+  static const List<String> _probeHosts = [
+    'www.baidu.com',
+    'dns.alidns.com',
+    'cloudflare.com',
+  ];
+
+  // Quick check if device can reach the internet using China-accessible hosts.
   static Future<bool> hasInternetConnection() async {
-    try {
-      final result = await InternetAddress.lookup("google.com");
-      final hasConnection =
-          result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-      _logger.debug(
-        "Internet connectivity check",
-        tag: "Connectivity",
-        metadata: {"hasConnection": hasConnection},
-      );
-      return hasConnection;
-    } on SocketException {
-      _logger.debug("No internet connection detected", tag: "Connectivity");
-      return false;
-    } catch (e) {
-      _logger.debug(
-        "Connectivity check failed",
-        tag: "Connectivity",
-        metadata: {"error": e.toString()},
-      );
-      return false;
+    for (final host in _probeHosts) {
+      try {
+        final result = await InternetAddress.lookup(host)
+            .timeout(const Duration(seconds: 3));
+        if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
+          _logger.debug(
+            "Internet connectivity check",
+            tag: "Connectivity",
+            metadata: {"hasConnection": true, "host": host},
+          );
+          return true;
+        }
+      } catch (_) {
+        // Try next connectivity host.
+      }
     }
+    _logger.debug("No internet connection detected", tag: "Connectivity");
+    return false;
   }
 
   // Check if a specific host is reachable

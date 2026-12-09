@@ -5,6 +5,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/mirrors/custom_mirror.dart';
+import 'package:openlib/bookfinder/mirrors/mirror_circuit_breaker.dart';
+import 'package:openlib/bookfinder/mirrors/mirror_prober.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/slum_catalogue.dart';
@@ -13,9 +16,13 @@ import 'package:openlib/services/slum_catalogue.dart';
 // callers keep importing only this file.
 export 'package:openlib/services/slum_catalogue.dart'
     show MirrorService, SlumStatus, SlumSite, Protection, ProtectionRank;
+export 'package:openlib/bookfinder/mirrors/custom_mirror.dart';
+export 'package:openlib/bookfinder/mirrors/mirror_circuit_breaker.dart';
+export 'package:openlib/bookfinder/mirrors/mirror_prober.dart';
 
 /// One mirror as the settings screen shows it: the SLUM reading plus the
-/// user's own enable/disable choice.
+/// user's own enable/disable choice, custom pinning state, probe result,
+/// and circuit breaker state.
 @immutable
 class InstanceView {
   final SlumSite site;
@@ -27,11 +34,36 @@ class InstanceView {
   /// the UI while still carrying the user's own on/off choice.
   final bool enabled;
 
-  const InstanceView({required this.site, required this.enabled});
+  /// True when added manually by the user; pinned to top and exempt from
+  /// automatic downgrades/circuit breaking.
+  final bool isCustom;
 
-  bool get isDown => site.isDown;
+  /// Latest local probe result for this mirror, if tested.
+  final ProbeResult? probeResult;
+
+  /// True when temporarily tripped by consecutive network/517 failures.
+  final bool isCircuitOpen;
+
+  const InstanceView({
+    required this.site,
+    required this.enabled,
+    this.isCustom = false,
+    this.probeResult,
+    this.isCircuitOpen = false,
+  });
+
+  bool get isDown => !isCustom && site.isDown;
   String get host => site.host;
   String get url => site.url;
+
+  /// Effective origin after Z-Library redirect tracking when reachable.
+  String get effectiveUrl =>
+      (probeResult?.reachable == true && probeResult?.finalOrigin != null)
+          ? probeResult!.finalOrigin!
+          : site.url;
+
+  bool get isLocallyUnreachable =>
+      !isCustom && (probeResult?.isUnreachableLocally ?? false);
 }
 
 /// Outcome of a mirror-list refresh: what changed, and whether the app
@@ -67,20 +99,39 @@ class InstanceManager {
 
   InstanceManager._internal()
       : _catalogue = SlumCatalogue(store: DbPreferenceStore()),
-        _store = DbPreferenceStore();
+        _store = DbPreferenceStore(),
+        _prober = MirrorProber(),
+        _breaker = MirrorCircuitBreaker.instance,
+        _autoProbeOnRefresh = true;
 
-  /// Tests build their own with an injected catalogue/store.
-  InstanceManager.forTest({SlumCatalogue? catalogue, PreferenceStore? store})
-      : _catalogue = catalogue ?? SlumCatalogue(),
-        _store = store;
+  /// Tests build their own with an injected catalogue/store/prober/breaker.
+  InstanceManager.forTest({
+    SlumCatalogue? catalogue,
+    PreferenceStore? store,
+    MirrorProber? prober,
+    MirrorCircuitBreaker? breaker,
+    bool autoProbeOnRefresh = false,
+  })  : _catalogue = catalogue ?? SlumCatalogue(),
+        _store = store,
+        _prober = prober ?? MirrorProber(),
+        _breaker = breaker ?? MirrorCircuitBreaker(),
+        _autoProbeOnRefresh = autoProbeOnRefresh;
 
   final SlumCatalogue _catalogue;
   final PreferenceStore? _store;
+  final MirrorProber _prober;
+  final MirrorCircuitBreaker _breaker;
+  final bool _autoProbeOnRefresh;
   final AppLogger _logger = AppLogger();
+  final Map<String, ProbeResult> _probeResults = {};
 
   static const String _autoModeKey = 'instance_auto_mode';
   static const String _orderKey = 'instance_manual_order';
   static const String _disabledKey = 'instance_disabled_hosts';
+  static const String _customMirrorsKey = 'instance_custom_mirrors';
+
+  MirrorCircuitBreaker get circuitBreaker => _breaker;
+  MirrorProber get prober => _prober;
 
   /// Auto mode is the default: the user asked for the app to pick the
   /// easiest mirror itself and only reorder by hand if they opt in.
@@ -172,33 +223,199 @@ class InstanceManager {
   }
 
   // ------------------------------------------------------------------
+  // Custom mirrors (pinned priority, exempt from auto-downgrade).
+  // ------------------------------------------------------------------
+
+  Future<Map<String, List<CustomMirror>>> _readCustomMirrorsMap() async {
+    try {
+      final raw = await _store?.read(_customMirrorsKey);
+      if (raw is! String || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final result = <String, List<CustomMirror>>{};
+      for (final entry in decoded.entries) {
+        if (entry.value is! List) continue;
+        final list = <CustomMirror>[];
+        for (final item in entry.value as List) {
+          if (item is Map<String, dynamic>) {
+            final mirror = CustomMirror.fromJson(item);
+            if (mirror != null) list.add(mirror);
+          }
+        }
+        result[entry.key] = list;
+      }
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _writeCustomMirrorsMap(Map<String, List<CustomMirror>> map) async {
+    final encoded = {
+      for (final entry in map.entries)
+        entry.key: [for (final m in entry.value) m.toJson()],
+    };
+    await _store?.write(_customMirrorsKey, jsonEncode(encoded));
+  }
+
+  Future<List<CustomMirror>> customMirrors(MirrorService service) async {
+    final map = await _readCustomMirrorsMap();
+    final list = map[service.name] ?? const [];
+    _breaker.setCustomHosts(service, {for (final m in list) m.host});
+    return list;
+  }
+
+  Future<CustomMirror?> addCustomMirror(
+    MirrorService service,
+    String rawUrl,
+  ) async {
+    final normalized = normalizeCustomMirrorUrl(rawUrl);
+    if (normalized == null) return null;
+
+    final host = mirrorAuthorityForUrl(normalized);
+    final map = await _readCustomMirrorsMap();
+    final list = List<CustomMirror>.from(map[service.name] ?? const []);
+    final entry = CustomMirror(
+      service: service,
+      url: normalized,
+      host: host,
+      enabled: true,
+      addedAt: DateTime.now(),
+    );
+
+    list.removeWhere((m) => m.host == host);
+    list.insert(0, entry);
+    map[service.name] = list;
+    await _writeCustomMirrorsMap(map);
+    await setEnabled(service, host, true);
+    _breaker.setCustomHosts(service, {for (final m in list) m.host});
+    _breaker.recordSuccess(service, host);
+    return entry;
+  }
+
+  Future<void> removeCustomMirror(MirrorService service, String host) async {
+    final target = host.toLowerCase();
+    final map = await _readCustomMirrorsMap();
+    final list = List<CustomMirror>.from(map[service.name] ?? const []);
+    list.removeWhere((m) => m.host == target);
+    map[service.name] = list;
+    await _writeCustomMirrorsMap(map);
+    _breaker.setCustomHosts(service, {for (final m in list) m.host});
+  }
+
+  // ------------------------------------------------------------------
+  // Local probing & health cache.
+  // ------------------------------------------------------------------
+
+  static String _probeKey(MirrorService service, String host) =>
+      '${service.name}:${host.toLowerCase()}';
+
+  ProbeResult? probeResultFor(MirrorService service, String hostOrUrl) {
+    final key = hostOrUrl.contains('://')
+        ? mirrorAuthorityForUrl(hostOrUrl)
+        : hostOrUrl.toLowerCase();
+    return _probeResults[_probeKey(service, key)];
+  }
+
+  Future<Map<String, ProbeResult>> probeService(
+    MirrorService service, {
+    bool forceCatalogue = false,
+  }) async {
+    final customList = await customMirrors(service);
+    final catalogueSites =
+        await _catalogue.sites(service, force: forceCatalogue);
+
+    final byAuthority = <String, SlumSite>{};
+    for (final c in customList) {
+      byAuthority[mirrorAuthorityForUrl(c.url, fallbackHost: c.host)] =
+          c.toSlumSite();
+    }
+    for (final s in catalogueSites) {
+      final key = mirrorAuthorityForUrl(s.url, fallbackHost: s.host);
+      if (!byAuthority.containsKey(key) && !s.isDown) {
+        byAuthority[key] = s;
+      }
+    }
+
+    final batch =
+        await _prober.probeBatch(service, byAuthority.values.toList());
+    for (final entry in batch.entries) {
+      _probeResults[_probeKey(service, entry.key)] = entry.value;
+    }
+    return batch;
+  }
+
+  Future<void> probeAll({bool forceCatalogue = false}) async {
+    await Future.wait([
+      for (final service in MirrorService.values)
+        probeService(service, forceCatalogue: forceCatalogue),
+    ]);
+  }
+
+  // ------------------------------------------------------------------
   // The mirror list itself.
   // ------------------------------------------------------------------
 
-  /// Every mirror of [service] in display order, including down and
-  /// disabled ones, each with the user's enabled flag.
+  /// Every mirror of [service] in display order, including down, blocked,
+  /// circuit-open, and disabled ones.
   ///
-  /// Auto mode: SLUM order (see [SlumCatalogue.sortAuto]).
-  /// Manual mode: the user's pinned order first, then the auto tail.
+  /// Custom mirrors always keep highest priority and are never downgraded.
   Future<List<InstanceView>> instances(MirrorService service,
       {bool force = false}) async {
-    final sites = await _catalogue.sites(service, force: force);
-    final ordered = SlumCatalogue.sortAuto(sites);
+    final customList = await customMirrors(service);
+    final customByKey = {
+      for (final c in customList)
+        mirrorAuthorityForUrl(c.url, fallbackHost: c.host): c,
+    };
+
+    final catalogueSites = await _catalogue.sites(service, force: force);
+    final nonCustomSites = <SlumSite>[
+      for (final site in catalogueSites)
+        if (!customByKey.containsKey(
+            mirrorAuthorityForUrl(site.url, fallbackHost: site.host)))
+          _applyProbeMetadata(service, site),
+    ];
+
+    final sortedNonCustom = _sortAutoWithHealth(service, nonCustomSites);
+    final orderedAll = <SlumSite>[
+      for (final c in customList) _applyProbeMetadata(service, c.toSlumSite()),
+      ...sortedNonCustom,
+    ];
 
     final auto = await isAutoMode();
     final List<SlumSite> finalOrder;
     if (auto) {
-      finalOrder = ordered;
+      finalOrder = orderedAll;
     } else {
       final pinned = await manualOrder(service);
-      final byHost = {for (final site in ordered) site.host: site};
+      final byKey = {
+        for (final site in orderedAll)
+          mirrorAuthorityForUrl(site.url, fallbackHost: site.host): site,
+      };
       final result = <SlumSite>[];
+      // Custom mirrors stay above non-custom items unless manually reordered.
       for (final host in pinned) {
-        final site = byHost.remove(host);
-        if (site != null) result.add(site);
+        final site = byKey.remove(host.toLowerCase()) ??
+            byKey.entries
+                .where((e) => e.value.host.toLowerCase() == host.toLowerCase())
+                .map((e) => e.value)
+                .firstOrNull;
+        if (site != null) {
+          byKey.remove(mirrorAuthorityForUrl(site.url, fallbackHost: site.host));
+          result.add(site);
+        }
       }
-      result.addAll(byHost.values);
-      finalOrder = result;
+      // Put any unpinned custom mirrors ahead of remaining catalogue items.
+      final remainingCustom = <SlumSite>[];
+      final remainingCatalogue = <SlumSite>[];
+      for (final site in byKey.values) {
+        if (customByKey.containsKey(
+            mirrorAuthorityForUrl(site.url, fallbackHost: site.host))) {
+          remainingCustom.add(site);
+        } else {
+          remainingCatalogue.add(site);
+        }
+      }
+      finalOrder = [...remainingCustom, ...result, ...remainingCatalogue];
     }
 
     final disabled = await disabledHosts(service);
@@ -209,34 +426,103 @@ class InstanceManager {
           // The user's own switch; down mirrors are masked by the UI and
           // by enabledUrls, not by this flag.
           enabled: !disabled.contains(site.host),
+          isCustom: customByKey.containsKey(
+              mirrorAuthorityForUrl(site.url, fallbackHost: site.host)),
+          probeResult: probeResultFor(service, site.url),
+          isCircuitOpen: !customByKey.containsKey(
+                  mirrorAuthorityForUrl(site.url, fallbackHost: site.host)) &&
+              _breaker.isOpen(
+                service,
+                mirrorAuthorityForUrl(site.url, fallbackHost: site.host),
+              ),
         ),
+    ];
+  }
+
+  SlumSite _applyProbeMetadata(MirrorService service, SlumSite site) {
+    final probe = probeResultFor(service, site.url);
+    if (probe == null || !probe.reachable || probe.latencyMs == null) {
+      return site;
+    }
+    return SlumSite(
+      service: site.service,
+      url: site.url,
+      host: site.host,
+      status: site.status == SlumStatus.unknown ? SlumStatus.up : site.status,
+      protection: site.protection,
+      httpStatus: probe.httpStatus ?? site.httpStatus,
+      latencyMs: probe.latencyMs,
+    );
+  }
+
+  List<SlumSite> _sortAutoWithHealth(
+    MirrorService service,
+    List<SlumSite> sites,
+  ) {
+    final verifiedHealthy = <SlumSite>[];
+    final untestedOrChallenge = <SlumSite>[];
+    final unhealthyOrDown = <SlumSite>[];
+
+    for (final site in sites) {
+      final key = mirrorAuthorityForUrl(site.url, fallbackHost: site.host);
+      final isOpen = _breaker.isOpen(service, key);
+      final probe = probeResultFor(service, site.url);
+      final locallyBad = probe?.isUnreachableLocally ?? false;
+
+      if (site.isDown || isOpen || locallyBad) {
+        unhealthyOrDown.add(site);
+      } else if (probe != null && probe.reachable) {
+        verifiedHealthy.add(site);
+      } else {
+        untestedOrChallenge.add(site);
+      }
+    }
+
+    return [
+      ...SlumCatalogue.sortAuto(verifiedHealthy),
+      ...SlumCatalogue.sortAuto(untestedOrChallenge),
+      ...SlumCatalogue.sortAuto(unhealthyOrDown),
     ];
   }
 
   /// The mirror URLs a provider may actually request, best first.
   ///
   /// Excludes:
-  ///  * mirrors SLUM reports DOWN - never tried, per the app's contract;
+  ///  * mirrors SLUM reports DOWN (unless added as a custom mirror);
+  ///  * mirrors tripped by the circuit breaker or marked unreachable locally;
   ///  * mirrors the user switched off;
   ///  * mirrors whose protection is browser-only while the caller asked
   ///    for headless-only ([headlessOnly]).
   Future<List<String>> enabledUrls(MirrorService service,
       {bool force = false, bool headlessOnly = false}) async {
     final views = await instances(service, force: force);
-    final urls = <String>[
-      for (final view in views)
-        if (view.enabled && view.site.isAttemptable)
-          if (!headlessOnly || view.site.protection.solvableHeadless)
-            view.site.url,
-    ];
+    final urls = <String>[];
+    final seen = <String>{};
+    for (final view in views) {
+      if (!view.enabled) continue;
+      if (view.isCustom) {
+        if (!headlessOnly || view.site.protection.solvableHeadless) {
+          final target = view.effectiveUrl;
+          if (seen.add(target)) urls.add(target);
+        }
+        continue;
+      }
+      if (!view.site.isAttemptable) continue;
+      if (view.isCircuitOpen || view.isLocallyUnreachable) continue;
+      if (headlessOnly && !view.site.protection.solvableHeadless) continue;
+      final target = view.effectiveUrl;
+      if (seen.add(target)) urls.add(target);
+    }
     return urls;
   }
 
-  /// Refreshes from open-slum.org and reports what changed, for the
-  /// upgrade screen. Returns human-readable lines like `+ z-lib.gd`.
+  /// Refreshes from mirror catalogues and reports what changed.
   Future<MirrorRefreshResult> refresh() async {
     final before = await _catalogue.fetchAll();
     final after = await _catalogue.fetchAll(force: true);
+    if (_autoProbeOnRefresh && _catalogue.lastFetchSucceeded) {
+      await probeAll();
+    }
 
     final changes = <String>[];
     for (final service in MirrorService.values) {
@@ -257,12 +543,14 @@ class InstanceManager {
     );
   }
 
-  /// Warms the catalogue at startup so the first search does not wait on
-  /// open-slum.org. Never throws.
+  /// Warms the catalogue and local probes at startup. Never throws.
   Future<void> refreshOnStartup() async {
     try {
       await _catalogue.restore();
       await _catalogue.fetchAll();
+      if (_autoProbeOnRefresh && _catalogue.lastFetchSucceeded) {
+        await probeAll();
+      }
     } catch (e) {
       _logger.warning('Startup mirror refresh failed',
           tag: 'InstanceManager', error: e);

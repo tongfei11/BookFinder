@@ -11,6 +11,7 @@ import 'package:flutter_svg/svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/platform_utils.dart';
@@ -167,17 +168,27 @@ class CustomErrorWidget extends StatelessWidget {
         iconColor = Colors.red;
     }
 
+    final l10n = AppLocalizations.of(context);
     return Column(
       children: [
         Icon(iconData, size: 48, color: iconColor),
         const SizedBox(height: 12),
         Text(
-          networkError.userMessage,
+          LocalizedErrors.errorTitle(l10n, networkError.type),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
             color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          LocalizedErrors.errorMessage(l10n, networkError),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -186,6 +197,7 @@ class CustomErrorWidget extends StatelessWidget {
 
   // Build solution card with actionable advice
   Widget _buildSolutionCard(BuildContext context, NetworkError networkError) {
+    final l10n = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
@@ -211,19 +223,21 @@ class CustomErrorWidget extends StatelessWidget {
                 size: 24,
               ),
               const SizedBox(width: 8),
-              Text(
-                "What to do",
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: _getAccentColorForType(networkError.type),
+              Expanded(
+                child: Text(
+                  l10n.suggestedSolutions,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: _getAccentColorForType(networkError.type),
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            networkError.solution,
+            LocalizedErrors.errorSolution(l10n, networkError),
             style: TextStyle(
               fontSize: 15,
               height: 1.5,
@@ -495,7 +509,8 @@ class CustomErrorWidget extends StatelessWidget {
               children: [
                 if (networkError.technicalDetails != null) ...[
                   Text(
-                    "Error: ${networkError.technicalDetails}",
+                    AppLocalizations.of(context).technicalDetailsLabel(
+                        networkError.technicalDetails!),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13,

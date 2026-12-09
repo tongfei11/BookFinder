@@ -42,4 +42,24 @@ void main() {
     expect(resolveAppLocale(null, supported), const Locale('en'));
     expect(resolveAppLocale(const <Locale>[], supported), const Locale('en'));
   });
+
+  test('all Chinese language and script subtags resolve to zh', () {
+    final chineseLocales = <Locale>[
+      const Locale('zh'),
+      const Locale('zh', 'CN'),
+      const Locale.fromSubtags(
+          languageCode: 'zh', scriptCode: 'Hans', countryCode: 'CN'),
+      const Locale('zh', 'TW'),
+      const Locale('zh', 'HK'),
+      const Locale.fromSubtags(
+          languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW'),
+    ];
+    for (final loc in chineseLocales) {
+      expect(
+        resolveAppLocale(<Locale>[loc], supported),
+        const Locale('zh'),
+        reason: '$loc should resolve to zh',
+      );
+    }
+  });
 }

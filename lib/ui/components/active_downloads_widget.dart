@@ -6,6 +6,7 @@ import 'package:openlib/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/webview_page.dart';
@@ -26,27 +27,8 @@ class ActiveDownloadsWidget extends ConsumerWidget {
     return '${size.toStringAsFixed(decimals)}${suffixes[i]}';
   }
 
-  String _getStatusText(DownloadStatus status) {
-    switch (status) {
-      case DownloadStatus.queued:
-        return 'Queued';
-      case DownloadStatus.fetchingMirrors:
-        return 'Getting mirrors...';
-      case DownloadStatus.downloadingMirrors:
-        return 'Finding mirror...';
-      case DownloadStatus.downloading:
-        return 'Downloading';
-      case DownloadStatus.paused:
-        return 'Paused';
-      case DownloadStatus.verifying:
-        return 'Verifying';
-      case DownloadStatus.completed:
-        return 'Completed';
-      case DownloadStatus.failed:
-        return 'Failed';
-      case DownloadStatus.cancelled:
-        return 'Cancelled';
-    }
+  String _getStatusText(BuildContext context, DownloadStatus status) {
+    return LocalizedErrors.downloadStatus(AppLocalizations.of(context), status);
   }
 
   @override
@@ -104,7 +86,7 @@ class ActiveDownloadsWidget extends ConsumerWidget {
                     ),
                     const SizedBox(width: 10),
                     Text(
-                      'Downloads',
+                      AppLocalizations.of(context).downloadsHeader,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -154,7 +136,7 @@ class ActiveDownloadsWidget extends ConsumerWidget {
                       key: ValueKey(task.id),
                       task: task,
                       bytesToFileSize: _bytesToFileSize,
-                      getStatusText: _getStatusText,
+                      getStatusText: (status) => _getStatusText(context, status),
                     );
                     if (task.status != DownloadStatus.failed) return item;
                     return Dismissible(
@@ -551,9 +533,9 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text(
-                              'Verify',
-                              style: TextStyle(
+                          : Text(
+                              AppLocalizations.of(context).downloadVerify,
+                              style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
@@ -586,7 +568,8 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        task.errorMessage ?? 'Download failed',
+                        task.errorMessage ??
+                            AppLocalizations.of(context).downloadStatusFailed,
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -606,9 +589,9 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: const Text(
-                        'Retry',
-                        style: TextStyle(
+                      child: Text(
+                        AppLocalizations.of(context).retry,
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,

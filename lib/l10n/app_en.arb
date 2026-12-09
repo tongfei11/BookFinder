@@ -1,34 +1,69 @@
 {
   "readerForFormat": "{format} reader",
-  "@readerForFormat": {"description": "Reader selection setting: readerForFormat", "placeholders": {"format": {"type": "String"}}},
+  "@readerForFormat": {
+    "description": "Reader selection setting: readerForFormat",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
   "builtInReader": "Built-in reader",
-  "@builtInReader": {"description": "Reader selection setting: builtInReader"},
+  "@builtInReader": {
+    "description": "Reader selection setting: builtInReader"
+  },
   "askEveryTime": "Ask every time",
-  "@askEveryTime": {"description": "Reader selection setting: askEveryTime"},
+  "@askEveryTime": {
+    "description": "Reader selection setting: askEveryTime"
+  },
   "systemDefaultReader": "System default app",
-  "@systemDefaultReader": {"description": "Reader selection setting: systemDefaultReader"},
+  "@systemDefaultReader": {
+    "description": "Reader selection setting: systemDefaultReader"
+  },
   "readerSaveFailed": "Could not save the reader. Try again.",
-  "@readerSaveFailed": {"description": "Reader selection setting: readerSaveFailed"},
+  "@readerSaveFailed": {
+    "description": "Reader selection setting: readerSaveFailed"
+  },
   "readerLoadFailed": "Could not load the reader. Tap to retry.",
-  "@readerLoadFailed": {"description": "Reader selection setting: readerLoadFailed"},
+  "@readerLoadFailed": {
+    "description": "Reader selection setting: readerLoadFailed"
+  },
   "readerListFailed": "Could not list installed readers.",
-  "@readerListFailed": {"description": "Reader selection setting: readerListFailed"},
+  "@readerListFailed": {
+    "description": "Reader selection setting: readerListFailed"
+  },
   "readerListLoading": "Loading installed readers…",
-  "@readerListLoading": {"description": "Reader selection setting: readerListLoading"},
+  "@readerListLoading": {
+    "description": "Reader selection setting: readerListLoading"
+  },
   "readerOpenHint": "Used when you tap Open.",
-  "@readerOpenHint": {"description": "Reader selection setting: readerOpenHint"},
+  "@readerOpenHint": {
+    "description": "Reader selection setting: readerOpenHint"
+  },
   "readerLoading": "Loading reader…",
-  "@readerLoading": {"description": "Reader selection setting: readerLoading"},
+  "@readerLoading": {
+    "description": "Reader selection setting: readerLoading"
+  },
   "readerUnavailable": "Reader unavailable",
-  "@readerUnavailable": {"description": "Reader selection setting: readerUnavailable"},
+  "@readerUnavailable": {
+    "description": "Reader selection setting: readerUnavailable"
+  },
   "readerOpenFailed": "Could not open the selected reader. Choose another in Settings.",
-  "@readerOpenFailed": {"description": "Reader selection setting: readerOpenFailed"},
+  "@readerOpenFailed": {
+    "description": "Reader selection setting: readerOpenFailed"
+  },
   "noDescriptionAvailable": "No description available",
-  "@noDescriptionAvailable": {"description": "Shown when the book source has no description"},
+  "@noDescriptionAvailable": {
+    "description": "Shown when the book source has no description"
+  },
   "searchSource": "Search source",
-  "@searchSource": {"description": "Label for choosing a search catalog on the results page"},
+  "@searchSource": {
+    "description": "Label for choosing a search catalog on the results page"
+  },
   "automaticSource": "Automatic (enabled sources)",
-  "@automaticSource": {"description": "Search enabled catalogs in their automatic fallback order"},
+  "@automaticSource": {
+    "description": "Search enabled catalogs in their automatic fallback order"
+  },
   "@@locale": "en",
   "appTitle": "OpenlibExtended",
   "@appTitle": {
@@ -989,5 +1024,388 @@
   "whatsNewFeatureCovers": "Missing LibGen covers are fetched from the book's detail page.",
   "@whatsNewFeatureCovers": {
     "description": "Release note about the lazy cover fix"
+  },
+  "mirrorsTitle": "Mirrors",
+  "@mirrorsTitle": {
+    "description": "Screen title for the mirrors management page"
+  },
+  "automaticMirrorOrder": "Automatic mirror order",
+  "@automaticMirrorOrder": {
+    "description": "Toggle title for automatic mirror ordering"
+  },
+  "automaticMirrorOrderSubtitle": "Easiest protection first, then fastest reachable mirror. Recommended.",
+  "@automaticMirrorOrderSubtitle": {
+    "description": "Subtitle when auto mirror order is enabled"
+  },
+  "manualMirrorOrderSubtitle": "Manual: use the arrows to set your own order.",
+  "@manualMirrorOrderSubtitle": {
+    "description": "Subtitle when manual mirror order is enabled"
+  },
+  "mirrorLibgenSubtitle": "Fast, challenge-free downloads when a mirror is up",
+  "@mirrorLibgenSubtitle": {
+    "description": "Subtitle for Library Genesis section on mirrors page"
+  },
+  "mirrorZlibSubtitle": "DiamWall mirrors solve headlessly",
+  "@mirrorZlibSubtitle": {
+    "description": "Subtitle for Z-Library section on mirrors page"
+  },
+  "mirrorWelibSubtitle": "Cloudflare-gated search, open book pages",
+  "@mirrorWelibSubtitle": {
+    "description": "Subtitle for WeLib section on mirrors page"
+  },
+  "mirrorAnnasSubtitle": "Reading, details and downloads",
+  "@mirrorAnnasSubtitle": {
+    "description": "Subtitle for Annas Archive section on mirrors page"
+  },
+  "mirrorListUpToDate": "Mirror list is up to date",
+  "@mirrorListUpToDate": {
+    "description": "Snackbar when mirror refresh has no changes"
+  },
+  "mirrorListUpdatedCount": "Mirror list updated: {count} change(s)",
+  "@mirrorListUpdatedCount": {
+    "description": "Snackbar summarizing mirror refresh change count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorCatalogUnreachable": "Could not reach mirror directories - no mirror list available",
+  "@mirrorCatalogUnreachable": {
+    "description": "Snackbar when all mirror directories are unreachable"
+  },
+  "refreshFailed": "Refresh failed: {error}",
+  "@refreshFailed": {
+    "description": "Snackbar when refreshing mirrors fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noMirrorsReported": "No mirrors reported",
+  "@noMirrorsReported": {
+    "description": "Empty state title for a service with no mirrors"
+  },
+  "noMirrorsReportedSubtitle": "Directory has no entry (yet) or could not be reached.",
+  "@noMirrorsReportedSubtitle": {
+    "description": "Empty state subtitle for a service with no mirrors"
+  },
+  "couldNotLoadMirrors": "Could not load mirrors",
+  "@couldNotLoadMirrors": {
+    "description": "Error tile title on mirrors page"
+  },
+  "reportedDownNeverContacted": "reported down - never contacted",
+  "@reportedDownNeverContacted": {
+    "description": "Status text for a down mirror"
+  },
+  "mirrorFooterNote": "Mirror addresses come from open-slum.org, open-slum.pages.dev, Awesome-Zlibrary, and your custom pins. Down or tripped mirrors are skipped automatically.",
+  "@mirrorFooterNote": {
+    "description": "Footer explanation on mirrors page"
+  },
+  "moveUp": "Move up",
+  "@moveUp": {
+    "description": "Tooltip to move a mirror higher in priority"
+  },
+  "moveDown": "Move down",
+  "@moveDown": {
+    "description": "Tooltip to move a mirror lower in priority"
+  },
+  "probeMirrorsTooltip": "Probe local mirror connectivity",
+  "@probeMirrorsTooltip": {
+    "description": "AppBar tooltip to run local mirror probing"
+  },
+  "probingMirrors": "Testing mirror connectivity…",
+  "@probingMirrors": {
+    "description": "Snackbar shown when local probing starts"
+  },
+  "probeSummary": "Probed {reachable}/{total} mirrors reachable locally",
+  "@probeSummary": {
+    "description": "Snackbar summarizing local mirror probe results",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "customPinnedBadge": "Pinned",
+  "@customPinnedBadge": {
+    "description": "Badge on user custom mirrors"
+  },
+  "circuitTrippedBadge": "Cooldown",
+  "@circuitTrippedBadge": {
+    "description": "Badge on circuit-broken mirrors"
+  },
+  "locallyUnreachableBadge": "Blocked",
+  "@locallyUnreachableBadge": {
+    "description": "Badge on mirrors blocked on local network"
+  },
+  "protectionDiamwall": "DiamWall",
+  "@protectionDiamwall": {
+    "description": "Localized label for DiamWall protection"
+  },
+  "protectionDdosGuard": "DDoS-Guard",
+  "@protectionDdosGuard": {
+    "description": "Localized label for DDoS-Guard protection"
+  },
+  "protectionCloudflare": "Cloudflare",
+  "@protectionCloudflare": {
+    "description": "Localized label for Cloudflare protection"
+  },
+  "protectionUnknown": "Protected",
+  "@protectionUnknown": {
+    "description": "Localized label for unknown protection"
+  },
+  "slumStatusUp": "UP",
+  "@slumStatusUp": {
+    "description": "Status badge label when mirror is up"
+  },
+  "slumStatusProtected": "PROTECTED",
+  "@slumStatusProtected": {
+    "description": "Status badge label when mirror is protected"
+  },
+  "slumStatusDegraded": "DEGRADED",
+  "@slumStatusDegraded": {
+    "description": "Status badge label when mirror is degraded"
+  },
+  "slumStatusDown": "DOWN",
+  "@slumStatusDown": {
+    "description": "Status badge label when mirror is down"
+  },
+  "slumStatusUnknown": "UNKNOWN",
+  "@slumStatusUnknown": {
+    "description": "Status badge label when mirror status is unknown"
+  },
+  "searchHint": "Search",
+  "@searchHint": {
+    "description": "Hint text in the search field"
+  },
+  "filterTypeLabel": "Type",
+  "@filterTypeLabel": {
+    "description": "Label for content type filter dropdown"
+  },
+  "filterSortLabel": "Sort by",
+  "@filterSortLabel": {
+    "description": "Label for sort order filter dropdown"
+  },
+  "filterFileTypeLabel": "File type",
+  "@filterFileTypeLabel": {
+    "description": "Label for file extension filter dropdown"
+  },
+  "filterLanguageLabel": "Language",
+  "@filterLanguageLabel": {
+    "description": "Label for language filter dropdown"
+  },
+  "filterYearLabel": "Year Published",
+  "@filterYearLabel": {
+    "description": "Label for publication year filter dropdown"
+  },
+  "filterAll": "All",
+  "@filterAll": {
+    "description": "Filter option meaning any value"
+  },
+  "filterLanguageChinese": "中文 (Chinese)",
+  "@filterLanguageChinese": {
+    "description": "Display label for Chinese language filter entry"
+  },
+  "syncTraditionalSimplified": "Sync Simp/Trad",
+  "@syncTraditionalSimplified": {
+    "description": "Toggle label to search Simplified and Traditional Chinese together"
+  },
+  "syncTraditionalSimplifiedHint": "Also match Traditional/Simplified Chinese variants",
+  "@syncTraditionalSimplifiedHint": {
+    "description": "Subtitle/tooltip for Simplified/Traditional sync toggle"
+  },
+  "clearFilters": "Clear filters",
+  "@clearFilters": {
+    "description": "Action button to reset search filters"
+  },
+  "streamingSearching": "Searching enabled catalogs concurrently…",
+  "@streamingSearching": {
+    "description": "Subtitle shown while concurrent streaming search starts"
+  },
+  "providerStatusSearching": "Searching",
+  "@providerStatusSearching": {
+    "description": "Status label while a provider is running"
+  },
+  "providerStatusResults": "{count}",
+  "@providerStatusResults": {
+    "description": "Status label showing result count from a provider",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "providerStatusFailed": "Failed",
+  "@providerStatusFailed": {
+    "description": "Status label when a provider failed"
+  },
+  "providerStatusRateLimited": "Limit ({seconds}s)",
+  "@providerStatusRateLimited": {
+    "description": "Status label when a provider is cooling down after HTTP 429",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "activeFiltersBar": "Filters: {summary}",
+  "@activeFiltersBar": {
+    "description": "Banner summarizing currently active search filters",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "exportBackupTitle": "Export Backup",
+  "@exportBackupTitle": {
+    "description": "Settings tile title for exporting backup"
+  },
+  "exportBackupSubtitle": "Save data to a file",
+  "@exportBackupSubtitle": {
+    "description": "Settings tile subtitle for exporting backup"
+  },
+  "importBackupTitle": "Import Backup",
+  "@importBackupTitle": {
+    "description": "Settings tile title for importing backup"
+  },
+  "importBackupSubtitle": "Restore data from a file",
+  "@importBackupSubtitle": {
+    "description": "Settings tile subtitle for importing backup"
+  },
+  "downloadsHeader": "Downloads",
+  "@downloadsHeader": {
+    "description": "Section header above active downloads list"
+  },
+  "downloadVerify": "Verify",
+  "@downloadVerify": {
+    "description": "Action button in downloads list when verification is required"
+  },
+  "downloadStatusQueued": "Queued",
+  "@downloadStatusQueued": {
+    "description": "Download task status when queued"
+  },
+  "downloadStatusFetchingMirrors": "Getting mirrors...",
+  "@downloadStatusFetchingMirrors": {
+    "description": "Download task status while fetching mirrors"
+  },
+  "downloadStatusDownloadingMirrors": "Finding mirror...",
+  "@downloadStatusDownloadingMirrors": {
+    "description": "Download task status while resolving download URL"
+  },
+  "downloadStatusDownloading": "Downloading",
+  "@downloadStatusDownloading": {
+    "description": "Download task status while downloading"
+  },
+  "downloadStatusPaused": "Paused",
+  "@downloadStatusPaused": {
+    "description": "Download task status when paused"
+  },
+  "downloadStatusVerifying": "Verifying",
+  "@downloadStatusVerifying": {
+    "description": "Download task status while verifying hash"
+  },
+  "downloadStatusCompleted": "Completed",
+  "@downloadStatusCompleted": {
+    "description": "Download task status when completed"
+  },
+  "downloadStatusFailed": "Failed",
+  "@downloadStatusFailed": {
+    "description": "Download task status when failed"
+  },
+  "downloadStatusCancelled": "Cancelled",
+  "@downloadStatusCancelled": {
+    "description": "Download task status when cancelled"
+  },
+  "errorTitleNoInternet": "No Internet Connection",
+  "@errorTitleNoInternet": {
+    "description": "Error card title for offline device"
+  },
+  "errorTitleCloudflare": "Access Blocked",
+  "@errorTitleCloudflare": {
+    "description": "Error card title for Cloudflare or DDoS block"
+  },
+  "errorTitleForbidden": "Access Forbidden",
+  "@errorTitleForbidden": {
+    "description": "Error card title for HTTP 403"
+  },
+  "errorTitleTimeout": "Connection Timed Out",
+  "@errorTitleTimeout": {
+    "description": "Error card title for request timeout"
+  },
+  "errorTitleServerUnavailable": "Service Unavailable",
+  "@errorTitleServerUnavailable": {
+    "description": "Error card title for HTTP 5xx"
+  },
+  "errorTitleRateLimited": "Too Many Requests",
+  "@errorTitleRateLimited": {
+    "description": "Error card title for HTTP 429"
+  },
+  "errorTitleDns": "DNS Resolution Failed",
+  "@errorTitleDns": {
+    "description": "Error card title for DNS errors"
+  },
+  "errorTitleSsl": "Secure Connection Failed",
+  "@errorTitleSsl": {
+    "description": "Error card title for TLS/SSL errors"
+  },
+  "errorTitleUnknown": "Something Went Wrong",
+  "@errorTitleUnknown": {
+    "description": "Fallback error card title"
+  },
+  "errorMsgRateLimited": "Too many requests (HTTP 429). Cooling down for {seconds}s without hammering mirrors.",
+  "@errorMsgRateLimited": {
+    "description": "Error message for HTTP 429 rate limiting",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errorSolutionRateLimited": "• Wait for the cooldown timer to finish\n• Try selecting an alternate source (LibGen or Z-Library)\n• Avoid rapid repeated searches",
+  "@errorSolutionRateLimited": {
+    "description": "Suggested solutions for HTTP 429 rate limiting"
+  },
+  "errorSolutionNoInternet": "• Check Wi-Fi or mobile data connectivity\n• If behind a proxy or VPN, confirm it is active",
+  "@errorSolutionNoInternet": {
+    "description": "Suggested solutions when offline"
+  },
+  "errorSolutionCloudflare": "• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked",
+  "@errorSolutionCloudflare": {
+    "description": "Suggested solutions for DDoS/Cloudflare blocks"
+  },
+  "errorSolutionTimeout": "• Probe mirrors in Settings > Mirrors to skip timed-out hosts\n• Add a reachable custom mirror in Settings > Mirrors",
+  "@errorSolutionTimeout": {
+    "description": "Suggested solutions for timeout errors"
+  },
+  "errorSolutionDns": "• Domain may be unreachable or DNS-poisoned on this network\n• Probe mirrors or add a custom mirror in Settings > Mirrors",
+  "@errorSolutionDns": {
+    "description": "Suggested solutions for DNS resolution errors"
+  },
+  "suggestedSolutions": "Suggested Solutions",
+  "@suggestedSolutions": {
+    "description": "Heading above troubleshooting steps"
+  },
+  "technicalDetailsLabel": "Error: {details}",
+  "@technicalDetailsLabel": {
+    "description": "Technical error details line in dialog",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorAlreadyExists": "Mirror pinned with top priority",
+  "@mirrorAlreadyExists": {
+    "description": "Snackbar confirming custom mirror priority"
+  },
+  "customMirrorUrlHint": "e.g. z-lib.example.com or https://mirror.example",
+  "@customMirrorUrlHint": {
+    "description": "Hint showing accepted custom mirror URL formats"
   }
 }

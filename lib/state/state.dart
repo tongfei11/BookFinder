@@ -177,7 +177,9 @@ final searchQueryProvider = StateProvider<String>((ref) => "");
 // strings mean "not filtering on this field".
 final searchAuthorProvider = StateProvider<String>((ref) => "");
 final searchPublisherProvider = StateProvider<String>((ref) => "");
+// Search options
 final enableFiltersState = StateProvider<bool>((ref) => true);
+final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => false);
 
 // Web/Download States
 final donationKeyProvider = StateProvider<String>((ref) => "");
@@ -352,16 +354,70 @@ class SearchPageKey {
   int get hashCode => Object.hash(query, page, source);
 }
 
+// Provider for SearchManager
+final searchManagerProvider = Provider<SearchManager>((ref) => SearchManager());
+
+// Streaming search results for incremental provider rendering
+final searchStreamProvider = StreamProvider.family
+    .autoDispose<SearchStreamUpdate, SearchPageKey>((ref, key) async* {
+  final author = ref.watch(searchAuthorProvider);
+  final publisher = ref.watch(searchPublisherProvider);
+  if (key.query.trim().isEmpty &&
+      author.trim().isEmpty &&
+      publisher.trim().isEmpty) {
+    yield const SearchStreamUpdate(
+      books: [],
+      providerStatuses: {},
+      failedProviders: [],
+      isComplete: true,
+    );
+    return;
+  }
+
+  final manager = ref.watch(searchManagerProvider);
+  final query = SearchQuery(
+    text: key.query,
+    content: ref.watch(getTypeValue),
+    sort: ref.watch(getSortValue),
+    fileType: ref.watch(getFileTypeValue),
+    language: ref.watch(getLanguageValue),
+    year: ref.watch(getYearValue),
+    author: author,
+    publisher: publisher,
+    filtersEnabled: ref.watch(enableFiltersState),
+    page: key.page,
+    source: key.source,
+    syncTraditionalSimplified: ref.watch(syncTraditionalSimplifiedProvider),
+  );
+
+  final enabledCount = (await manager.enabledProviders()).length;
+  await for (final update in manager.searchStream(query)) {
+    if (update.isComplete &&
+        update.books.isEmpty &&
+        update.failedProviders.length == enabledCount &&
+        enabledCount > 0 &&
+        key.source == null) {
+      throw Exception(
+          'All search sources are unreachable: ${update.failedProviders.join(', ')}');
+    }
+    yield update;
+  }
+});
+
 // Provider for one page of search results across all enabled providers
 final searchProvider = FutureProvider.family
     .autoDispose<List<BookData>, SearchPageKey>((ref, key) async {
-  if (key.query.isEmpty) {
+  final author = ref.watch(searchAuthorProvider);
+  final publisher = ref.watch(searchPublisherProvider);
+  if (key.query.trim().isEmpty &&
+      author.trim().isEmpty &&
+      publisher.trim().isEmpty) {
     return []; // Return empty list if search query is empty
   }
 
   // A provider failure must not swallow results from the others: the
   // manager returns what it got and lists the stragglers by name.
-  final manager = SearchManager();
+  final manager = ref.watch(searchManagerProvider);
   final result = await manager.search(SearchQuery(
     text: key.query,
     content: ref.watch(getTypeValue),
@@ -369,11 +425,12 @@ final searchProvider = FutureProvider.family
     fileType: ref.watch(getFileTypeValue),
     language: ref.watch(getLanguageValue),
     year: ref.watch(getYearValue),
-    author: ref.watch(searchAuthorProvider),
-    publisher: ref.watch(searchPublisherProvider),
+    author: author,
+    publisher: publisher,
     filtersEnabled: ref.watch(enableFiltersState),
     page: key.page,
     source: key.source,
+    syncTraditionalSimplified: ref.watch(syncTraditionalSimplifiedProvider),
   ));
   final enabledCount = (await manager.enabledProviders()).length;
   if (result.books.isEmpty &&

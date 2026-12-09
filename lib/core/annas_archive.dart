@@ -143,13 +143,14 @@ class ArchiveParsing {
     final fieldTerms = StringBuffer();
     if (author.trim().isNotEmpty) {
       fieldTerms
-          .write('author:%22${Uri.encodeQueryComponent(author.trim())}%22 ');
+          .write('author:%22${Uri.encodeQueryComponent(author.trim())}%22+');
     }
     if (publisher.trim().isNotEmpty) {
       fieldTerms.write(
-          'publisher:%22${Uri.encodeQueryComponent(publisher.trim())}%22 ');
+          'publisher:%22${Uri.encodeQueryComponent(publisher.trim())}%22+');
     }
-    final encodedQuery = '${fieldTerms.toString()}$query'.replaceAll(' ', '+');
+    final encodedQuery =
+        '${fieldTerms.toString()}${Uri.encodeQueryComponent(query.trim())}';
 
     final hasYearRange =
         (yearFrom?.isNotEmpty ?? false) || (yearTo?.isNotEmpty ?? false);

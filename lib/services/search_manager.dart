@@ -11,6 +11,9 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
+import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
+import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
+import 'package:openlib/bookfinder/search/search_stream_models.dart';
 import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/database.dart';
@@ -18,6 +21,9 @@ import 'package:openlib/services/diamwall_solver.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
+
+export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
+export 'package:openlib/bookfinder/search/search_stream_models.dart';
 
 /// One searchable catalog the app can query.
 enum SearchProviderId { annasArchive, libgen, zlibrary, welib }
@@ -54,8 +60,12 @@ class SearchQuery {
   final bool filtersEnabled;
   final int page;
 
-  /// Null keeps the automatic fallback chain; a selection searches only that catalog.
+  /// Null keeps all active providers; a selection searches only that catalog.
   final SearchProviderId? source;
+
+  /// When true, also searches the opposite Chinese script (Simplified <-> Trad)
+  /// cleanly after the primary query succeeds without rate limiting.
+  final bool syncTraditionalSimplified;
 
   const SearchQuery({
     required this.text,
@@ -69,7 +79,31 @@ class SearchQuery {
     this.filtersEnabled = false,
     this.page = 1,
     this.source,
+    this.syncTraditionalSimplified = false,
   });
+
+  SearchQuery copyWith({
+    String? text,
+    int? page,
+    SearchProviderId? source,
+    bool? syncTraditionalSimplified,
+  }) {
+    return SearchQuery(
+      text: text ?? this.text,
+      content: content,
+      sort: sort,
+      fileType: fileType,
+      language: language,
+      year: year,
+      author: author,
+      publisher: publisher,
+      filtersEnabled: filtersEnabled,
+      page: page ?? this.page,
+      source: source ?? this.source,
+      syncTraditionalSimplified:
+          syncTraditionalSimplified ?? this.syncTraditionalSimplified,
+    );
+  }
 
   bool get isEmpty =>
       text.trim().isEmpty && author.trim().isEmpty && publisher.trim().isEmpty;
@@ -115,18 +149,26 @@ class AnnasArchiveProvider implements SearchProvider {
 /// row per book. Mirror order comes from the instance manager so the
 /// user's enabled/prioritized mirrors in settings are respected.
 class LibgenProvider implements SearchProvider {
-  LibgenProvider({Dio? dio, List<String>? mirrors})
-      : _dio = dio ??
+  LibgenProvider({
+    Dio? dio,
+    List<String>? mirrors,
+    MirrorCircuitBreaker? circuitBreaker,
+  })  : _dio = dio ??
             createDioWithLogging(
                 options: BaseOptions(
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
               headers: _browserHeaders,
             )),
-        _mirrors = mirrors;
+        _mirrors = mirrors,
+        _breaker = circuitBreaker ??
+            (mirrors != null
+                ? MirrorCircuitBreaker()
+                : MirrorCircuitBreaker.instance);
 
   final Dio _dio;
   final List<String>? _mirrors;
+  final MirrorCircuitBreaker _breaker;
   final AppLogger _logger = AppLogger();
 
   @override
@@ -296,6 +338,15 @@ class LibgenProvider implements SearchProvider {
       params.write('&page=${query.page}');
     }
 
+    if (_breaker.isProviderRateLimited(MirrorService.libgen)) {
+      throw ProviderRateLimitException(
+        service: MirrorService.libgen,
+        retryAfter:
+            _breaker.providerCooldownRemaining(MirrorService.libgen) ??
+                MirrorCircuitBreaker.defaultRetryAfter,
+      );
+    }
+
     final mirrors =
         _mirrors ?? await InstanceManager().enabledUrls(MirrorService.libgen);
 
@@ -316,19 +367,67 @@ class LibgenProvider implements SearchProvider {
 
     Object? lastError;
     for (final mirror in mirrors) {
+      final hostKey = mirrorAuthorityForUrl(mirror);
+      if (_breaker.isOpen(MirrorService.libgen, hostKey)) {
+        continue;
+      }
       try {
         final response = await _dio.get('$mirror/index.php?$params&res=100');
+        if (response.statusCode == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.libgen,
+            retryAfterHeader: response.headers.value('retry-after'),
+          );
+          throw ProviderRateLimitException(
+            service: MirrorService.libgen,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.libgen) ??
+                    MirrorCircuitBreaker.defaultRetryAfter,
+            mirrorUrl: mirror,
+          );
+        }
+        if (response.statusCode == 517) {
+          _breaker.recordFailure(
+            MirrorService.libgen,
+            hostKey,
+            reason: 'HTTP 517',
+          );
+          continue;
+        }
         if (response.statusCode != 200) {
           _logger.warning('Libgen mirror answered with a non-200',
               tag: 'LibgenProvider',
               metadata: {'mirror': mirror, 'status': response.statusCode});
           continue;
         }
+        _breaker.recordSuccess(MirrorService.libgen, hostKey);
         final books = parseResults(response.data.toString(), mirror);
         _logger.info('Libgen search returned ${books.length} books',
             tag: 'LibgenProvider', metadata: {'mirror': mirror});
         return books;
+      } on ProviderRateLimitException {
+        rethrow;
       } catch (e) {
+        if (e is DioException && e.response?.statusCode == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.libgen,
+            retryAfterHeader: e.response?.headers.value('retry-after'),
+          );
+          throw ProviderRateLimitException(
+            service: MirrorService.libgen,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.libgen) ??
+                    MirrorCircuitBreaker.defaultRetryAfter,
+            mirrorUrl: mirror,
+          );
+        }
+        if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+          _breaker.recordFailure(
+            MirrorService.libgen,
+            hostKey,
+            reason: e.toString(),
+          );
+        }
         lastError = e;
         _logger.warning('Libgen mirror failed, trying next',
             tag: 'LibgenProvider', error: e, metadata: {'mirror': mirror});
@@ -362,8 +461,11 @@ class ZlibraryDownload {
 /// parsing results. It still yields an empty result when every mirror
 /// fails instead of failing the whole search.
 class ZlibraryProvider implements SearchProvider {
-  ZlibraryProvider({Dio? dio, List<String>? mirrors})
-      : _dio = dio ??
+  ZlibraryProvider({
+    Dio? dio,
+    List<String>? mirrors,
+    MirrorCircuitBreaker? circuitBreaker,
+  })  : _dio = dio ??
             createDioWithLogging(
                 options: BaseOptions(
               connectTimeout: const Duration(seconds: 15),
@@ -371,9 +473,14 @@ class ZlibraryProvider implements SearchProvider {
               headers: _browserHeaders,
             )),
         _mirrors = mirrors,
-        _solver = DiamWallSolver();
+        _solver = DiamWallSolver(),
+        _breaker = circuitBreaker ??
+            (mirrors != null
+                ? MirrorCircuitBreaker()
+                : MirrorCircuitBreaker.instance);
 
   final AppLogger _logger = AppLogger();
+  final MirrorCircuitBreaker _breaker;
 
   /// The Z-Library mirrors to try, best first, from open-slum.org.
   ///
@@ -402,6 +509,15 @@ class ZlibraryProvider implements SearchProvider {
 
   @override
   Future<List<BookData>> search(SearchQuery query) async {
+    if (_breaker.isProviderRateLimited(MirrorService.zlibrary)) {
+      throw ProviderRateLimitException(
+        service: MirrorService.zlibrary,
+        retryAfter:
+            _breaker.providerCooldownRemaining(MirrorService.zlibrary) ??
+                MirrorCircuitBreaker.defaultRetryAfter,
+      );
+    }
+
     final mirrors = _mirrors ?? await _resolveMirrors();
 
     _logger.info('Searching Z-Library', tag: 'ZlibraryProvider', metadata: {
@@ -420,13 +536,35 @@ class ZlibraryProvider implements SearchProvider {
     };
 
     for (final mirror in mirrors) {
+      final hostKey = mirrorAuthorityForUrl(mirror);
+      if (_breaker.isOpen(MirrorService.zlibrary, hostKey)) {
+        continue;
+      }
       try {
         var response = await _followDiamWallRedirect(
           '$mirror/s/${Uri.encodeComponent(query.text)}',
           queryParameters: parameters,
         );
+        if (response.statusCode == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.zlibrary,
+            retryAfterHeader: response.headers.value('retry-after'),
+          );
+          throw ProviderRateLimitException(
+            service: MirrorService.zlibrary,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.zlibrary) ??
+                    MirrorCircuitBreaker.defaultRetryAfter,
+            mirrorUrl: mirror,
+          );
+        }
         if (_solver.looksLikeBlock(
             response.statusCode ?? 0, response.data.toString())) {
+          _breaker.recordFailure(
+            MirrorService.zlibrary,
+            hostKey,
+            reason: 'DiamWall block (${response.statusCode})',
+          );
           _logger.warning('Z-Library blocked this network; trying next mirror',
               tag: 'ZlibraryProvider',
               metadata: {'mirror': mirror, 'status': response.statusCode});
@@ -448,7 +586,16 @@ class ZlibraryProvider implements SearchProvider {
                 queryParameters: parameters,
                 headers: {'Cookie': cookieHeader},
               );
+            } on ProviderRateLimitException {
+              rethrow;
             } catch (e) {
+              if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+                _breaker.recordFailure(
+                  MirrorService.zlibrary,
+                  hostKey,
+                  reason: e.toString(),
+                );
+              }
               _logger.warning('Request failed after solving the challenge',
                   tag: 'ZlibraryProvider',
                   error: e,
@@ -461,12 +608,26 @@ class ZlibraryProvider implements SearchProvider {
             continue; // Unsolvable challenge; next mirror.
           }
         }
+        if (response.statusCode == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.zlibrary,
+            retryAfterHeader: response.headers.value('retry-after'),
+          );
+          throw ProviderRateLimitException(
+            service: MirrorService.zlibrary,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.zlibrary) ??
+                    MirrorCircuitBreaker.defaultRetryAfter,
+            mirrorUrl: mirror,
+          );
+        }
         if (response.statusCode != 200) {
           _logger.warning('Z-Library mirror answered with a non-200',
               tag: 'ZlibraryProvider',
               metadata: {'mirror': mirror, 'status': response.statusCode});
           continue;
         }
+        _breaker.recordSuccess(MirrorService.zlibrary, hostKey);
         final books =
             parseResults(response.data.toString(), mirror).where((book) {
           if (!query.filtersEnabled) return true;
@@ -483,7 +644,29 @@ class ZlibraryProvider implements SearchProvider {
               tag: 'ZlibraryProvider', metadata: {'mirror': mirror});
           return books;
         }
+      } on ProviderRateLimitException {
+        rethrow;
       } catch (e) {
+        if (e is DioException && e.response?.statusCode == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.zlibrary,
+            retryAfterHeader: e.response?.headers.value('retry-after'),
+          );
+          throw ProviderRateLimitException(
+            service: MirrorService.zlibrary,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.zlibrary) ??
+                    MirrorCircuitBreaker.defaultRetryAfter,
+            mirrorUrl: mirror,
+          );
+        }
+        if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+          _breaker.recordFailure(
+            MirrorService.zlibrary,
+            hostKey,
+            reason: e.toString(),
+          );
+        }
         // Next mirror; Z-Library mirrors are unstable by nature.
         _logger.warning('Z-Library mirror failed, trying next',
             tag: 'ZlibraryProvider', error: e, metadata: {'mirror': mirror});
@@ -1001,18 +1184,26 @@ bool isWelibUrl(String? url) {
 /// browser - but Cloudflare fingerprints a plain HTTP client on some
 /// paths, so the solver path is kept as fallback there too.
 class WelibProvider implements SearchProvider {
-  WelibProvider({Dio? dio, List<String>? mirrors})
-      : _dio = dio ??
+  WelibProvider({
+    Dio? dio,
+    List<String>? mirrors,
+    MirrorCircuitBreaker? circuitBreaker,
+  })  : _dio = dio ??
             createDioWithLogging(
                 options: BaseOptions(
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
               headers: _browserHeaders,
             )),
-        _mirrors = mirrors;
+        _mirrors = mirrors,
+        _breaker = circuitBreaker ??
+            (mirrors != null
+                ? MirrorCircuitBreaker()
+                : MirrorCircuitBreaker.instance);
 
   final Dio _dio;
   final List<String>? _mirrors;
+  final MirrorCircuitBreaker _breaker;
   final AppLogger _logger = AppLogger();
 
   @override
@@ -1029,6 +1220,15 @@ class WelibProvider implements SearchProvider {
 
   @override
   Future<List<BookData>> search(SearchQuery query) async {
+    if (_breaker.isProviderRateLimited(MirrorService.welib)) {
+      throw ProviderRateLimitException(
+        service: MirrorService.welib,
+        retryAfter:
+            _breaker.providerCooldownRemaining(MirrorService.welib) ??
+                MirrorCircuitBreaker.defaultRetryAfter,
+      );
+    }
+
     final mirrors = _mirrors ?? await _resolveMirrors();
     if (mirrors.isEmpty) {
       _logger.warning('No attemptable WeLib mirror; not searching',
@@ -1037,12 +1237,35 @@ class WelibProvider implements SearchProvider {
     }
 
     for (final mirror in mirrors) {
+      final hostKey = mirrorAuthorityForUrl(mirror);
+      if (_breaker.isOpen(MirrorService.welib, hostKey)) {
+        continue;
+      }
       try {
-        final html = await _fetchHtml('$mirror/search${_queryString(query)}');
+        final page = await _fetchPage('$mirror/search${_queryString(query)}');
+        if (page.status == 429) {
+          throw ProviderRateLimitException(
+            service: MirrorService.welib,
+            retryAfter: _breaker.providerCooldownRemaining(MirrorService.welib) ??
+                MirrorCircuitBreaker.parseRetryAfter(page.retryAfter),
+            mirrorUrl: mirror,
+          );
+        }
+        final html = page.html;
         if (html == null) continue;
+        _breaker.recordSuccess(MirrorService.welib, hostKey);
         final books = parseResults(html, mirror);
         if (books.isNotEmpty) return books;
+      } on ProviderRateLimitException {
+        rethrow;
       } catch (e) {
+        if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+          _breaker.recordFailure(
+            MirrorService.welib,
+            hostKey,
+            reason: e.toString(),
+          );
+        }
         _logger.warning('WeLib mirror failed, trying next',
             tag: 'WelibProvider', error: e, metadata: {'mirror': mirror});
       }
@@ -1064,7 +1287,8 @@ class WelibProvider implements SearchProvider {
 
   /// [_fetchHtml] with the HTTP status kept, so a caller can tell a rate
   /// limit (429) apart from a page that simply carried no link.
-  Future<({String? html, int? status})> _fetchPage(String url) async {
+  Future<({String? html, int? status, String? retryAfter})> _fetchPage(
+      String url) async {
     // A page the solver already captured in a real browser is the best
     // possible answer for exactly this URL - and skipping the request
     // avoids a fresh 403 round trip and another solve. (Same policy as
@@ -1073,35 +1297,60 @@ class WelibProvider implements SearchProvider {
     if (cached != null) {
       _logger.debug('Using cached challenge HTML',
           tag: 'WelibProvider', metadata: {'url': url});
-      return (html: cached, status: 200);
+      return (html: cached, status: 200, retryAfter: null);
     }
 
     final acceptAnyStatus = Options(validateStatus: (_) => true);
+    final hostKey = mirrorAuthorityForUrl(url);
 
     final Response<String> response;
     try {
       response = await _dio.get<String>(url, options: acceptAnyStatus);
     } catch (e) {
+      if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+        _breaker.recordFailure(
+          MirrorService.welib,
+          hostKey,
+          reason: e.toString(),
+        );
+      }
       _logger.warning('WeLib request failed', tag: 'WelibProvider', error: e);
-      return (html: null, status: null);
+      return (html: null, status: null, retryAfter: null);
     }
 
     final status = response.statusCode;
     final body = response.data ?? '';
+    if (status == 429) {
+      final retryAfter = response.headers.value('retry-after');
+      _breaker.recordRateLimit(
+        MirrorService.welib,
+        retryAfterHeader: retryAfter,
+      );
+      return (html: null, status: status, retryAfter: retryAfter);
+    }
+    if (status == 517) {
+      _breaker.recordFailure(
+        MirrorService.welib,
+        hostKey,
+        reason: 'HTTP 517',
+      );
+      return (html: null, status: status, retryAfter: null);
+    }
     if (!_isCloudflareChallenge(response, body)) {
       final ok = status != null && status >= 200 && status < 300;
-      return (html: ok ? body : null, status: status);
+      return (html: ok ? body : null, status: status, retryAfter: null);
     }
 
     if (!WebviewChallengeSolver.isSupported) {
       _logger.warning('WeLib is Cloudflare-gated and no solver is available',
           tag: 'WelibProvider', metadata: {'url': url});
-      return (html: null, status: status);
+      return (html: null, status: status, retryAfter: null);
     }
     final html = await WebviewChallengeSolver.fetchHtmlAfterChallenge(url);
     return (
       html: WebviewChallengeSolver.isUsableHtml(html) ? html : null,
       status: status,
+      retryAfter: null,
     );
   }
 
@@ -1425,20 +1674,38 @@ class SearchManagerResult {
 /// Fan-out search across the enabled providers, merging and de-duplicating
 /// results. One provider failing never takes the rest down.
 class SearchManager {
-  SearchManager({MyLibraryDb? database, List<SearchProvider>? providers})
-      : _database = database ?? MyLibraryDb.instance,
+  SearchManager({
+    MyLibraryDb? database,
+    List<SearchProvider>? providers,
+    MirrorCircuitBreaker? circuitBreaker,
+  })  : _database = database ?? MyLibraryDb.instance,
         _providers = providers ??
             [
               LibgenProvider(),
               ZlibraryProvider(),
               WelibProvider(),
               AnnasArchiveProvider(),
-            ];
+            ],
+        _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
   final MyLibraryDb _database;
   final List<SearchProvider> _providers;
+  final MirrorCircuitBreaker _breaker;
 
   static const _providerPrefsKey = 'searchProviders';
+
+  static MirrorService _serviceForProvider(SearchProviderId id) {
+    switch (id) {
+      case SearchProviderId.libgen:
+        return MirrorService.libgen;
+      case SearchProviderId.zlibrary:
+        return MirrorService.zlibrary;
+      case SearchProviderId.welib:
+        return MirrorService.welib;
+      case SearchProviderId.annasArchive:
+        return MirrorService.annasArchive;
+    }
+  }
 
   /// Which providers the user enabled in settings. Defaults to all four:
   /// LibGen downloads fast and works without a browser challenge when a
@@ -1480,54 +1747,187 @@ class SearchManager {
         SearchProviderId.values.map((p) => p.name).join(','));
   }
 
-  /// Searches the enabled providers in order and stops at the first one
-  /// that returns results. The order is the provider list order:
-  /// LibGen (fast, challenge-free downloads) first, then Z-Library, then
-  /// Anna's Archive (behind DDoS-Guard). A provider that finds nothing
-  /// (empty, not an error) does not stop the chain - the next one runs.
-  /// Errors are collected and surface only when every provider fails.
+  /// Concurrent streaming fan-out across enabled providers.
+  ///
+  /// As soon as each provider responds, its deduplicated results are emitted
+  /// immediately. When [SearchQuery.syncTraditionalSimplified] is enabled, an
+  /// alternate Simplified/Traditional query is issued ONLY when a provider's
+  /// primary query succeeded and that provider is not in HTTP 429 cooldown.
+  Stream<SearchStreamUpdate> searchStream(SearchQuery query) {
+    final controller = StreamController<SearchStreamUpdate>();
+    unawaited(_runStreamingSearch(query, controller));
+    return controller.stream;
+  }
+
+  Future<void> _runStreamingSearch(
+    SearchQuery query,
+    StreamController<SearchStreamUpdate> controller,
+  ) async {
+    try {
+      final enabled = await enabledProviders();
+      final active = _providers
+          .where((p) => query.source == null
+              ? enabled.contains(p.id)
+              : p.id == query.source)
+          .toList();
+
+      if (active.isEmpty) {
+        if (!controller.isClosed) {
+          controller.add(const SearchStreamUpdate(
+            books: [],
+            providerStatuses: {},
+            failedProviders: [],
+            isComplete: true,
+          ));
+        }
+        return;
+      }
+
+      final logger = AppLogger();
+      logger.info('Streaming search across sources', tag: 'SearchManager', metadata: {
+        'query': query.text,
+        'syncS2T': query.syncTraditionalSimplified,
+        'providers': [for (final p in active) p.displayName],
+      });
+
+      final altQueryText = query.syncTraditionalSimplified
+          ? ChineseScriptConverter.alternateQuery(query.text)
+          : null;
+
+      final statuses = <String, ProviderSearchStatus>{
+        for (final p in active)
+          p.id.name: ProviderSearchStatus(
+            providerId: p.id.name,
+            displayName: p.displayName,
+            phase: ProviderSearchPhase.searching,
+          ),
+      };
+      final rawBooks = <BookData>[];
+      final failed = <String>[];
+      final resultSources = <String>{};
+      String? usedAlternateQuery;
+
+      void emit({bool isComplete = false}) {
+        if (controller.isClosed) return;
+        final deduped = _dedupe(rawBooks);
+        final sourceLabel =
+            resultSources.length == 1 ? resultSources.first : '';
+        controller.add(SearchStreamUpdate(
+          books: deduped,
+          providerStatuses: Map<String, ProviderSearchStatus>.unmodifiable(
+              Map.of(statuses)),
+          failedProviders: List<String>.unmodifiable(List.of(failed)),
+          isComplete: isComplete,
+          resultSource: sourceLabel,
+          usedAlternateScriptQuery: usedAlternateQuery,
+        ));
+      }
+
+      emit(isComplete: false);
+
+      Object? explicitError;
+
+      Future<void> runProvider(SearchProvider provider) async {
+        final primary = await _searchOne(provider, query, logger);
+        if (primary.error != null) {
+          final err = primary.error!;
+          if (err is ProviderRateLimitException) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.rateLimited,
+              error: err,
+              retryAfter: err.retryAfter,
+            );
+          } else {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.failed,
+              error: err,
+            );
+          }
+          failed.add(provider.displayName);
+          if (query.source != null) {
+            explicitError = err;
+            return;
+          }
+          emit(isComplete: false);
+          return;
+        }
+
+        if (primary.books.isNotEmpty) {
+          rawBooks.addAll(primary.books);
+          resultSources.add(provider.displayName);
+        }
+        statuses[provider.id.name] = ProviderSearchStatus(
+          providerId: provider.id.name,
+          displayName: provider.displayName,
+          phase: ProviderSearchPhase.completed,
+          resultCount: primary.books.length,
+        );
+        emit(isComplete: false);
+
+        // S2T safeguard: run alternate script query only after primary succeeded
+        // and only when this source is not in HTTP 429 cooldown.
+        final service = _serviceForProvider(provider.id);
+        if (altQueryText != null && !_breaker.isProviderRateLimited(service)) {
+          final altOutcome = await _searchOne(
+            provider,
+            query.copyWith(text: altQueryText),
+            logger,
+          );
+          if (altOutcome.error == null && altOutcome.books.isNotEmpty) {
+            rawBooks.addAll(altOutcome.books);
+            resultSources.add(provider.displayName);
+            usedAlternateQuery = altQueryText;
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.completed,
+              resultCount: primary.books.length + altOutcome.books.length,
+            );
+            emit(isComplete: false);
+          }
+        }
+      }
+
+      await Future.wait([for (final p in active) runProvider(p)]);
+
+      if (query.source != null && explicitError != null) {
+        if (!controller.isClosed) {
+          controller.addError(explicitError!);
+        }
+        return;
+      }
+
+      logger.info('Search finished', tag: 'SearchManager', metadata: {
+        'results': _dedupe(rawBooks).length,
+        'failed': failed,
+        'sources': resultSources.toList(),
+      });
+      emit(isComplete: true);
+    } finally {
+      if (!controller.isClosed) {
+        await controller.close();
+      }
+    }
+  }
+
+  /// Drains [searchStream] to completion and returns the combined result.
   Future<SearchManagerResult> search(SearchQuery query) async {
-    final enabled = await enabledProviders();
-    final active = _providers
-        .where((p) => query.source == null
-            ? enabled.contains(p.id)
-            : p.id == query.source)
-        .toList();
-    if (active.isEmpty) {
+    SearchStreamUpdate? finalUpdate;
+    await for (final update in searchStream(query)) {
+      finalUpdate = update;
+    }
+    if (finalUpdate == null) {
       return const SearchManagerResult(books: [], failedProviders: []);
     }
-
-    final logger = AppLogger();
-    logger.info('Searching sources', tag: 'SearchManager', metadata: {
-      'query': query.text,
-      'providers': [for (final p in active) p.displayName],
-    });
-    final books = <BookData>[];
-    final failed = <String>[];
-    String resultSource = '';
-    for (final provider in active) {
-      logger.debug('Trying ${provider.displayName}', tag: 'SearchManager');
-      final outcome = await _searchOne(provider, query, logger);
-      if (outcome.error != null) {
-        // Keep the website-check URL and recovery controls for an explicit source.
-        if (query.source != null) throw outcome.error!;
-        failed.add(provider.displayName);
-      } else {
-        books.addAll(outcome.books);
-        if (books.isNotEmpty) resultSource = provider.displayName;
-      }
-      if (books.isNotEmpty) break;
-    }
-
-    logger.info('Search finished', tag: 'SearchManager', metadata: {
-      'results': books.length,
-      'failed': failed,
-      'source': resultSource,
-    });
     return SearchManagerResult(
-        books: _dedupe(books),
-        failedProviders: failed,
-        resultSource: resultSource);
+      books: finalUpdate.books,
+      failedProviders: finalUpdate.failedProviders,
+      resultSource: finalUpdate.resultSource,
+    );
   }
 
   Future<_Outcome> _searchOne(
@@ -1553,12 +1953,19 @@ class SearchManager {
     }
   }
 
-  /// Keeps the first occurrence per md5. LibGen runs first in the
-  /// provider list (fastest, challenge-free downloads), so its entry
-  /// wins over the same edition on the other sources.
+  /// Deduplicates by non-empty lowercase MD5, falling back to [BookData.link]
+  /// so Z-Library entries without MD5 hashes are preserved distinctly.
   List<BookData> _dedupe(List<BookData> books) {
     final seen = <String>{};
-    return books.where((b) => seen.add(b.md5)).toList();
+    final result = <BookData>[];
+    for (final book in books) {
+      final md5Key = book.md5.trim().toLowerCase();
+      final key = md5Key.isNotEmpty ? 'md5:$md5Key' : 'link:${book.link}';
+      if (seen.add(key)) {
+        result.add(book);
+      }
+    }
+    return result;
   }
 }
 

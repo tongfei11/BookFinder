@@ -10,6 +10,7 @@ import 'app_localizations_en.dart';
 import 'app_localizations_es.dart';
 import 'app_localizations_fr.dart';
 import 'app_localizations_ru.dart';
+import 'app_localizations_zh.dart';
 
 // ignore_for_file: type=lint
 
@@ -101,7 +102,8 @@ abstract class AppLocalizations {
     Locale('en'),
     Locale('es'),
     Locale('fr'),
-    Locale('ru')
+    Locale('ru'),
+    Locale('zh')
   ];
 
   /// Reader selection setting: readerForFormat
@@ -1501,6 +1503,516 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Missing LibGen covers are fetched from the book\'s detail page.'**
   String get whatsNewFeatureCovers;
+
+  /// Screen title for the mirrors management page
+  ///
+  /// In en, this message translates to:
+  /// **'Mirrors'**
+  String get mirrorsTitle;
+
+  /// Toggle title for automatic mirror ordering
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic mirror order'**
+  String get automaticMirrorOrder;
+
+  /// Subtitle when auto mirror order is enabled
+  ///
+  /// In en, this message translates to:
+  /// **'Easiest protection first, then fastest reachable mirror. Recommended.'**
+  String get automaticMirrorOrderSubtitle;
+
+  /// Subtitle when manual mirror order is enabled
+  ///
+  /// In en, this message translates to:
+  /// **'Manual: use the arrows to set your own order.'**
+  String get manualMirrorOrderSubtitle;
+
+  /// Subtitle for Library Genesis section on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'Fast, challenge-free downloads when a mirror is up'**
+  String get mirrorLibgenSubtitle;
+
+  /// Subtitle for Z-Library section on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'DiamWall mirrors solve headlessly'**
+  String get mirrorZlibSubtitle;
+
+  /// Subtitle for WeLib section on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare-gated search, open book pages'**
+  String get mirrorWelibSubtitle;
+
+  /// Subtitle for Annas Archive section on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'Reading, details and downloads'**
+  String get mirrorAnnasSubtitle;
+
+  /// Snackbar when mirror refresh has no changes
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror list is up to date'**
+  String get mirrorListUpToDate;
+
+  /// Snackbar summarizing mirror refresh change count
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror list updated: {count} change(s)'**
+  String mirrorListUpdatedCount(int count);
+
+  /// Snackbar when all mirror directories are unreachable
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach mirror directories - no mirror list available'**
+  String get mirrorCatalogUnreachable;
+
+  /// Snackbar when refreshing mirrors fails
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh failed: {error}'**
+  String refreshFailed(String error);
+
+  /// Empty state title for a service with no mirrors
+  ///
+  /// In en, this message translates to:
+  /// **'No mirrors reported'**
+  String get noMirrorsReported;
+
+  /// Empty state subtitle for a service with no mirrors
+  ///
+  /// In en, this message translates to:
+  /// **'Directory has no entry (yet) or could not be reached.'**
+  String get noMirrorsReportedSubtitle;
+
+  /// Error tile title on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load mirrors'**
+  String get couldNotLoadMirrors;
+
+  /// Status text for a down mirror
+  ///
+  /// In en, this message translates to:
+  /// **'reported down - never contacted'**
+  String get reportedDownNeverContacted;
+
+  /// Footer explanation on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror addresses come from open-slum.org, open-slum.pages.dev, Awesome-Zlibrary, and your custom pins. Down or tripped mirrors are skipped automatically.'**
+  String get mirrorFooterNote;
+
+  /// Tooltip to move a mirror higher in priority
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get moveUp;
+
+  /// Tooltip to move a mirror lower in priority
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get moveDown;
+
+  /// AppBar tooltip to run local mirror probing
+  ///
+  /// In en, this message translates to:
+  /// **'Probe local mirror connectivity'**
+  String get probeMirrorsTooltip;
+
+  /// Snackbar shown when local probing starts
+  ///
+  /// In en, this message translates to:
+  /// **'Testing mirror connectivity…'**
+  String get probingMirrors;
+
+  /// Snackbar summarizing local mirror probe results
+  ///
+  /// In en, this message translates to:
+  /// **'Probed {reachable}/{total} mirrors reachable locally'**
+  String probeSummary(int reachable, int total);
+
+  /// Badge on user custom mirrors
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get customPinnedBadge;
+
+  /// Badge on circuit-broken mirrors
+  ///
+  /// In en, this message translates to:
+  /// **'Cooldown'**
+  String get circuitTrippedBadge;
+
+  /// Badge on mirrors blocked on local network
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get locallyUnreachableBadge;
+
+  /// Localized label for DiamWall protection
+  ///
+  /// In en, this message translates to:
+  /// **'DiamWall'**
+  String get protectionDiamwall;
+
+  /// Localized label for DDoS-Guard protection
+  ///
+  /// In en, this message translates to:
+  /// **'DDoS-Guard'**
+  String get protectionDdosGuard;
+
+  /// Localized label for Cloudflare protection
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare'**
+  String get protectionCloudflare;
+
+  /// Localized label for unknown protection
+  ///
+  /// In en, this message translates to:
+  /// **'Protected'**
+  String get protectionUnknown;
+
+  /// Status badge label when mirror is up
+  ///
+  /// In en, this message translates to:
+  /// **'UP'**
+  String get slumStatusUp;
+
+  /// Status badge label when mirror is protected
+  ///
+  /// In en, this message translates to:
+  /// **'PROTECTED'**
+  String get slumStatusProtected;
+
+  /// Status badge label when mirror is degraded
+  ///
+  /// In en, this message translates to:
+  /// **'DEGRADED'**
+  String get slumStatusDegraded;
+
+  /// Status badge label when mirror is down
+  ///
+  /// In en, this message translates to:
+  /// **'DOWN'**
+  String get slumStatusDown;
+
+  /// Status badge label when mirror status is unknown
+  ///
+  /// In en, this message translates to:
+  /// **'UNKNOWN'**
+  String get slumStatusUnknown;
+
+  /// Hint text in the search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get searchHint;
+
+  /// Label for content type filter dropdown
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get filterTypeLabel;
+
+  /// Label for sort order filter dropdown
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get filterSortLabel;
+
+  /// Label for file extension filter dropdown
+  ///
+  /// In en, this message translates to:
+  /// **'File type'**
+  String get filterFileTypeLabel;
+
+  /// Label for language filter dropdown
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get filterLanguageLabel;
+
+  /// Label for publication year filter dropdown
+  ///
+  /// In en, this message translates to:
+  /// **'Year Published'**
+  String get filterYearLabel;
+
+  /// Filter option meaning any value
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAll;
+
+  /// Display label for Chinese language filter entry
+  ///
+  /// In en, this message translates to:
+  /// **'中文 (Chinese)'**
+  String get filterLanguageChinese;
+
+  /// Toggle label to search Simplified and Traditional Chinese together
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Simp/Trad'**
+  String get syncTraditionalSimplified;
+
+  /// Subtitle/tooltip for Simplified/Traditional sync toggle
+  ///
+  /// In en, this message translates to:
+  /// **'Also match Traditional/Simplified Chinese variants'**
+  String get syncTraditionalSimplifiedHint;
+
+  /// Action button to reset search filters
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get clearFilters;
+
+  /// Subtitle shown while concurrent streaming search starts
+  ///
+  /// In en, this message translates to:
+  /// **'Searching enabled catalogs concurrently…'**
+  String get streamingSearching;
+
+  /// Status label while a provider is running
+  ///
+  /// In en, this message translates to:
+  /// **'Searching'**
+  String get providerStatusSearching;
+
+  /// Status label showing result count from a provider
+  ///
+  /// In en, this message translates to:
+  /// **'{count}'**
+  String providerStatusResults(int count);
+
+  /// Status label when a provider failed
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get providerStatusFailed;
+
+  /// Status label when a provider is cooling down after HTTP 429
+  ///
+  /// In en, this message translates to:
+  /// **'Limit ({seconds}s)'**
+  String providerStatusRateLimited(int seconds);
+
+  /// Banner summarizing currently active search filters
+  ///
+  /// In en, this message translates to:
+  /// **'Filters: {summary}'**
+  String activeFiltersBar(String summary);
+
+  /// Settings tile title for exporting backup
+  ///
+  /// In en, this message translates to:
+  /// **'Export Backup'**
+  String get exportBackupTitle;
+
+  /// Settings tile subtitle for exporting backup
+  ///
+  /// In en, this message translates to:
+  /// **'Save data to a file'**
+  String get exportBackupSubtitle;
+
+  /// Settings tile title for importing backup
+  ///
+  /// In en, this message translates to:
+  /// **'Import Backup'**
+  String get importBackupTitle;
+
+  /// Settings tile subtitle for importing backup
+  ///
+  /// In en, this message translates to:
+  /// **'Restore data from a file'**
+  String get importBackupSubtitle;
+
+  /// Section header above active downloads list
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get downloadsHeader;
+
+  /// Action button in downloads list when verification is required
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get downloadVerify;
+
+  /// Download task status when queued
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get downloadStatusQueued;
+
+  /// Download task status while fetching mirrors
+  ///
+  /// In en, this message translates to:
+  /// **'Getting mirrors...'**
+  String get downloadStatusFetchingMirrors;
+
+  /// Download task status while resolving download URL
+  ///
+  /// In en, this message translates to:
+  /// **'Finding mirror...'**
+  String get downloadStatusDownloadingMirrors;
+
+  /// Download task status while downloading
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get downloadStatusDownloading;
+
+  /// Download task status when paused
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get downloadStatusPaused;
+
+  /// Download task status while verifying hash
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying'**
+  String get downloadStatusVerifying;
+
+  /// Download task status when completed
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get downloadStatusCompleted;
+
+  /// Download task status when failed
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get downloadStatusFailed;
+
+  /// Download task status when cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get downloadStatusCancelled;
+
+  /// Error card title for offline device
+  ///
+  /// In en, this message translates to:
+  /// **'No Internet Connection'**
+  String get errorTitleNoInternet;
+
+  /// Error card title for Cloudflare or DDoS block
+  ///
+  /// In en, this message translates to:
+  /// **'Access Blocked'**
+  String get errorTitleCloudflare;
+
+  /// Error card title for HTTP 403
+  ///
+  /// In en, this message translates to:
+  /// **'Access Forbidden'**
+  String get errorTitleForbidden;
+
+  /// Error card title for request timeout
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Timed Out'**
+  String get errorTitleTimeout;
+
+  /// Error card title for HTTP 5xx
+  ///
+  /// In en, this message translates to:
+  /// **'Service Unavailable'**
+  String get errorTitleServerUnavailable;
+
+  /// Error card title for HTTP 429
+  ///
+  /// In en, this message translates to:
+  /// **'Too Many Requests'**
+  String get errorTitleRateLimited;
+
+  /// Error card title for DNS errors
+  ///
+  /// In en, this message translates to:
+  /// **'DNS Resolution Failed'**
+  String get errorTitleDns;
+
+  /// Error card title for TLS/SSL errors
+  ///
+  /// In en, this message translates to:
+  /// **'Secure Connection Failed'**
+  String get errorTitleSsl;
+
+  /// Fallback error card title
+  ///
+  /// In en, this message translates to:
+  /// **'Something Went Wrong'**
+  String get errorTitleUnknown;
+
+  /// Error message for HTTP 429 rate limiting
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests (HTTP 429). Cooling down for {seconds}s without hammering mirrors.'**
+  String errorMsgRateLimited(int seconds);
+
+  /// Suggested solutions for HTTP 429 rate limiting
+  ///
+  /// In en, this message translates to:
+  /// **'• Wait for the cooldown timer to finish\n• Try selecting an alternate source (LibGen or Z-Library)\n• Avoid rapid repeated searches'**
+  String get errorSolutionRateLimited;
+
+  /// Suggested solutions when offline
+  ///
+  /// In en, this message translates to:
+  /// **'• Check Wi-Fi or mobile data connectivity\n• If behind a proxy or VPN, confirm it is active'**
+  String get errorSolutionNoInternet;
+
+  /// Suggested solutions for DDoS/Cloudflare blocks
+  ///
+  /// In en, this message translates to:
+  /// **'• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked'**
+  String get errorSolutionCloudflare;
+
+  /// Suggested solutions for timeout errors
+  ///
+  /// In en, this message translates to:
+  /// **'• Probe mirrors in Settings > Mirrors to skip timed-out hosts\n• Add a reachable custom mirror in Settings > Mirrors'**
+  String get errorSolutionTimeout;
+
+  /// Suggested solutions for DNS resolution errors
+  ///
+  /// In en, this message translates to:
+  /// **'• Domain may be unreachable or DNS-poisoned on this network\n• Probe mirrors or add a custom mirror in Settings > Mirrors'**
+  String get errorSolutionDns;
+
+  /// Heading above troubleshooting steps
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested Solutions'**
+  String get suggestedSolutions;
+
+  /// Technical error details line in dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Error: {details}'**
+  String technicalDetailsLabel(String details);
+
+  /// Snackbar confirming custom mirror priority
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror pinned with top priority'**
+  String get mirrorAlreadyExists;
+
+  /// Hint showing accepted custom mirror URL formats
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. z-lib.example.com or https://mirror.example'**
+  String get customMirrorUrlHint;
 }
 
 class _AppLocalizationsDelegate
@@ -1513,8 +2025,14 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['de', 'en', 'es', 'fr', 'ru'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+        'de',
+        'en',
+        'es',
+        'fr',
+        'ru',
+        'zh'
+      ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -1533,6 +2051,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
       return AppLocalizationsFr();
     case 'ru':
       return AppLocalizationsRu();
+    case 'zh':
+      return AppLocalizationsZh();
   }
 
   throw FlutterError(

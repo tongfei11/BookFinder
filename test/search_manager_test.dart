@@ -244,20 +244,20 @@ void main() {
         text: 'pihkal', source: SearchProviderId.annasArchive)), throwsA(same(error)));
     });
 
-    test('stops at the first provider with results, reports failures',
+    test('fans out concurrently across providers and reports failures',
         () async {
-      // Libgen first in the chain: fails -> chain moves on to AA, which
-      // delivers, and zlib (never reached) stays at 0 calls.
+      // Libgen fails while both Anna's Archive and Z-Library run concurrently
+      // and contribute deduplicated results.
       final failing = _FakeProvider('libgen', [], error: Exception('down'));
       final ok = _FakeProvider('annasArchive', [
         BookData(title: 'AA Book', link: 'https://a/md5/x1', md5: 'md5-1'),
       ]);
-      final never = _FakeProvider('zlibrary', [
-        BookData(title: 'Z', link: 'https://z/md5/x1', md5: 'md5-z'),
+      final concurrent = _FakeProvider('zlibrary', [
+        BookData(title: 'Z', link: 'https://z/md5/x2', md5: 'md5-z'),
       ]);
       final manager = SearchManager(
         database: MyLibraryDb.instance,
-        providers: [failing, ok, never],
+        providers: [failing, ok, concurrent],
       );
       await manager.setProviderEnabled(SearchProviderId.libgen, true);
       await manager.setProviderEnabled(SearchProviderId.annasArchive, true);
@@ -265,11 +265,32 @@ void main() {
 
       final result = await manager.search(const SearchQuery(text: 'wizard'));
 
-      expect(result.books.length, 1);
-      expect(result.books.first.title, 'AA Book');
+      expect(result.books.length, 2);
+      expect(result.books.map((b) => b.title), containsAll(['AA Book', 'Z']));
       expect(result.failedProviders, ['libgen']);
-      expect(failing.calls, 1); // it was tried, not skipped
-      expect(never.calls, 0); // chain stopped at the first hit
+      expect(failing.calls, 1);
+      expect(ok.calls, 1);
+      expect(concurrent.calls, 1);
+    });
+
+    test('dedupe keeps distinct links when md5 is empty', () async {
+      final zlib = _FakeProvider('zlibrary', [
+        BookData(title: 'Z1', link: 'https://z/book/1', md5: ''),
+        BookData(title: 'Z2', link: 'https://z/book/2', md5: ''),
+      ]);
+      final aa = _FakeProvider('annasArchive', [
+        BookData(title: 'Dup1', link: 'https://a/md5/abc', md5: 'ABC'),
+        BookData(title: 'Dup2', link: 'https://l/md5/abc', md5: 'abc'),
+      ]);
+      final manager = SearchManager(
+        database: MyLibraryDb.instance,
+        providers: [zlib, aa],
+      );
+      await manager.setProviderEnabled(SearchProviderId.zlibrary, true);
+      await manager.setProviderEnabled(SearchProviderId.annasArchive, true);
+
+      final result = await manager.search(const SearchQuery(text: 'md5less'));
+      expect(result.books.map((b) => b.title).toList(), ['Z1', 'Z2', 'Dup1']);
     });
 
     test('tags results with the provider that produced them', () async {

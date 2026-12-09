@@ -1,30 +1,61 @@
 {
   "readerForFormat": "{format}-Lese-App",
-  "@readerForFormat": {"description": "Reader selection setting: readerForFormat", "placeholders": {"format": {"type": "String"}}},
+  "@readerForFormat": {
+    "description": "Reader selection setting: readerForFormat",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
   "builtInReader": "Integrierte Lese-App",
-  "@builtInReader": {"description": "Reader selection setting: builtInReader"},
+  "@builtInReader": {
+    "description": "Reader selection setting: builtInReader"
+  },
   "askEveryTime": "Jedes Mal fragen",
-  "@askEveryTime": {"description": "Reader selection setting: askEveryTime"},
+  "@askEveryTime": {
+    "description": "Reader selection setting: askEveryTime"
+  },
   "systemDefaultReader": "Standard-App des Systems",
-  "@systemDefaultReader": {"description": "Reader selection setting: systemDefaultReader"},
+  "@systemDefaultReader": {
+    "description": "Reader selection setting: systemDefaultReader"
+  },
   "readerSaveFailed": "Die Lese-App konnte nicht gespeichert werden. Bitte erneut versuchen.",
-  "@readerSaveFailed": {"description": "Reader selection setting: readerSaveFailed"},
+  "@readerSaveFailed": {
+    "description": "Reader selection setting: readerSaveFailed"
+  },
   "readerLoadFailed": "Die Lese-App konnte nicht geladen werden. Zum Wiederholen tippen.",
-  "@readerLoadFailed": {"description": "Reader selection setting: readerLoadFailed"},
+  "@readerLoadFailed": {
+    "description": "Reader selection setting: readerLoadFailed"
+  },
   "readerListFailed": "Installierte Lese-Apps konnten nicht aufgelistet werden.",
-  "@readerListFailed": {"description": "Reader selection setting: readerListFailed"},
+  "@readerListFailed": {
+    "description": "Reader selection setting: readerListFailed"
+  },
   "readerListLoading": "Installierte Lese-Apps werden geladen…",
-  "@readerListLoading": {"description": "Reader selection setting: readerListLoading"},
+  "@readerListLoading": {
+    "description": "Reader selection setting: readerListLoading"
+  },
   "readerOpenHint": "Wird beim Tippen auf Öffnen verwendet.",
-  "@readerOpenHint": {"description": "Reader selection setting: readerOpenHint"},
+  "@readerOpenHint": {
+    "description": "Reader selection setting: readerOpenHint"
+  },
   "readerLoading": "Lese-App wird geladen…",
-  "@readerLoading": {"description": "Reader selection setting: readerLoading"},
+  "@readerLoading": {
+    "description": "Reader selection setting: readerLoading"
+  },
   "readerUnavailable": "Lese-App nicht verfügbar",
-  "@readerUnavailable": {"description": "Reader selection setting: readerUnavailable"},
+  "@readerUnavailable": {
+    "description": "Reader selection setting: readerUnavailable"
+  },
   "readerOpenFailed": "Die ausgewählte Lese-App konnte nicht geöffnet werden. Bitte in den Einstellungen eine andere wählen.",
-  "@readerOpenFailed": {"description": "Reader selection setting: readerOpenFailed"},
+  "@readerOpenFailed": {
+    "description": "Reader selection setting: readerOpenFailed"
+  },
   "noDescriptionAvailable": "Keine Beschreibung verfügbar",
-  "@noDescriptionAvailable": {"description": "Shown when the book source has no description"},
+  "@noDescriptionAvailable": {
+    "description": "Shown when the book source has no description"
+  },
   "searchSource": "Suchquelle",
   "automaticSource": "Automatisch (aktivierte Quellen)",
   "@@locale": "de",
@@ -251,5 +282,90 @@
   "whatsNewContinue": "Weiter",
   "whatsNewFeatureSpeed": "Downloads starten schneller: keine Mirror-Prüfung mehr, schnelle Hosts zuerst, langsame IPFS-Gateways zuletzt.",
   "whatsNewFeatureSourceLabels": "Jedes Suchergebnis und jeder Download zeigt jetzt, aus welchem Katalog er stammt.",
-  "whatsNewFeatureCovers": "Fehlende LibGen-Cover werden von der Detailseite des Buchs geladen."
+  "whatsNewFeatureCovers": "Fehlende LibGen-Cover werden von der Detailseite des Buchs geladen.",
+  "mirrorsTitle": "Spiegelserver",
+  "automaticMirrorOrder": "Automatische Spiegelreihenfolge",
+  "automaticMirrorOrderSubtitle": "Einfachster Schutz zuerst, dann schnellster erreichbarer Server. Empfohlen.",
+  "manualMirrorOrderSubtitle": "Manuell: Reihenfolge mit den Pfeilen festlegen.",
+  "mirrorLibgenSubtitle": "Schnelle Downloads ohne Prüfung, wenn ein Spiegel online ist",
+  "mirrorZlibSubtitle": "DiamWall-Spiegel werden im Hintergrund gelöst",
+  "mirrorWelibSubtitle": "Cloudflare-geschützte Suche, offene Buchseiten",
+  "mirrorAnnasSubtitle": "Lesen, Details und Downloads",
+  "mirrorListUpToDate": "Spiegelliste ist aktuell",
+  "mirrorListUpdatedCount": "Spiegelliste aktualisiert: {count} Änderung(en)",
+  "mirrorCatalogUnreachable": "Spiegelverzeichnisse nicht erreichbar – keine Liste verfügbar",
+  "refreshFailed": "Aktualisierung fehlgeschlagen: {error}",
+  "noMirrorsReported": "Keine Spiegel gemeldet",
+  "noMirrorsReportedSubtitle": "Verzeichnis hat noch keinen Eintrag oder ist nicht erreichbar.",
+  "couldNotLoadMirrors": "Spiegel konnten nicht geladen werden",
+  "reportedDownNeverContacted": "als offline gemeldet – wird übersprungen",
+  "mirrorFooterNote": "Spiegeladressen stammen aus open-slum.org, open-slum.pages.dev, Awesome-Zlibrary und Ihren angepinnten URLs. Offline- oder blockierte Spiegel werden übersprungen.",
+  "moveUp": "Nach oben",
+  "moveDown": "Nach unten",
+  "probeMirrorsTooltip": "Lokale Erreichbarkeit testen",
+  "probingMirrors": "Teste Spiegelverbindungen…",
+  "probeSummary": "{reachable}/{total} Spiegel lokal erreichbar",
+  "customPinnedBadge": "Angepinnt",
+  "circuitTrippedBadge": "Abkühlung",
+  "locallyUnreachableBadge": "Blockiert",
+  "protectionDiamwall": "DiamWall",
+  "protectionDdosGuard": "DDoS-Guard",
+  "protectionCloudflare": "Cloudflare",
+  "protectionUnknown": "Geschützt",
+  "slumStatusUp": "ONLINE",
+  "slumStatusProtected": "GESCHÜTZT",
+  "slumStatusDegraded": "EINGESCHRÄNKT",
+  "slumStatusDown": "OFFLINE",
+  "slumStatusUnknown": "UNBEKANNT",
+  "searchHint": "Suchen",
+  "filterTypeLabel": "Typ",
+  "filterSortLabel": "Sortieren nach",
+  "filterFileTypeLabel": "Dateityp",
+  "filterLanguageLabel": "Sprache",
+  "filterYearLabel": "Erscheinungsjahr",
+  "filterAll": "Alle",
+  "filterLanguageChinese": "中文 (Chinesisch)",
+  "syncTraditionalSimplified": "Kurz/Langzeichen",
+  "syncTraditionalSimplifiedHint": "Auch nach traditionellen/vereinfachten Zeichen suchen",
+  "clearFilters": "Filter zurücksetzen",
+  "streamingSearching": "Durchsuche aktivierte Quellen gleichzeitig…",
+  "providerStatusSearching": "Suche…",
+  "providerStatusResults": "{count}",
+  "providerStatusFailed": "Fehler",
+  "providerStatusRateLimited": "Limit ({seconds}s)",
+  "activeFiltersBar": "Filter: {summary}",
+  "exportBackupTitle": "Backup exportieren",
+  "exportBackupSubtitle": "Daten in eine Datei sichern",
+  "importBackupTitle": "Backup importieren",
+  "importBackupSubtitle": "Daten aus einer Datei wiederherstellen",
+  "downloadsHeader": "Downloads",
+  "downloadVerify": "Prüfen",
+  "downloadStatusQueued": "Warteschlange",
+  "downloadStatusFetchingMirrors": "Lade Spiegel…",
+  "downloadStatusDownloadingMirrors": "Suche Spiegel…",
+  "downloadStatusDownloading": "Lädt herunter",
+  "downloadStatusPaused": "Pausiert",
+  "downloadStatusVerifying": "Überprüfe…",
+  "downloadStatusCompleted": "Abgeschlossen",
+  "downloadStatusFailed": "Fehlgeschlagen",
+  "downloadStatusCancelled": "Abgebrochen",
+  "errorTitleNoInternet": "Keine Internetverbindung",
+  "errorTitleCloudflare": "Zugriff blockiert",
+  "errorTitleForbidden": "Zugriff verweigert",
+  "errorTitleTimeout": "Zeitüberschreitung",
+  "errorTitleServerUnavailable": "Dienst nicht verfügbar",
+  "errorTitleRateLimited": "Zu viele Anfragen (429)",
+  "errorTitleDns": "DNS-Auflösung fehlgeschlagen",
+  "errorTitleSsl": "Sichere Verbindung fehlgeschlagen",
+  "errorTitleUnknown": "Etwas ist schiefgelaufen",
+  "errorMsgRateLimited": "Zu viele Anfragen (HTTP 429). Abkühlzeit: {seconds}s.",
+  "errorSolutionRateLimited": "• Warten Sie das Ende der Abkühlzeit ab\n• Wechseln Sie oben zu einer anderen Suchquelle\n• Vermeiden Sie schnelle Wiederholungsanfragen",
+  "errorSolutionNoInternet": "• WLAN oder mobile Daten prüfen\n• Bei aktivem VPN/Proxy Verbindung überprüfen",
+  "errorSolutionCloudflare": "• Unten auf „Im Browser verifizieren“ tippen\n• In den Einstellungen einen anderen Spiegel testen",
+  "errorSolutionTimeout": "• Spiegel in den Einstellungen lokal testen\n• Erreichbaren benutzerdefinierten Spiegel hinzufügen",
+  "errorSolutionDns": "• Domain in aktuellem Netz evtl. blockiert\n• Spiegel testen oder benutzerdefinierten Spiegel anpinnen",
+  "suggestedSolutions": "Lösungsvorschläge",
+  "technicalDetailsLabel": "Fehler: {details}",
+  "mirrorAlreadyExists": "Spiegel mit höchster Priorität angepinnt",
+  "customMirrorUrlHint": "z.B. z-lib.example.com oder https://mirror.example"
 }

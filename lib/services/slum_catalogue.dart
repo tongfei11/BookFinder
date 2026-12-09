@@ -9,11 +9,14 @@ import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/mirrors/custom_mirror.dart';
+import 'package:openlib/bookfinder/mirrors/mirror_sources.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/preference_store.dart';
 
 import 'package:openlib/core/slum.dart';
 export 'package:openlib/core/slum.dart';
+export 'package:openlib/bookfinder/mirrors/mirror_sources.dart';
 
 /// Reads mirror lists and their status from open-slum.org.
 ///
@@ -36,8 +39,13 @@ export 'package:openlib/core/slum.dart';
 /// SLUM cannot be reached *and* nothing is cached the list is empty -
 /// the app then reports "no mirrors" instead of guessing a URL.
 class SlumCatalogue {
-  SlumCatalogue({Dio? dio, PreferenceStore? store, String? baseUrl})
-      : _dio = dio ??
+  SlumCatalogue({
+    Dio? dio,
+    PreferenceStore? store,
+    String? baseUrl,
+    List<String>? fallbackBaseUrls,
+    List<MirrorCatalogueSource>? extraSources,
+  })  : _dio = dio ??
             createDioWithLogging(
                 options: BaseOptions(
               connectTimeout: const Duration(seconds: 15),
@@ -49,14 +57,25 @@ class SlumCatalogue {
               },
             )),
         _store = store,
-        _baseUrl = baseUrl ?? defaultBaseUrl;
+        _baseUrl = baseUrl ?? defaultBaseUrl,
+        _fallbackBaseUrls = fallbackBaseUrls ??
+            (baseUrl != null ? const [] : defaultFallbackBaseUrls),
+        _extraSources = extraSources ??
+            (baseUrl != null ? const [] : [AwesomeZlibrarySource()]);
 
   final Dio _dio;
   final PreferenceStore? _store;
   final String _baseUrl;
+  final List<String> _fallbackBaseUrls;
+  final List<MirrorCatalogueSource> _extraSources;
 
   /// The one URL the app is allowed to hardcode: the monitor itself.
   static const String defaultBaseUrl = 'https://open-slum.org';
+
+  /// Official/public backup origin when open-slum.org is inaccessible.
+  static const List<String> defaultFallbackBaseUrls = [
+    'https://open-slum.pages.dev',
+  ];
 
   /// Kept as `baseUrl` for callers that only ever read it.
   static const String baseUrl = defaultBaseUrl;
@@ -133,18 +152,42 @@ class SlumCatalogue {
     }
     _lastAttemptAt = DateTime.now();
 
-    final results = await Future.wait([
+    final serviceFutures = Future.wait([
       for (final service in MirrorService.values) _fetchOne(service),
     ]);
+    final extraFutures = Future.wait([
+      for (final source in _extraSources) _safeFetchSource(source),
+    ]);
+
+    final results = await serviceFutures;
+    final extraMaps = await extraFutures;
 
     final merged = <MirrorService, List<SlumSite>>{};
     for (var i = 0; i < MirrorService.values.length; i++) {
       final service = MirrorService.values[i];
-      final sites = results[i];
+      final combined = <SlumSite>[];
+      final seenAuthorities = <String>{};
+
+      for (final site in results[i]) {
+        final key = mirrorAuthorityForUrl(site.url, fallbackHost: site.host);
+        if (seenAuthorities.add(key)) {
+          combined.add(site);
+        }
+      }
+      for (final sourceMap in extraMaps) {
+        final extraSites = sourceMap[service] ?? const [];
+        for (final site in extraSites) {
+          final key = mirrorAuthorityForUrl(site.url, fallbackHost: site.host);
+          if (seenAuthorities.add(key)) {
+            combined.add(site);
+          }
+        }
+      }
+
       // Keep the previous list for a service SLUM failed on; an empty
       // fetch must not wipe mirrors we already know.
-      if (sites.isNotEmpty || !_cache.containsKey(service)) {
-        merged[service] = sites;
+      if (combined.isNotEmpty || !_cache.containsKey(service)) {
+        merged[service] = combined;
       } else {
         merged[service] = _cache[service]!;
       }
@@ -158,29 +201,59 @@ class SlumCatalogue {
     return _cache;
   }
 
-  /// Fetches and parses one service page. Empty on any failure or when
-  /// the page parses to nothing - the caller decides whether to keep
-  /// the previous list.
+  Future<Map<MirrorService, List<SlumSite>>> _safeFetchSource(
+      MirrorCatalogueSource source) async {
+    try {
+      return await source.fetch(dio: _dio);
+    } catch (e) {
+      AppLogger().warning('Extra mirror source failed: ${source.id}',
+          tag: 'SlumCatalogue', error: e);
+      return const {};
+    }
+  }
+
+  /// Fetches and parses one service page, trying [_baseUrl] then
+  /// [_fallbackBaseUrls]. Empty on any failure or when pages parse to nothing.
   Future<List<SlumSite>> _fetchOne(MirrorService service) async {
     final page = pages[service];
     if (page == null) return const [];
-    try {
-      final response = await _dio.get<String>('$_baseUrl/$page');
-      if (response.statusCode != 200 || response.data == null) {
-        AppLogger().warning('open-slum page answered a non-200',
+
+    final bases = [_baseUrl, ..._fallbackBaseUrls];
+    for (final base in bases) {
+      try {
+        final response = await _dio.get<String>(
+          '$base/$page',
+          options: Options(validateStatus: (_) => true),
+        );
+        if (response.statusCode != 200 || response.data == null) {
+          AppLogger().warning('open-slum page answered a non-200',
+              tag: 'SlumCatalogue',
+              metadata: {
+                'service': service.name,
+                'base': base,
+                'status': response.statusCode,
+              });
+          continue;
+        }
+        final sites = parsePage(response.data!, service);
+        if (sites.isEmpty) {
+          AppLogger().warning('open-slum page parsed to 0 mirrors',
+              tag: 'SlumCatalogue',
+              metadata: {'service': service.name, 'base': base});
+          continue;
+        }
+        AppLogger().info(
+            'open-slum: ${sites.length} ${service.name} mirrors',
+            tag: 'SlumCatalogue');
+        return sites;
+      } catch (e) {
+        AppLogger().warning('open-slum page unreachable, trying fallback',
             tag: 'SlumCatalogue',
-            metadata: {'service': service.name, 'status': response.statusCode});
-        return const [];
+            error: e,
+            metadata: {'service': service.name, 'base': base});
       }
-      final sites = parsePage(response.data!, service);
-      AppLogger().info('open-slum: ${sites.length} ${service.name} mirrors',
-          tag: 'SlumCatalogue');
-      return sites;
-    } catch (e) {
-      AppLogger().warning('open-slum page unreachable, using cache',
-          tag: 'SlumCatalogue', error: e, metadata: {'service': service.name});
-      return const [];
     }
+    return const [];
   }
 
   /// Parses one SLUM service page. Public so tests (and the persisted

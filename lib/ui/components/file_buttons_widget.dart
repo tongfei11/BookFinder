@@ -90,7 +90,7 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(5.3),
               child: Text(
-                'Delete',
+                AppLocalizations.of(context).delete,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,

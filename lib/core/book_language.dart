@@ -1,5 +1,6 @@
 /// Canonical language names shared by filters and result metadata.
 const bookLanguageNames = <String, String>{
+  'zh': 'Chinese',
   'en': 'English',
   'es': 'Spanish',
   'fr': 'French',
@@ -7,7 +8,6 @@ const bookLanguageNames = <String, String>{
   'it': 'Italian',
   'pt': 'Portuguese',
   'ru': 'Russian',
-  'zh': 'Chinese',
   'ja': 'Japanese',
   'ko': 'Korean',
   'ar': 'Arabic',

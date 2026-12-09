@@ -1,30 +1,61 @@
 {
   "readerForFormat": "Lecteur {format}",
-  "@readerForFormat": {"description": "Reader selection setting: readerForFormat", "placeholders": {"format": {"type": "String"}}},
+  "@readerForFormat": {
+    "description": "Reader selection setting: readerForFormat",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
   "builtInReader": "Lecteur intégré",
-  "@builtInReader": {"description": "Reader selection setting: builtInReader"},
+  "@builtInReader": {
+    "description": "Reader selection setting: builtInReader"
+  },
   "askEveryTime": "Toujours demander",
-  "@askEveryTime": {"description": "Reader selection setting: askEveryTime"},
+  "@askEveryTime": {
+    "description": "Reader selection setting: askEveryTime"
+  },
   "systemDefaultReader": "Application par défaut du système",
-  "@systemDefaultReader": {"description": "Reader selection setting: systemDefaultReader"},
+  "@systemDefaultReader": {
+    "description": "Reader selection setting: systemDefaultReader"
+  },
   "readerSaveFailed": "Impossible d’enregistrer le lecteur. Réessayez.",
-  "@readerSaveFailed": {"description": "Reader selection setting: readerSaveFailed"},
+  "@readerSaveFailed": {
+    "description": "Reader selection setting: readerSaveFailed"
+  },
   "readerLoadFailed": "Impossible de charger le lecteur. Appuyez pour réessayer.",
-  "@readerLoadFailed": {"description": "Reader selection setting: readerLoadFailed"},
+  "@readerLoadFailed": {
+    "description": "Reader selection setting: readerLoadFailed"
+  },
   "readerListFailed": "Impossible de lister les lecteurs installés.",
-  "@readerListFailed": {"description": "Reader selection setting: readerListFailed"},
+  "@readerListFailed": {
+    "description": "Reader selection setting: readerListFailed"
+  },
   "readerListLoading": "Chargement des lecteurs installés…",
-  "@readerListLoading": {"description": "Reader selection setting: readerListLoading"},
+  "@readerListLoading": {
+    "description": "Reader selection setting: readerListLoading"
+  },
   "readerOpenHint": "Utilisé lorsque vous appuyez sur Ouvrir.",
-  "@readerOpenHint": {"description": "Reader selection setting: readerOpenHint"},
+  "@readerOpenHint": {
+    "description": "Reader selection setting: readerOpenHint"
+  },
   "readerLoading": "Chargement du lecteur…",
-  "@readerLoading": {"description": "Reader selection setting: readerLoading"},
+  "@readerLoading": {
+    "description": "Reader selection setting: readerLoading"
+  },
   "readerUnavailable": "Lecteur indisponible",
-  "@readerUnavailable": {"description": "Reader selection setting: readerUnavailable"},
+  "@readerUnavailable": {
+    "description": "Reader selection setting: readerUnavailable"
+  },
   "readerOpenFailed": "Impossible d’ouvrir le lecteur sélectionné. Choisissez-en un autre dans les paramètres.",
-  "@readerOpenFailed": {"description": "Reader selection setting: readerOpenFailed"},
+  "@readerOpenFailed": {
+    "description": "Reader selection setting: readerOpenFailed"
+  },
   "noDescriptionAvailable": "Aucune description disponible",
-  "@noDescriptionAvailable": {"description": "Shown when the book source has no description"},
+  "@noDescriptionAvailable": {
+    "description": "Shown when the book source has no description"
+  },
   "searchSource": "Source de recherche",
   "automaticSource": "Automatique (sources activées)",
   "@@locale": "fr",
@@ -251,5 +282,90 @@
   "whatsNewContinue": "Continuer",
   "whatsNewFeatureSpeed": "Les téléchargements démarrent plus vite : plus de sondage des miroirs, serveurs rapides d'abord, passerelles IPFS lentes en dernier.",
   "whatsNewFeatureSourceLabels": "Chaque résultat de recherche et chaque téléchargement indique maintenant son catalogue d'origine.",
-  "whatsNewFeatureCovers": "Les couvertures LibGen manquantes sont récupérées depuis la page détaillée du livre."
+  "whatsNewFeatureCovers": "Les couvertures LibGen manquantes sont récupérées depuis la page détaillée du livre.",
+  "mirrorsTitle": "Miroirs",
+  "automaticMirrorOrder": "Ordre automatique des miroirs",
+  "automaticMirrorOrderSubtitle": "Protection la plus simple d’abord, puis miroir joignable le plus rapide. Recommandé.",
+  "manualMirrorOrderSubtitle": "Manuel : utilisez les flèches pour définir votre ordre.",
+  "mirrorLibgenSubtitle": "Téléchargements rapides sans vérification lorsqu’un miroir est actif",
+  "mirrorZlibSubtitle": "Les miroirs DiamWall sont résolus automatiquement",
+  "mirrorWelibSubtitle": "Recherche protégée par Cloudflare, fiches accessibles",
+  "mirrorAnnasSubtitle": "Lecture, détails et téléchargements",
+  "mirrorListUpToDate": "La liste des miroirs est à jour",
+  "mirrorListUpdatedCount": "Liste mise à jour : {count} changement(s)",
+  "mirrorCatalogUnreachable": "Annuaires de miroirs injoignables",
+  "refreshFailed": "Échec de l’actualisation : {error}",
+  "noMirrorsReported": "Aucun miroir signalé",
+  "noMirrorsReportedSubtitle": "L’annuaire est vide ou injoignable.",
+  "couldNotLoadMirrors": "Impossible de charger les miroirs",
+  "reportedDownNeverContacted": "hors ligne · ignoré",
+  "mirrorFooterNote": "Miroirs issus d’open-slum.org, open-slum.pages.dev, Awesome-Zlibrary et vos miroirs épinglés.",
+  "moveUp": "Monter",
+  "moveDown": "Descendre",
+  "probeMirrorsTooltip": "Tester la connectivité locale",
+  "probingMirrors": "Test de connectivité des miroirs…",
+  "probeSummary": "{reachable}/{total} miroirs joignables localement",
+  "customPinnedBadge": "Épinglé",
+  "circuitTrippedBadge": "En pause",
+  "locallyUnreachableBadge": "Bloqué",
+  "protectionDiamwall": "DiamWall",
+  "protectionDdosGuard": "DDoS-Guard",
+  "protectionCloudflare": "Cloudflare",
+  "protectionUnknown": "Protégé",
+  "slumStatusUp": "ACTIF",
+  "slumStatusProtected": "PROTÉGÉ",
+  "slumStatusDegraded": "DÉGRADÉ",
+  "slumStatusDown": "HORS LIGNE",
+  "slumStatusUnknown": "INCONNU",
+  "searchHint": "Rechercher",
+  "filterTypeLabel": "Type",
+  "filterSortLabel": "Trier par",
+  "filterFileTypeLabel": "Format",
+  "filterLanguageLabel": "Langue",
+  "filterYearLabel": "Année de publication",
+  "filterAll": "Tous",
+  "filterLanguageChinese": "中文 (Chinois)",
+  "syncTraditionalSimplified": "Simp/Trad",
+  "syncTraditionalSimplifiedHint": "Rechercher aussi les variantes simplifiées/traditionnelles",
+  "clearFilters": "Effacer les filtres",
+  "streamingSearching": "Recherche simultanée sur les sources activées…",
+  "providerStatusSearching": "Recherche",
+  "providerStatusResults": "{count}",
+  "providerStatusFailed": "Échec",
+  "providerStatusRateLimited": "Limite ({seconds}s)",
+  "activeFiltersBar": "Filtres : {summary}",
+  "exportBackupTitle": "Exporter la sauvegarde",
+  "exportBackupSubtitle": "Enregistrer les données dans un fichier",
+  "importBackupTitle": "Importer la sauvegarde",
+  "importBackupSubtitle": "Restaurer depuis un fichier",
+  "downloadsHeader": "Téléchargements",
+  "downloadVerify": "Vérifier",
+  "downloadStatusQueued": "En attente",
+  "downloadStatusFetchingMirrors": "Recherche de miroirs…",
+  "downloadStatusDownloadingMirrors": "Résolution du lien…",
+  "downloadStatusDownloading": "Téléchargement",
+  "downloadStatusPaused": "En pause",
+  "downloadStatusVerifying": "Vérification",
+  "downloadStatusCompleted": "Terminé",
+  "downloadStatusFailed": "Échec",
+  "downloadStatusCancelled": "Annulé",
+  "errorTitleNoInternet": "Aucune connexion Internet",
+  "errorTitleCloudflare": "Accès bloqué",
+  "errorTitleForbidden": "Accès interdit",
+  "errorTitleTimeout": "Délai dépassé",
+  "errorTitleServerUnavailable": "Service indisponible",
+  "errorTitleRateLimited": "Trop de requêtes (429)",
+  "errorTitleDns": "Échec de résolution DNS",
+  "errorTitleSsl": "Échec de connexion sécurisée",
+  "errorTitleUnknown": "Une erreur est survenue",
+  "errorMsgRateLimited": "Trop de requêtes (HTTP 429). Pause de {seconds}s.",
+  "errorSolutionRateLimited": "• Attendez la fin du délai\n• Essayez une autre source ci-dessus\n• Évitez les recherches répétées rapides",
+  "errorSolutionNoInternet": "• Vérifiez le Wi-Fi ou les données mobiles\n• Vérifiez votre proxy/VPN s’il est actif",
+  "errorSolutionCloudflare": "• Appuyez sur Vérifier dans le navigateur ci-dessous\n• Changez de miroir dans Paramètres > Miroirs",
+  "errorSolutionTimeout": "• Testez les miroirs dans Paramètres > Miroirs\n• Ajoutez un miroir personnalisé accessible",
+  "errorSolutionDns": "• Domaine peut-être bloqué sur ce réseau\n• Testez les miroirs ou ajoutez un miroir personnalisé",
+  "suggestedSolutions": "Solutions suggérées",
+  "technicalDetailsLabel": "Erreur : {details}",
+  "mirrorAlreadyExists": "Miroir épinglé en priorité maximale",
+  "customMirrorUrlHint": "ex. z-lib.example.com ou https://mirror.example"
 }

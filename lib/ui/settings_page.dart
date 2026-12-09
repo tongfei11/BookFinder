@@ -809,17 +809,18 @@ class _BackupSettingsWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       children: [
         _SettingsTile(
-          title: 'Export Backup',
-          subtitle: 'Save settings, books and instances to a JSON file',
+          title: l10n.exportBackupTitle,
+          subtitle: l10n.exportBackupSubtitle,
           icon: Icons.file_upload_outlined,
           onTap: () => _export(context),
         ),
         _SettingsTile(
-          title: 'Import Backup',
-          subtitle: 'Restore from a backup file (replaces current data)',
+          title: l10n.importBackupTitle,
+          subtitle: l10n.importBackupSubtitle,
           icon: Icons.file_download_outlined,
           onTap: () => _import(context, ref),
         ),
@@ -844,6 +845,7 @@ class _LanguageSelectorWidget extends ConsumerWidget {
     // while the app still renders in English.
     const nativeNames = {
       'en': 'English',
+      'zh': '简体中文',
       'de': 'Deutsch',
       'fr': 'Français',
       'es': 'Español',

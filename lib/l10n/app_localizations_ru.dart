@@ -779,4 +779,288 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get whatsNewFeatureCovers =>
       'Недостающие обложки LibGen загружаются со страницы книги.';
+
+  @override
+  String get mirrorsTitle => 'Зеркала';
+
+  @override
+  String get automaticMirrorOrder => 'Автоматический порядок зеркал';
+
+  @override
+  String get automaticMirrorOrderSubtitle =>
+      'Сначала без защиты, затем самые быстрые доступные. Рекомендуется.';
+
+  @override
+  String get manualMirrorOrderSubtitle =>
+      'Вручную: используйте стрелки для настройки порядка.';
+
+  @override
+  String get mirrorLibgenSubtitle =>
+      'Быстрые загрузки без проверки при рабочем зеркале';
+
+  @override
+  String get mirrorZlibSubtitle => 'Зеркала DiamWall решаются в фоне';
+
+  @override
+  String get mirrorWelibSubtitle =>
+      'Поиск за Cloudflare, открытые страницы книг';
+
+  @override
+  String get mirrorAnnasSubtitle => 'Чтение, описания и загрузки';
+
+  @override
+  String get mirrorListUpToDate => 'Список зеркал актуален';
+
+  @override
+  String mirrorListUpdatedCount(int count) {
+    return 'Список зеркал обновлён: $count изм.';
+  }
+
+  @override
+  String get mirrorCatalogUnreachable => 'Каталоги зеркал недоступны';
+
+  @override
+  String refreshFailed(String error) {
+    return 'Ошибка обновления: $error';
+  }
+
+  @override
+  String get noMirrorsReported => 'Зеркала не найдены';
+
+  @override
+  String get noMirrorsReportedSubtitle =>
+      'Каталог пуст или недоступен в текущей сети.';
+
+  @override
+  String get couldNotLoadMirrors => 'Не удалось загрузить зеркала';
+
+  @override
+  String get reportedDownNeverContacted => 'недоступно · пропускается';
+
+  @override
+  String get mirrorFooterNote =>
+      'Источники зеркал: open-slum.org, open-slum.pages.dev, Awesome-Zlibrary и ваши закреплённые зеркала.';
+
+  @override
+  String get moveUp => 'Вверх';
+
+  @override
+  String get moveDown => 'Вниз';
+
+  @override
+  String get probeMirrorsTooltip => 'Проверить доступность зеркал';
+
+  @override
+  String get probingMirrors => 'Проверка локальной доступности зеркал…';
+
+  @override
+  String probeSummary(int reachable, int total) {
+    return 'Доступно зеркал: $reachable/$total';
+  }
+
+  @override
+  String get customPinnedBadge => 'Закреплено';
+
+  @override
+  String get circuitTrippedBadge => 'Пауза';
+
+  @override
+  String get locallyUnreachableBadge => 'Недоступно';
+
+  @override
+  String get protectionDiamwall => 'DiamWall';
+
+  @override
+  String get protectionDdosGuard => 'DDoS-Guard';
+
+  @override
+  String get protectionCloudflare => 'Cloudflare';
+
+  @override
+  String get protectionUnknown => 'Защита';
+
+  @override
+  String get slumStatusUp => 'РАБОТАЕТ';
+
+  @override
+  String get slumStatusProtected => 'ЗАЩИЩЕНО';
+
+  @override
+  String get slumStatusDegraded => 'НЕСТАБИЛЬНО';
+
+  @override
+  String get slumStatusDown => 'ОТКЛЮЧЕНО';
+
+  @override
+  String get slumStatusUnknown => 'НЕИЗВЕСТНО';
+
+  @override
+  String get searchHint => 'Поиск';
+
+  @override
+  String get filterTypeLabel => 'Тип';
+
+  @override
+  String get filterSortLabel => 'Сортировка';
+
+  @override
+  String get filterFileTypeLabel => 'Формат';
+
+  @override
+  String get filterLanguageLabel => 'Язык';
+
+  @override
+  String get filterYearLabel => 'Год издания';
+
+  @override
+  String get filterAll => 'Все';
+
+  @override
+  String get filterLanguageChinese => '中文 (Китайский)';
+
+  @override
+  String get syncTraditionalSimplified => 'Упр./Трад.';
+
+  @override
+  String get syncTraditionalSimplifiedHint =>
+      'Искать варианты упрощённого и традиционного китайского';
+
+  @override
+  String get clearFilters => 'Сбросить фильтры';
+
+  @override
+  String get streamingSearching => 'Параллельный поиск по активным каталогам…';
+
+  @override
+  String get providerStatusSearching => 'Поиск';
+
+  @override
+  String providerStatusResults(int count) {
+    return '$count';
+  }
+
+  @override
+  String get providerStatusFailed => 'Ошибка';
+
+  @override
+  String providerStatusRateLimited(int seconds) {
+    return 'Лимит (${seconds}s)';
+  }
+
+  @override
+  String activeFiltersBar(String summary) {
+    return 'Фильтры: $summary';
+  }
+
+  @override
+  String get exportBackupTitle => 'Экспорт копии';
+
+  @override
+  String get exportBackupSubtitle => 'Сохранить данные в файл';
+
+  @override
+  String get importBackupTitle => 'Импорт копии';
+
+  @override
+  String get importBackupSubtitle => 'Восстановить данные из файла';
+
+  @override
+  String get downloadsHeader => 'Загрузки';
+
+  @override
+  String get downloadVerify => 'Проверить';
+
+  @override
+  String get downloadStatusQueued => 'В очереди';
+
+  @override
+  String get downloadStatusFetchingMirrors => 'Поиск зеркал…';
+
+  @override
+  String get downloadStatusDownloadingMirrors => 'Получение ссылки…';
+
+  @override
+  String get downloadStatusDownloading => 'Загрузка';
+
+  @override
+  String get downloadStatusPaused => 'Пауза';
+
+  @override
+  String get downloadStatusVerifying => 'Проверка';
+
+  @override
+  String get downloadStatusCompleted => 'Завершено';
+
+  @override
+  String get downloadStatusFailed => 'Ошибка';
+
+  @override
+  String get downloadStatusCancelled => 'Отменено';
+
+  @override
+  String get errorTitleNoInternet => 'Нет подключения к сети';
+
+  @override
+  String get errorTitleCloudflare => 'Доступ ограничен';
+
+  @override
+  String get errorTitleForbidden => 'Доступ запрещён';
+
+  @override
+  String get errorTitleTimeout => 'Таймаут соединения';
+
+  @override
+  String get errorTitleServerUnavailable => 'Сервис недоступен';
+
+  @override
+  String get errorTitleRateLimited => 'Слишком много запросов (429)';
+
+  @override
+  String get errorTitleDns => 'Ошибка DNS';
+
+  @override
+  String get errorTitleSsl => 'Ошибка защищённого соединения';
+
+  @override
+  String get errorTitleUnknown => 'Произошла ошибка';
+
+  @override
+  String errorMsgRateLimited(int seconds) {
+    return 'Слишком много запросов (HTTP 429). Пауза $seconds с.';
+  }
+
+  @override
+  String get errorSolutionRateLimited =>
+      '• Дождитесь окончания паузы\n• Выберите другой источник поиска выше\n• Избегайте частых повторных запросов';
+
+  @override
+  String get errorSolutionNoInternet =>
+      '• Проверьте Wi-Fi или мобильную сеть\n• При использовании прокси/VPN проверьте соединение';
+
+  @override
+  String get errorSolutionCloudflare =>
+      '• Нажмите «Проверить в браузере» ниже\n• Выберите другое зеркало в Настройки > Зеркала';
+
+  @override
+  String get errorSolutionTimeout =>
+      '• Проверьте доступность зеркал в Настройках\n• Добавьте рабочее пользовательское зеркало';
+
+  @override
+  String get errorSolutionDns =>
+      '• Домен может быть заблокирован в вашей сети\n• Проверьте зеркала или добавьте своё зеркало';
+
+  @override
+  String get suggestedSolutions => 'Рекомендации';
+
+  @override
+  String technicalDetailsLabel(String details) {
+    return 'Ошибка: $details';
+  }
+
+  @override
+  String get mirrorAlreadyExists => 'Зеркало закреплено с высшим приоритетом';
+
+  @override
+  String get customMirrorUrlHint =>
+      'напр. z-lib.example.com или https://mirror.example';
 }

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async'; // For Timer/Debounce
 
 // Project imports:
+import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/ui/components/active_downloads_widget.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
@@ -30,7 +31,8 @@ import 'package:openlib/state/state.dart'
         sortValues,
         languageValues,
         yearValues,
-        enableFiltersState;
+        enableFiltersState,
+        syncTraditionalSimplifiedProvider;
 
 // ====================================================================
 // Suggestion Providers (New)
@@ -129,14 +131,38 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     }
   }
 
+  void _resetAllFilters() {
+    ref.read(selectedTypeState.notifier).state = 'All';
+    ref.read(selectedSortState.notifier).state = 'Most Relevant';
+    ref.read(selectedFileTypeState.notifier).state = 'All';
+    ref.read(selectedLanguageState.notifier).state = 'All';
+    ref.read(selectedYearState.notifier).state = 'All';
+    ref.read(searchAuthorProvider.notifier).state = '';
+    ref.read(searchPublisherProvider.notifier).state = '';
+    MyLibraryDb.instance.savePreference('filterType', 'All');
+    MyLibraryDb.instance.savePreference('filterSort', 'Most Relevant');
+    MyLibraryDb.instance.savePreference('filterFileType', 'All');
+    MyLibraryDb.instance.savePreference('filterLanguage', 'All');
+    MyLibraryDb.instance.savePreference('filterYear', 'All');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     // WidgetRef is available via ConsumerState
     final dropdownTypeValue = ref.watch(selectedTypeState);
     final dropdownSortValue = ref.watch(selectedSortState);
     final dropDownFileTypeValue = ref.watch(selectedFileTypeState);
     final dropdownLanguageValue = ref.watch(selectedLanguageState);
     final dropdownYearValue = ref.watch(selectedYearState);
+    final syncS2T = ref.watch(syncTraditionalSimplifiedProvider);
+    final hasAnyFilter = dropdownTypeValue != 'All' ||
+        dropdownSortValue != 'Most Relevant' ||
+        dropDownFileTypeValue != 'All' ||
+        dropdownLanguageValue != 'All' ||
+        dropdownYearValue != 'All' ||
+        ref.watch(searchAuthorProvider).isNotEmpty ||
+        ref.watch(searchPublisherProvider).isNotEmpty;
 
     // Watch suggestion states
     final suggestions =
@@ -205,7 +231,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         filled: true,
                         hintStyle: const TextStyle(
                             color: Colors.grey, fontWeight: FontWeight.bold),
-                        hintText: "Search",
+                        hintText: l10n.searchHint,
                         // Remove explicit fillColor to use the theme default (Dark Grey in Dark Mode)
                       ),
                       onSubmitted: (String value) => onSubmit(context),
@@ -269,6 +295,46 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ),
                   // -----------------------------
 
+                  // Compact Chinese S2T toggle & Clear Filters action
+                  Padding(
+                    padding: const EdgeInsets.only(left: 10, right: 10, top: 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilterChip(
+                          key: const Key('sync-s2t-toggle'),
+                          selected: syncS2T,
+                          label: Text(
+                            l10n.syncTraditionalSimplified,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          tooltip: l10n.syncTraditionalSimplifiedHint,
+                          onSelected: (value) {
+                            ref
+                                .read(syncTraditionalSimplifiedProvider.notifier)
+                                .state = value;
+                            MyLibraryDb.instance.savePreference(
+                              'syncTraditionalSimplified',
+                              value ? 1 : 0,
+                            );
+                          },
+                        ),
+                        if (hasAnyFilter)
+                          ActionChip(
+                            key: const Key('clear-filters-button'),
+                            avatar: const Icon(Icons.filter_alt_off, size: 16),
+                            label: Text(
+                              l10n.clearFilters,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onPressed: _resetAllFilters,
+                          ),
+                      ],
+                    ),
+                  ),
+
                   // --- Advanced Search Panel ---
                   _AdvancedSearchPanel(controller: _advancedController),
 
@@ -279,7 +345,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       width: 250,
                       child: DropdownButtonFormField(
                         decoration: InputDecoration(
-                          labelText: 'Type',
+                          labelText: l10n.filterTypeLabel,
                           labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -306,7 +372,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           return DropdownMenuItem<String>(
                             value: value,
                             child: Text(
-                              value,
+                              LocalizedErrors.filterType(l10n, value),
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),
@@ -327,7 +393,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       width: 210,
                       child: DropdownButtonFormField(
                         decoration: InputDecoration(
-                          labelText: 'Sort by',
+                          labelText: l10n.filterSortLabel,
                           labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -353,7 +419,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           return DropdownMenuItem<String>(
                             value: value,
                             child: Text(
-                              value,
+                              LocalizedErrors.filterSort(l10n, value),
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),
@@ -374,7 +440,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       width: 165,
                       child: DropdownButtonFormField(
                         decoration: InputDecoration(
-                          labelText: 'File type',
+                          labelText: l10n.filterFileTypeLabel,
                           labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -399,7 +465,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           return DropdownMenuItem<String>(
                             value: value,
                             child: Text(
-                              value,
+                              LocalizedErrors.filterAllOrValue(l10n, value),
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),
@@ -421,7 +487,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       width: 200,
                       child: DropdownButtonFormField(
                         decoration: InputDecoration(
-                          labelText: 'Language',
+                          labelText: l10n.filterLanguageLabel,
                           labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -447,7 +513,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           return DropdownMenuItem<String>(
                             value: value,
                             child: Text(
-                              value,
+                              LocalizedErrors.filterLanguage(l10n, value),
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),
@@ -469,7 +535,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       width: 180,
                       child: DropdownButtonFormField(
                         decoration: InputDecoration(
-                          labelText: 'Year Published',
+                          labelText: l10n.filterYearLabel,
                           labelStyle: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
@@ -494,7 +560,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           return DropdownMenuItem<String>(
                             value: value,
                             child: Text(
-                              value,
+                              LocalizedErrors.filterAllOrValue(l10n, value),
                               style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.bold),
                             ),

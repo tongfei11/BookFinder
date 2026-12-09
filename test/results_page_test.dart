@@ -3,6 +3,9 @@
 // the pager. The search provider is overridden with deterministic pages;
 // the page widget under test is the real one.
 
+// Dart imports:
+import 'dart:async';
+
 // Flutter imports:
 import 'package:flutter/material.dart';
 
@@ -38,11 +41,26 @@ Future<List<BookData>> fakeSearch(SearchPageKey key) async {
   return fakePage(key.page);
 }
 
+Stream<SearchStreamUpdate> _streamFromFuture(Future<List<BookData>> future) {
+  return Stream.fromFuture(future.then((books) {
+    final source = books.isNotEmpty ? (books.first.source ?? '') : '';
+    return SearchStreamUpdate(
+      books: books,
+      providerStatuses: const {},
+      failedProviders: const [],
+      isComplete: true,
+      resultSource: source,
+    );
+  }));
+}
+
 void main() {
   Future<void> pumpResults(WidgetTester tester, {double height = 600}) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         searchProvider.overrideWith((ref, key) => fakeSearch(key)),
+        searchStreamProvider
+            .overrideWith((ref, key) => _streamFromFuture(fakeSearch(key))),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -59,13 +77,17 @@ void main() {
   testWidgets('later-page error stops loading, can dismiss and retry without losing books', (tester) async {
     var fail = true;
     final calls = <int>[];
+    Future<List<BookData>> load(SearchPageKey key) async {
+      calls.add(key.page);
+      if (key.page == 1) return fakePage(1);
+      if (fail) throw StateError('temporary provider failure');
+      return fakePage(key.page);
+    }
+
     await tester.pumpWidget(ProviderScope(overrides: [
-      searchProvider.overrideWith((ref, key) async {
-        calls.add(key.page);
-        if (key.page == 1) return fakePage(1);
-        if (fail) throw StateError('temporary provider failure');
-        return fakePage(key.page);
-      }),
+      searchProvider.overrideWith((ref, key) => load(key)),
+      searchStreamProvider
+          .overrideWith((ref, key) => _streamFromFuture(load(key))),
     ], child: MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -97,15 +119,21 @@ void main() {
 
   testWidgets('source selector replaces Z-Library results with Anna results', (tester) async {
     final requests = <SearchPageKey>[];
+    Future<List<BookData>> fetchForSource(SearchPageKey key) async {
+      requests.add(key);
+      if (key.page > 1) return [];
+      final anna = key.source == SearchProviderId.annasArchive;
+      return [BookData(title: anna ? 'Anna PIHKAL' : 'Z-Library PIHKAL',
+        link: 'https://example.com/md5/1', md5: '1',
+        source: anna ? "Anna's Archive" : 'Z-Library')];
+    }
+
     await tester.pumpWidget(ProviderScope(
-      overrides: [searchProvider.overrideWith((ref, key) async {
-        requests.add(key);
-        if (key.page > 1) return [];
-        final anna = key.source == SearchProviderId.annasArchive;
-        return [BookData(title: anna ? 'Anna PIHKAL' : 'Z-Library PIHKAL',
-          link: 'https://example.com/md5/1', md5: '1',
-          source: anna ? "Anna's Archive" : 'Z-Library')];
-      })],
+      overrides: [
+        searchProvider.overrideWith((ref, key) => fetchForSource(key)),
+        searchStreamProvider.overrideWith(
+            (ref, key) => _streamFromFuture(fetchForSource(key))),
+      ],
       child: MaterialApp(localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const ResultPage(searchQuery: 'pihkal')),
@@ -186,12 +214,16 @@ void main() {
 
   testWidgets('shows the source chip on tagged results and the header line',
       (tester) async {
+    Future<List<BookData>> fetchTagged(SearchPageKey key) async {
+      if (key.page >= 2) return [];
+      return fakePage(1, source: 'LibGen');
+    }
+
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        searchProvider.overrideWith((ref, key) async {
-          if (key.page >= 2) return [];
-          return fakePage(1, source: 'LibGen');
-        }),
+        searchProvider.overrideWith((ref, key) => fetchTagged(key)),
+        searchStreamProvider
+            .overrideWith((ref, key) => _streamFromFuture(fetchTagged(key))),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -213,12 +245,16 @@ void main() {
 
   testWidgets('untagged results render without a source chip',
       (tester) async {
+    Future<List<BookData>> fetchUntagged(SearchPageKey key) async {
+      if (key.page >= 2) return [];
+      return fakePage(1); // no source
+    }
+
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        searchProvider.overrideWith((ref, key) async {
-          if (key.page >= 2) return [];
-          return fakePage(1); // no source
-        }),
+        searchProvider.overrideWith((ref, key) => fetchUntagged(key)),
+        searchStreamProvider
+            .overrideWith((ref, key) => _streamFromFuture(fetchUntagged(key))),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -235,5 +271,97 @@ void main() {
     final l10n = AppLocalizations.of(
         tester.element(find.byType(ResultPage).first));
     expect(find.text(l10n.searchingOn('LibGen')), findsNothing);
+  });
+
+  testWidgets('streaming updates render fast provider books before slower ones complete',
+      (tester) async {
+    final controller = StreamController<SearchStreamUpdate>();
+    addTearDown(controller.close);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        searchStreamProvider.overrideWith((ref, key) => controller.stream),
+        searchProvider.overrideWith((ref, key) async => []),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const ResultPage(searchQuery: '三体'),
+      ),
+    ));
+    await tester.pump();
+
+    // First provider responds while the second is still searching.
+    controller.add(SearchStreamUpdate(
+      books: [
+        BookData(
+          title: 'Z-Library Stream Book',
+          link: 'https://z.example/book/1',
+          md5: 'stream-1',
+          source: 'Z-Library',
+        ),
+      ],
+      providerStatuses: const {
+        'zlibrary': ProviderSearchStatus(
+          providerId: 'zlibrary',
+          displayName: 'Z-Library',
+          phase: ProviderSearchPhase.completed,
+          resultCount: 1,
+        ),
+        'annasArchive': ProviderSearchStatus(
+          providerId: 'annasArchive',
+          displayName: "Anna's Archive",
+          phase: ProviderSearchPhase.searching,
+        ),
+      },
+      failedProviders: const [],
+      isComplete: false,
+      resultSource: 'Z-Library',
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Z-Library Stream Book'), findsOneWidget);
+    expect(find.text("Anna's Archive · Searching"), findsOneWidget);
+
+    // Slower provider finishes and merges in.
+    controller.add(SearchStreamUpdate(
+      books: [
+        BookData(
+          title: 'Z-Library Stream Book',
+          link: 'https://z.example/book/1',
+          md5: 'stream-1',
+          source: 'Z-Library',
+        ),
+        BookData(
+          title: 'Anna Stream Book',
+          link: 'https://a.example/md5/2',
+          md5: 'stream-2',
+          source: "Anna's Archive",
+        ),
+      ],
+      providerStatuses: const {
+        'zlibrary': ProviderSearchStatus(
+          providerId: 'zlibrary',
+          displayName: 'Z-Library',
+          phase: ProviderSearchPhase.completed,
+          resultCount: 1,
+        ),
+        'annasArchive': ProviderSearchStatus(
+          providerId: 'annasArchive',
+          displayName: "Anna's Archive",
+          phase: ProviderSearchPhase.completed,
+          resultCount: 1,
+        ),
+      },
+      failedProviders: const [],
+      isComplete: true,
+      resultSource: '',
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Z-Library Stream Book'), findsOneWidget);
+    expect(find.text('Anna Stream Book'), findsOneWidget);
   });
 }

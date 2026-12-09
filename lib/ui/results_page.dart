@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/services/annas_archieve.dart' show BookData;
+import 'package:openlib/services/database.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/network_error.dart';
 import 'package:openlib/state/state.dart' as app_state;
@@ -64,10 +66,14 @@ class _SourceResultPage extends ConsumerStatefulWidget {
 class _ResultPageState extends ConsumerState<_SourceResultPage> {
   final _scrollController = ScrollController();
 
-  /// Results accumulated across all loaded pages.
-  final List<BookData> _books = [];
+  /// Results from page 1 (streaming) plus appended pagination pages.
+  final List<BookData> _pageOneBooks = [];
+  final List<BookData> _extraPageBooks = [];
+  SearchStreamUpdate? _latestStreamUpdate;
 
-  /// Pages fully merged into [_books]; the next fetch starts at +1.
+  List<BookData> get _allBooks => [..._pageOneBooks, ..._extraPageBooks];
+
+  /// Pages fully merged into [_allBooks]; the next fetch starts at +1.
   int _loadedPages = 0;
   bool _fetchingNextPage = false;
   Object? _paginationError;
@@ -81,17 +87,23 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    // Page 1 may resolve before the first build; merge it the moment it
-    // does. Once loaded, the pager owns accumulation from there.
     ref.listenManual(
-      app_state.searchProvider(app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source)),
+      app_state.searchStreamProvider(
+          app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source)),
       (previous, next) {
-        final books = next.valueOrNull;
-        if (books != null && _loadedPages == 0) {
+        final update = next.valueOrNull;
+        if (update != null && mounted) {
           setState(() {
-            _books.addAll(books);
-            _loadedPages = 1;
-            if (books.isEmpty) _reachedEnd = true;
+            _latestStreamUpdate = update;
+            _pageOneBooks
+              ..clear()
+              ..addAll(update.books);
+            if (update.isComplete) {
+              if (_loadedPages == 0) _loadedPages = 1;
+              if (update.books.isEmpty && _extraPageBooks.isEmpty) {
+                _reachedEnd = true;
+              }
+            }
           });
         }
       },
@@ -110,7 +122,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             _scrollController.position.maxScrollExtent - 200 &&
         !_fetchingNextPage &&
         !_reachedEnd &&
-        _paginationError == null) {
+        _paginationError == null &&
+        (_latestStreamUpdate?.isComplete ?? true)) {
       _loadNextPage();
     }
   }
@@ -135,7 +148,18 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         if (nextPage.isEmpty) {
           _reachedEnd = true;
         } else {
-          _books.addAll(nextPage);
+          final seenKeys = <String>{
+            for (final b in _allBooks)
+              b.md5.trim().isNotEmpty ? b.md5.trim().toLowerCase() : b.link,
+          };
+          for (final book in nextPage) {
+            final key = book.md5.trim().isNotEmpty
+                ? book.md5.trim().toLowerCase()
+                : book.link;
+            if (seenKeys.add(key)) {
+              _extraPageBooks.add(book);
+            }
+          }
           _loadedPages = page;
         }
       });
@@ -153,18 +177,137 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     _loadNextPage();
   }
 
+  void _clearActiveFilters(app_state.SearchPageKey page1Key) {
+    ref.read(app_state.selectedTypeState.notifier).state = 'All';
+    ref.read(app_state.selectedSortState.notifier).state = 'Most Relevant';
+    ref.read(app_state.selectedFileTypeState.notifier).state = 'All';
+    ref.read(app_state.selectedLanguageState.notifier).state = 'All';
+    ref.read(app_state.selectedYearState.notifier).state = 'All';
+    ref.read(app_state.searchAuthorProvider.notifier).state = '';
+    ref.read(app_state.searchPublisherProvider.notifier).state = '';
+    MyLibraryDb.instance.savePreference('filterType', 'All');
+    MyLibraryDb.instance.savePreference('filterSort', 'Most Relevant');
+    MyLibraryDb.instance.savePreference('filterFileType', 'All');
+    MyLibraryDb.instance.savePreference('filterLanguage', 'All');
+    MyLibraryDb.instance.savePreference('filterYear', 'All');
+    setState(() {
+      _pageOneBooks.clear();
+      _extraPageBooks.clear();
+      _latestStreamUpdate = null;
+      _loadedPages = 0;
+      _reachedEnd = false;
+      _paginationError = null;
+      _paginationErrorDismissed = false;
+    });
+    ref.invalidate(app_state.searchStreamProvider(page1Key));
+  }
+
+  String _activeFiltersSummary(AppLocalizations l10n) {
+    final parts = <String>[];
+    final t = ref.watch(app_state.selectedTypeState);
+    final s = ref.watch(app_state.selectedSortState);
+    final ft = ref.watch(app_state.selectedFileTypeState);
+    final lang = ref.watch(app_state.selectedLanguageState);
+    final y = ref.watch(app_state.selectedYearState);
+    final author = ref.watch(app_state.searchAuthorProvider);
+    final pub = ref.watch(app_state.searchPublisherProvider);
+    if (t != 'All') parts.add(LocalizedErrors.filterType(l10n, t));
+    if (ft != 'All') parts.add(ft);
+    if (lang != 'All') parts.add(LocalizedErrors.filterLanguage(l10n, lang));
+    if (y != 'All') parts.add(LocalizedErrors.filterAllOrValue(l10n, y));
+    if (s != 'Most Relevant') parts.add(LocalizedErrors.filterSort(l10n, s));
+    if (author.isNotEmpty) parts.add('${l10n.author}: $author');
+    if (pub.isNotEmpty) parts.add('${l10n.publisher}: $pub');
+    return parts.join(' · ');
+  }
+
+  Widget _buildProviderStatusChips(
+    BuildContext context,
+    AppLocalizations l10n,
+    SearchStreamUpdate? update,
+  ) {
+    if (update == null || update.providerStatuses.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          for (final status in update.providerStatuses.values)
+            _providerChip(context, l10n, status),
+        ],
+      ),
+    );
+  }
+
+  Widget _providerChip(
+    BuildContext context,
+    AppLocalizations l10n,
+    ProviderSearchStatus status,
+  ) {
+    final (IconData icon, Color color, String label) = switch (status.phase) {
+      ProviderSearchPhase.idle || ProviderSearchPhase.searching => (
+          Icons.sync,
+          Theme.of(context).colorScheme.secondary,
+          '${status.displayName} · ${l10n.providerStatusSearching}',
+        ),
+      ProviderSearchPhase.completed => (
+          Icons.check_circle_outline,
+          Colors.green,
+          '${status.displayName} · ${l10n.providerStatusResults(status.resultCount)}',
+        ),
+      ProviderSearchPhase.failed => (
+          Icons.error_outline,
+          Colors.orange,
+          '${status.displayName} · ${l10n.providerStatusFailed}',
+        ),
+      ProviderSearchPhase.rateLimited => (
+          Icons.hourglass_bottom,
+          Colors.amber.shade800,
+          '${status.displayName} · ${l10n.providerStatusRateLimited(status.retryAfter?.inSeconds ?? 60)}',
+        ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35), width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Page 1 is watched so a fresh query rebuilds everything; deeper
-    // pages are read on demand by the pager.
-    final firstPage = ref.watch(app_state
-        .searchProvider(app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source)));
+    final page1Key =
+        app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source);
+    final firstPageStream = ref.watch(app_state.searchStreamProvider(page1Key));
+    final l10n = AppLocalizations.of(context);
     final String capitalizedQuery = widget.searchQuery.capitalizeFirst;
+    final filtersSummary = _activeFiltersSummary(l10n);
+    final visibleBooks = _allBooks;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(AppLocalizations.of(context)
-            .resultsFor(capitalizedQuery)),
+        title: Text(l10n.resultsFor(capitalizedQuery)),
         titleTextStyle: Theme.of(context)
             .textTheme
             .titleLarge
@@ -179,31 +322,35 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
               initialValue: widget.source,
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: AppLocalizations.of(context).searchSource,
+                labelText: l10n.searchSource,
                 border: const OutlineInputBorder(),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
-              hint: Text(AppLocalizations.of(context).automaticSource),
+              hint: Text(l10n.automaticSource),
               items: [
-                DropdownMenuItem(value: null,
-                  child: Text(AppLocalizations.of(context).automaticSource)),
-                const DropdownMenuItem(value: SearchProviderId.annasArchive,
-                  child: Text("Anna's Archive")),
-                const DropdownMenuItem(value: SearchProviderId.libgen,
-                  child: Text('Library Genesis')),
-                const DropdownMenuItem(value: SearchProviderId.zlibrary,
-                  child: Text('Z-Library')),
-                const DropdownMenuItem(value: SearchProviderId.welib,
-                  child: Text('WeLib')),
+                DropdownMenuItem(value: null, child: Text(l10n.automaticSource)),
+                const DropdownMenuItem(
+                    value: SearchProviderId.annasArchive,
+                    child: Text("Anna's Archive")),
+                const DropdownMenuItem(
+                    value: SearchProviderId.libgen,
+                    child: Text('Library Genesis')),
+                const DropdownMenuItem(
+                    value: SearchProviderId.zlibrary,
+                    child: Text('Z-Library')),
+                const DropdownMenuItem(
+                    value: SearchProviderId.welib, child: Text('WeLib')),
               ],
               onChanged: widget.onSourceChanged,
             ),
           ),
         ),
       ),
-      body: firstPage.when(
-        data: (pageOne) {
-          if (_books.isNotEmpty) {
+      body: firstPageStream.when(
+        data: (update) {
+          final isComplete = update.isComplete;
+          if (visibleBooks.isNotEmpty) {
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: CustomScrollView(
@@ -215,13 +362,26 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          TitleText(AppLocalizations.of(context).results),
-                          if (_books.first.source != null)
+                          Row(
+                            children: [
+                              Expanded(child: TitleText(l10n.results)),
+                              if (!isComplete)
+                                const Padding(
+                                  padding: EdgeInsets.only(right: 6),
+                                  child: SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (update.resultSource.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(
-                                AppLocalizations.of(context).searchingOn(
-                                    _books.first.source!),
+                                l10n.searchingOn(update.resultSource),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -231,14 +391,40 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                                 ),
                               ),
                             ),
+                          if (filtersSummary.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      l10n.activeFiltersBar(filtersSummary),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _clearActiveFilters(page1Key),
+                                    child: Text(l10n.clearFilters),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          _buildProviderStatusChips(
+                              context, l10n, _latestStreamUpdate ?? update),
                         ],
                       ),
                     ),
                   ),
                   SliverList.builder(
-                    itemCount: _books.length,
+                    itemCount: visibleBooks.length,
                     itemBuilder: (context, index) {
-                      final i = _books[index];
+                      final i = visibleBooks[index];
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10.0),
                         child: BookInfoCard(
@@ -276,12 +462,13 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                                 children: [
                                   Expanded(
                                     child: Text((_paginationError is NetworkError
-                                        ? _paginationError as NetworkError
-                                        : NetworkError.fromException(_paginationError))
+                                            ? _paginationError as NetworkError
+                                            : NetworkError.fromException(
+                                                _paginationError))
                                         .userMessage),
                                   ),
                                   IconButton(
-                                    tooltip: AppLocalizations.of(context).close,
+                                    tooltip: l10n.close,
                                     icon: const Icon(Icons.close_rounded),
                                     onPressed: () => setState(() =>
                                         _paginationErrorDismissed = true),
@@ -290,7 +477,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                               ),
                             TextButton(
                               onPressed: _retryNextPage,
-                              child: Text(AppLocalizations.of(context).retry),
+                              child: Text(l10n.retry),
                             ),
                           ],
                         ),
@@ -314,40 +501,54 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 ],
               ),
             );
-          } else {
-            // No Results Found UI
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 200,
-                      height: 200,
-                      child: SvgPicture.asset(
-                        'assets/no_results.svg',
-                        width: 200,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                    const SizedBox(height: 30),
-                    Text(
-                      AppLocalizations.of(context).noResultsFound,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: _kNoResultsTextColor,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    )
-                  ],
-                ),
-              ),
-            );
           }
+
+          if (!isComplete) {
+            return _buildLoadingState(context, l10n, update, filtersSummary,
+                page1Key);
+          }
+
+          // No Results Found UI
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 200,
+                    height: 200,
+                    child: SvgPicture.asset(
+                      'assets/no_results.svg',
+                      width: 200,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  Text(
+                    l10n.noResultsFound,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: _kNoResultsTextColor,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (filtersSummary.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(l10n.activeFiltersBar(filtersSummary)),
+                    TextButton(
+                      onPressed: () => _clearActiveFilters(page1Key),
+                      child: Text(l10n.clearFilters),
+                    ),
+                  ],
+                  _buildProviderStatusChips(context, l10n, update),
+                ],
+              ),
+            ),
+          );
         },
         error: (error, stackTrace) {
           return CustomErrorWidget(
@@ -355,61 +556,77 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             stackTrace: stackTrace,
             onRefresh: () {
               setState(() {
-                _books.clear();
+                _pageOneBooks.clear();
+                _extraPageBooks.clear();
+                _latestStreamUpdate = null;
                 _loadedPages = 0;
                 _reachedEnd = false;
                 _paginationError = null;
                 _paginationErrorDismissed = false;
               });
               // ignore: unused_result
-              ref.refresh(app_state.searchProvider(
-                  app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source)));
+              ref.refresh(app_state.searchStreamProvider(page1Key));
             },
           );
         },
-        loading: () {
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.start,
+        loading: () => _buildLoadingState(
+            context, l10n, _latestStreamUpdate, filtersSummary, page1Key),
+      ),
+    );
+  }
+
+  Widget _buildLoadingState(
+    BuildContext context,
+    AppLocalizations l10n,
+    SearchStreamUpdate? update,
+    String filtersSummary,
+    app_state.SearchPageKey page1Key,
+  ) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding:
+              const EdgeInsets.only(left: 10, right: 10, top: 10, bottom: 10),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(
-                    left: 10, right: 10, top: 10, bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TitleText(AppLocalizations.of(context).results),
-                    const SizedBox(height: 4),
-                    // The chain tries LibGen, then Z-Library, then
-                    // Anna's Archive - an empty page is not the end.
-                    Text(
-                      AppLocalizations.of(context).tryingNextSource,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color:
-                            Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              TitleText(l10n.results),
+              const SizedBox(height: 4),
+              Text(
+                l10n.streamingSearching,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              Expanded(
-                child: Center(
-                  child: SizedBox(
-                    width: 25,
-                    height: 25,
-                    child: CircularProgressIndicator(
-                      color: Theme.of(context).colorScheme.secondary,
-                      strokeWidth: 3.0,
-                    ),
+              if (filtersSummary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l10n.activeFiltersBar(filtersSummary),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ),
-              ),
+              _buildProviderStatusChips(context, l10n, update),
             ],
-          );
-        },
-      ),
+          ),
+        ),
+        Expanded(
+          child: Center(
+            child: SizedBox(
+              width: 25,
+              height: 25,
+              child: CircularProgressIndicator(
+                color: Theme.of(context).colorScheme.secondary,
+                strokeWidth: 3.0,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

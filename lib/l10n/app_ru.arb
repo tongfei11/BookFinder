@@ -1,30 +1,61 @@
 {
   "readerForFormat": "Приложение для {format}",
-  "@readerForFormat": {"description": "Reader selection setting: readerForFormat", "placeholders": {"format": {"type": "String"}}},
+  "@readerForFormat": {
+    "description": "Reader selection setting: readerForFormat",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
   "builtInReader": "Встроенное приложение",
-  "@builtInReader": {"description": "Reader selection setting: builtInReader"},
+  "@builtInReader": {
+    "description": "Reader selection setting: builtInReader"
+  },
   "askEveryTime": "Спрашивать каждый раз",
-  "@askEveryTime": {"description": "Reader selection setting: askEveryTime"},
+  "@askEveryTime": {
+    "description": "Reader selection setting: askEveryTime"
+  },
   "systemDefaultReader": "Приложение по умолчанию",
-  "@systemDefaultReader": {"description": "Reader selection setting: systemDefaultReader"},
+  "@systemDefaultReader": {
+    "description": "Reader selection setting: systemDefaultReader"
+  },
   "readerSaveFailed": "Не удалось сохранить выбор приложения. Повторите попытку.",
-  "@readerSaveFailed": {"description": "Reader selection setting: readerSaveFailed"},
+  "@readerSaveFailed": {
+    "description": "Reader selection setting: readerSaveFailed"
+  },
   "readerLoadFailed": "Не удалось загрузить приложение. Нажмите, чтобы повторить.",
-  "@readerLoadFailed": {"description": "Reader selection setting: readerLoadFailed"},
+  "@readerLoadFailed": {
+    "description": "Reader selection setting: readerLoadFailed"
+  },
   "readerListFailed": "Не удалось получить список установленных приложений.",
-  "@readerListFailed": {"description": "Reader selection setting: readerListFailed"},
+  "@readerListFailed": {
+    "description": "Reader selection setting: readerListFailed"
+  },
   "readerListLoading": "Загрузка установленных приложений…",
-  "@readerListLoading": {"description": "Reader selection setting: readerListLoading"},
+  "@readerListLoading": {
+    "description": "Reader selection setting: readerListLoading"
+  },
   "readerOpenHint": "Используется при нажатии «Открыть».",
-  "@readerOpenHint": {"description": "Reader selection setting: readerOpenHint"},
+  "@readerOpenHint": {
+    "description": "Reader selection setting: readerOpenHint"
+  },
   "readerLoading": "Загрузка приложения…",
-  "@readerLoading": {"description": "Reader selection setting: readerLoading"},
+  "@readerLoading": {
+    "description": "Reader selection setting: readerLoading"
+  },
   "readerUnavailable": "Приложение недоступно",
-  "@readerUnavailable": {"description": "Reader selection setting: readerUnavailable"},
+  "@readerUnavailable": {
+    "description": "Reader selection setting: readerUnavailable"
+  },
   "readerOpenFailed": "Не удалось открыть выбранное приложение. Выберите другое в настройках.",
-  "@readerOpenFailed": {"description": "Reader selection setting: readerOpenFailed"},
+  "@readerOpenFailed": {
+    "description": "Reader selection setting: readerOpenFailed"
+  },
   "noDescriptionAvailable": "Описание отсутствует",
-  "@noDescriptionAvailable": {"description": "Shown when the book source has no description"},
+  "@noDescriptionAvailable": {
+    "description": "Shown when the book source has no description"
+  },
   "searchSource": "Источник поиска",
   "automaticSource": "Автоматически (включённые источники)",
   "@@locale": "ru",
@@ -245,5 +276,90 @@
   "whatsNewContinue": "Продолжить",
   "whatsNewFeatureSpeed": "Загрузки начинаются быстрее: без проверки зеркал, сначала быстрые хосты, медленные шлюзы IPFS в конце.",
   "whatsNewFeatureSourceLabels": "Теперь у каждого результата поиска и загрузки видно, из какого каталога он получен.",
-  "whatsNewFeatureCovers": "Недостающие обложки LibGen загружаются со страницы книги."
+  "whatsNewFeatureCovers": "Недостающие обложки LibGen загружаются со страницы книги.",
+  "mirrorsTitle": "Зеркала",
+  "automaticMirrorOrder": "Автоматический порядок зеркал",
+  "automaticMirrorOrderSubtitle": "Сначала без защиты, затем самые быстрые доступные. Рекомендуется.",
+  "manualMirrorOrderSubtitle": "Вручную: используйте стрелки для настройки порядка.",
+  "mirrorLibgenSubtitle": "Быстрые загрузки без проверки при рабочем зеркале",
+  "mirrorZlibSubtitle": "Зеркала DiamWall решаются в фоне",
+  "mirrorWelibSubtitle": "Поиск за Cloudflare, открытые страницы книг",
+  "mirrorAnnasSubtitle": "Чтение, описания и загрузки",
+  "mirrorListUpToDate": "Список зеркал актуален",
+  "mirrorListUpdatedCount": "Список зеркал обновлён: {count} изм.",
+  "mirrorCatalogUnreachable": "Каталоги зеркал недоступны",
+  "refreshFailed": "Ошибка обновления: {error}",
+  "noMirrorsReported": "Зеркала не найдены",
+  "noMirrorsReportedSubtitle": "Каталог пуст или недоступен в текущей сети.",
+  "couldNotLoadMirrors": "Не удалось загрузить зеркала",
+  "reportedDownNeverContacted": "недоступно · пропускается",
+  "mirrorFooterNote": "Источники зеркал: open-slum.org, open-slum.pages.dev, Awesome-Zlibrary и ваши закреплённые зеркала.",
+  "moveUp": "Вверх",
+  "moveDown": "Вниз",
+  "probeMirrorsTooltip": "Проверить доступность зеркал",
+  "probingMirrors": "Проверка локальной доступности зеркал…",
+  "probeSummary": "Доступно зеркал: {reachable}/{total}",
+  "customPinnedBadge": "Закреплено",
+  "circuitTrippedBadge": "Пауза",
+  "locallyUnreachableBadge": "Недоступно",
+  "protectionDiamwall": "DiamWall",
+  "protectionDdosGuard": "DDoS-Guard",
+  "protectionCloudflare": "Cloudflare",
+  "protectionUnknown": "Защита",
+  "slumStatusUp": "РАБОТАЕТ",
+  "slumStatusProtected": "ЗАЩИЩЕНО",
+  "slumStatusDegraded": "НЕСТАБИЛЬНО",
+  "slumStatusDown": "ОТКЛЮЧЕНО",
+  "slumStatusUnknown": "НЕИЗВЕСТНО",
+  "searchHint": "Поиск",
+  "filterTypeLabel": "Тип",
+  "filterSortLabel": "Сортировка",
+  "filterFileTypeLabel": "Формат",
+  "filterLanguageLabel": "Язык",
+  "filterYearLabel": "Год издания",
+  "filterAll": "Все",
+  "filterLanguageChinese": "中文 (Китайский)",
+  "syncTraditionalSimplified": "Упр./Трад.",
+  "syncTraditionalSimplifiedHint": "Искать варианты упрощённого и традиционного китайского",
+  "clearFilters": "Сбросить фильтры",
+  "streamingSearching": "Параллельный поиск по активным каталогам…",
+  "providerStatusSearching": "Поиск",
+  "providerStatusResults": "{count}",
+  "providerStatusFailed": "Ошибка",
+  "providerStatusRateLimited": "Лимит ({seconds}s)",
+  "activeFiltersBar": "Фильтры: {summary}",
+  "exportBackupTitle": "Экспорт копии",
+  "exportBackupSubtitle": "Сохранить данные в файл",
+  "importBackupTitle": "Импорт копии",
+  "importBackupSubtitle": "Восстановить данные из файла",
+  "downloadsHeader": "Загрузки",
+  "downloadVerify": "Проверить",
+  "downloadStatusQueued": "В очереди",
+  "downloadStatusFetchingMirrors": "Поиск зеркал…",
+  "downloadStatusDownloadingMirrors": "Получение ссылки…",
+  "downloadStatusDownloading": "Загрузка",
+  "downloadStatusPaused": "Пауза",
+  "downloadStatusVerifying": "Проверка",
+  "downloadStatusCompleted": "Завершено",
+  "downloadStatusFailed": "Ошибка",
+  "downloadStatusCancelled": "Отменено",
+  "errorTitleNoInternet": "Нет подключения к сети",
+  "errorTitleCloudflare": "Доступ ограничен",
+  "errorTitleForbidden": "Доступ запрещён",
+  "errorTitleTimeout": "Таймаут соединения",
+  "errorTitleServerUnavailable": "Сервис недоступен",
+  "errorTitleRateLimited": "Слишком много запросов (429)",
+  "errorTitleDns": "Ошибка DNS",
+  "errorTitleSsl": "Ошибка защищённого соединения",
+  "errorTitleUnknown": "Произошла ошибка",
+  "errorMsgRateLimited": "Слишком много запросов (HTTP 429). Пауза {seconds} с.",
+  "errorSolutionRateLimited": "• Дождитесь окончания паузы\n• Выберите другой источник поиска выше\n• Избегайте частых повторных запросов",
+  "errorSolutionNoInternet": "• Проверьте Wi-Fi или мобильную сеть\n• При использовании прокси/VPN проверьте соединение",
+  "errorSolutionCloudflare": "• Нажмите «Проверить в браузере» ниже\n• Выберите другое зеркало в Настройки > Зеркала",
+  "errorSolutionTimeout": "• Проверьте доступность зеркал в Настройках\n• Добавьте рабочее пользовательское зеркало",
+  "errorSolutionDns": "• Домен может быть заблокирован в вашей сети\n• Проверьте зеркала или добавьте своё зеркало",
+  "suggestedSolutions": "Рекомендации",
+  "technicalDetailsLabel": "Ошибка: {details}",
+  "mirrorAlreadyExists": "Зеркало закреплено с высшим приоритетом",
+  "customMirrorUrlHint": "напр. z-lib.example.com или https://mirror.example"
 }

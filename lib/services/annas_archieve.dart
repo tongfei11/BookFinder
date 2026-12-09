@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/core/annas_archive.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/logger.dart';
@@ -150,6 +151,17 @@ class AnnasArchieve {
   Future<T> _requestWithRetry<T>(
     Future<T> Function(String baseUrl) requestFn,
   ) async {
+    final breaker = _instanceManager.circuitBreaker;
+    if (breaker.isProviderRateLimited(MirrorService.annasArchive)) {
+      final remaining = breaker
+              .providerCooldownRemaining(MirrorService.annasArchive) ??
+          MirrorCircuitBreaker.defaultRetryAfter;
+      throw ProviderRateLimitException(
+        service: MirrorService.annasArchive,
+        retryAfter: remaining,
+      );
+    }
+
     // Anna's Archive requests must only retry across Anna's mirrors -
     // libgen/zlib mirrors 404 on AA paths and waste every retry slot.
     // The list comes from open-slum.org; down mirrors are already
@@ -172,6 +184,7 @@ class AnnasArchieve {
     for (int i = 0; i < urls.length; i++) {
       final baseUrl = urls[i];
       lastUsedHost = baseUrl;
+      final hostKey = mirrorAuthorityForUrl(baseUrl);
 
       // Fewer retries for subsequent mirrors (they're slower)
       final retriesForThis = i == 0 ? maxRetriesPerInstance : 0;
@@ -187,12 +200,38 @@ class AnnasArchieve {
             },
           );
 
+          breaker.recordSuccess(MirrorService.annasArchive, hostKey);
+
           // Success - log which mirror worked
           _logger.debug('Request succeeded on attempt ${attempt + 1}',
               tag: 'AnnasArchive', metadata: {'mirror': baseUrl});
 
           return result;
+        } on ProviderRateLimitException {
+          rethrow;
         } catch (e) {
+          if (e is DioException && e.response?.statusCode == 429) {
+            breaker.recordRateLimit(
+              MirrorService.annasArchive,
+              retryAfterHeader: e.response?.headers.value('retry-after'),
+            );
+            throw ProviderRateLimitException(
+              service: MirrorService.annasArchive,
+              retryAfter: breaker
+                      .providerCooldownRemaining(MirrorService.annasArchive) ??
+                  MirrorCircuitBreaker.defaultRetryAfter,
+              mirrorUrl: baseUrl,
+            );
+          }
+
+          if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+            breaker.recordFailure(
+              MirrorService.annasArchive,
+              hostKey,
+              reason: e.toString(),
+            );
+          }
+
           lastException = e is Exception ? e : Exception(e.toString());
 
           _logger.debug('Instance failed', tag: 'AnnasArchive', metadata: {
@@ -252,6 +291,27 @@ class AnnasArchieve {
   void _ensureResponseStatus(Response response, String url) {
     final status = response.statusCode ?? 0;
     if (status >= 200 && status < 300) return;
+    if (status == 429) {
+      final breaker = _instanceManager.circuitBreaker;
+      breaker.recordRateLimit(
+        MirrorService.annasArchive,
+        retryAfterHeader: response.headers.value('retry-after'),
+      );
+      throw ProviderRateLimitException(
+        service: MirrorService.annasArchive,
+        retryAfter:
+            breaker.providerCooldownRemaining(MirrorService.annasArchive) ??
+                MirrorCircuitBreaker.defaultRetryAfter,
+        mirrorUrl: url,
+      );
+    }
+    if (status == 517) {
+      _instanceManager.circuitBreaker.recordFailure(
+        MirrorService.annasArchive,
+        mirrorAuthorityForUrl(url),
+        reason: 'HTTP 517',
+      );
+    }
     _logger.warning('Anna\'s Archive returned an error status',
         tag: 'AnnasArchive',
         metadata: {
@@ -464,6 +524,8 @@ class AnnasArchieve {
       _logger.info('Search completed',
           tag: 'AnnasArchive', metadata: {'results': books.length});
       return books;
+    } on ProviderRateLimitException {
+      rethrow;
     } on NetworkError catch (networkErr) {
       // All mirrors are challenge-blocked. Let a real browser solve the
       // challenge and capture the page, then parse it directly. The captured
@@ -640,6 +702,8 @@ class AnnasArchieve {
             'hasMirror': data.mirror != null,
           });
       return data;
+    } on ProviderRateLimitException {
+      rethrow;
     } on NetworkError catch (networkErr) {
       // If all instances failed with 403 and webview solver is available, try automatic solve.
       if (networkErr.type == NetworkErrorType.cloudflareBlock &&

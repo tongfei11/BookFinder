@@ -21,7 +21,7 @@ Map<String, dynamic> _readArb(String locale) {
 }
 
 void main() {
-  final locales = ['en', 'de', 'fr', 'es', 'ru'];
+  final locales = ['en', 'de', 'fr', 'es', 'ru', 'zh'];
 
   test('generated delegates expose exactly the shipped locales', () {
     expect(AppLocalizations.supportedLocales.map((l) => l.languageCode),
@@ -154,5 +154,14 @@ void main() {
     final meta = en['@resultsFor'] as Map<String, dynamic>;
     final placeholders = meta['placeholders'] as Map<String, dynamic>;
     expect(placeholders, contains('query'));
+  });
+
+  test('Simplified Chinese localization exposes key BookFinder UI strings',
+      () {
+    final l10n = lookupAppLocalizations(const Locale('zh'));
+    expect(l10n.mirrorsTitle, '镜像节点管理');
+    expect(l10n.syncTraditionalSimplified, '简繁同步搜');
+    expect(l10n.filterLanguageChinese, '中文 (Chinese)');
+    expect(l10n.errorMsgRateLimited(45), contains('45'));
   });
 }

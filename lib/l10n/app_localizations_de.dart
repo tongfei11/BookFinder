@@ -784,4 +784,292 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get whatsNewFeatureCovers =>
       'Fehlende LibGen-Cover werden von der Detailseite des Buchs geladen.';
+
+  @override
+  String get mirrorsTitle => 'Spiegelserver';
+
+  @override
+  String get automaticMirrorOrder => 'Automatische Spiegelreihenfolge';
+
+  @override
+  String get automaticMirrorOrderSubtitle =>
+      'Einfachster Schutz zuerst, dann schnellster erreichbarer Server. Empfohlen.';
+
+  @override
+  String get manualMirrorOrderSubtitle =>
+      'Manuell: Reihenfolge mit den Pfeilen festlegen.';
+
+  @override
+  String get mirrorLibgenSubtitle =>
+      'Schnelle Downloads ohne Prüfung, wenn ein Spiegel online ist';
+
+  @override
+  String get mirrorZlibSubtitle =>
+      'DiamWall-Spiegel werden im Hintergrund gelöst';
+
+  @override
+  String get mirrorWelibSubtitle =>
+      'Cloudflare-geschützte Suche, offene Buchseiten';
+
+  @override
+  String get mirrorAnnasSubtitle => 'Lesen, Details und Downloads';
+
+  @override
+  String get mirrorListUpToDate => 'Spiegelliste ist aktuell';
+
+  @override
+  String mirrorListUpdatedCount(int count) {
+    return 'Spiegelliste aktualisiert: $count Änderung(en)';
+  }
+
+  @override
+  String get mirrorCatalogUnreachable =>
+      'Spiegelverzeichnisse nicht erreichbar – keine Liste verfügbar';
+
+  @override
+  String refreshFailed(String error) {
+    return 'Aktualisierung fehlgeschlagen: $error';
+  }
+
+  @override
+  String get noMirrorsReported => 'Keine Spiegel gemeldet';
+
+  @override
+  String get noMirrorsReportedSubtitle =>
+      'Verzeichnis hat noch keinen Eintrag oder ist nicht erreichbar.';
+
+  @override
+  String get couldNotLoadMirrors => 'Spiegel konnten nicht geladen werden';
+
+  @override
+  String get reportedDownNeverContacted =>
+      'als offline gemeldet – wird übersprungen';
+
+  @override
+  String get mirrorFooterNote =>
+      'Spiegeladressen stammen aus open-slum.org, open-slum.pages.dev, Awesome-Zlibrary und Ihren angepinnten URLs. Offline- oder blockierte Spiegel werden übersprungen.';
+
+  @override
+  String get moveUp => 'Nach oben';
+
+  @override
+  String get moveDown => 'Nach unten';
+
+  @override
+  String get probeMirrorsTooltip => 'Lokale Erreichbarkeit testen';
+
+  @override
+  String get probingMirrors => 'Teste Spiegelverbindungen…';
+
+  @override
+  String probeSummary(int reachable, int total) {
+    return '$reachable/$total Spiegel lokal erreichbar';
+  }
+
+  @override
+  String get customPinnedBadge => 'Angepinnt';
+
+  @override
+  String get circuitTrippedBadge => 'Abkühlung';
+
+  @override
+  String get locallyUnreachableBadge => 'Blockiert';
+
+  @override
+  String get protectionDiamwall => 'DiamWall';
+
+  @override
+  String get protectionDdosGuard => 'DDoS-Guard';
+
+  @override
+  String get protectionCloudflare => 'Cloudflare';
+
+  @override
+  String get protectionUnknown => 'Geschützt';
+
+  @override
+  String get slumStatusUp => 'ONLINE';
+
+  @override
+  String get slumStatusProtected => 'GESCHÜTZT';
+
+  @override
+  String get slumStatusDegraded => 'EINGESCHRÄNKT';
+
+  @override
+  String get slumStatusDown => 'OFFLINE';
+
+  @override
+  String get slumStatusUnknown => 'UNBEKANNT';
+
+  @override
+  String get searchHint => 'Suchen';
+
+  @override
+  String get filterTypeLabel => 'Typ';
+
+  @override
+  String get filterSortLabel => 'Sortieren nach';
+
+  @override
+  String get filterFileTypeLabel => 'Dateityp';
+
+  @override
+  String get filterLanguageLabel => 'Sprache';
+
+  @override
+  String get filterYearLabel => 'Erscheinungsjahr';
+
+  @override
+  String get filterAll => 'Alle';
+
+  @override
+  String get filterLanguageChinese => '中文 (Chinesisch)';
+
+  @override
+  String get syncTraditionalSimplified => 'Kurz/Langzeichen';
+
+  @override
+  String get syncTraditionalSimplifiedHint =>
+      'Auch nach traditionellen/vereinfachten Zeichen suchen';
+
+  @override
+  String get clearFilters => 'Filter zurücksetzen';
+
+  @override
+  String get streamingSearching =>
+      'Durchsuche aktivierte Quellen gleichzeitig…';
+
+  @override
+  String get providerStatusSearching => 'Suche…';
+
+  @override
+  String providerStatusResults(int count) {
+    return '$count';
+  }
+
+  @override
+  String get providerStatusFailed => 'Fehler';
+
+  @override
+  String providerStatusRateLimited(int seconds) {
+    return 'Limit (${seconds}s)';
+  }
+
+  @override
+  String activeFiltersBar(String summary) {
+    return 'Filter: $summary';
+  }
+
+  @override
+  String get exportBackupTitle => 'Backup exportieren';
+
+  @override
+  String get exportBackupSubtitle => 'Daten in eine Datei sichern';
+
+  @override
+  String get importBackupTitle => 'Backup importieren';
+
+  @override
+  String get importBackupSubtitle => 'Daten aus einer Datei wiederherstellen';
+
+  @override
+  String get downloadsHeader => 'Downloads';
+
+  @override
+  String get downloadVerify => 'Prüfen';
+
+  @override
+  String get downloadStatusQueued => 'Warteschlange';
+
+  @override
+  String get downloadStatusFetchingMirrors => 'Lade Spiegel…';
+
+  @override
+  String get downloadStatusDownloadingMirrors => 'Suche Spiegel…';
+
+  @override
+  String get downloadStatusDownloading => 'Lädt herunter';
+
+  @override
+  String get downloadStatusPaused => 'Pausiert';
+
+  @override
+  String get downloadStatusVerifying => 'Überprüfe…';
+
+  @override
+  String get downloadStatusCompleted => 'Abgeschlossen';
+
+  @override
+  String get downloadStatusFailed => 'Fehlgeschlagen';
+
+  @override
+  String get downloadStatusCancelled => 'Abgebrochen';
+
+  @override
+  String get errorTitleNoInternet => 'Keine Internetverbindung';
+
+  @override
+  String get errorTitleCloudflare => 'Zugriff blockiert';
+
+  @override
+  String get errorTitleForbidden => 'Zugriff verweigert';
+
+  @override
+  String get errorTitleTimeout => 'Zeitüberschreitung';
+
+  @override
+  String get errorTitleServerUnavailable => 'Dienst nicht verfügbar';
+
+  @override
+  String get errorTitleRateLimited => 'Zu viele Anfragen (429)';
+
+  @override
+  String get errorTitleDns => 'DNS-Auflösung fehlgeschlagen';
+
+  @override
+  String get errorTitleSsl => 'Sichere Verbindung fehlgeschlagen';
+
+  @override
+  String get errorTitleUnknown => 'Etwas ist schiefgelaufen';
+
+  @override
+  String errorMsgRateLimited(int seconds) {
+    return 'Zu viele Anfragen (HTTP 429). Abkühlzeit: ${seconds}s.';
+  }
+
+  @override
+  String get errorSolutionRateLimited =>
+      '• Warten Sie das Ende der Abkühlzeit ab\n• Wechseln Sie oben zu einer anderen Suchquelle\n• Vermeiden Sie schnelle Wiederholungsanfragen';
+
+  @override
+  String get errorSolutionNoInternet =>
+      '• WLAN oder mobile Daten prüfen\n• Bei aktivem VPN/Proxy Verbindung überprüfen';
+
+  @override
+  String get errorSolutionCloudflare =>
+      '• Unten auf „Im Browser verifizieren“ tippen\n• In den Einstellungen einen anderen Spiegel testen';
+
+  @override
+  String get errorSolutionTimeout =>
+      '• Spiegel in den Einstellungen lokal testen\n• Erreichbaren benutzerdefinierten Spiegel hinzufügen';
+
+  @override
+  String get errorSolutionDns =>
+      '• Domain in aktuellem Netz evtl. blockiert\n• Spiegel testen oder benutzerdefinierten Spiegel anpinnen';
+
+  @override
+  String get suggestedSolutions => 'Lösungsvorschläge';
+
+  @override
+  String technicalDetailsLabel(String details) {
+    return 'Fehler: $details';
+  }
+
+  @override
+  String get mirrorAlreadyExists => 'Spiegel mit höchster Priorität angepinnt';
+
+  @override
+  String get customMirrorUrlHint =>
+      'z.B. z-lib.example.com oder https://mirror.example';
 }
