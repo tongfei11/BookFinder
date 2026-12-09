@@ -205,7 +205,8 @@ ${rows.toString()}
           .probeZlibrary('http://127.0.0.1:${blockedServer.port}');
       expect(blocked.reachable, isFalse);
       expect(blocked.status, ProbeStatus.diamWall);
-      expect(blocked.isUnreachableLocally, isTrue);
+      expect(blocked.isFirewallBlocked, isTrue);
+      expect(blocked.isUnreachableLocally, isFalse);
     });
 
     test('bounds concurrent probes to maxConcurrency', () async {

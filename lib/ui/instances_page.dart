@@ -441,8 +441,16 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
 
     final metaParts = <String>[
       if (view.isCustom) l10n.customPinnedBadge,
-      LocalizedErrors.slumStatusLabel(l10n, site.status),
-      if (protectionText.isNotEmpty) protectionText,
+      if (probe?.reachable == true)
+        l10n.probeLocalReachable
+      else if (view.needsChallenge)
+        l10n.probeChallengeSolvable
+      else if (view.isFirewallBlocked)
+        l10n.probeFirewall517
+      else ...[
+        LocalizedErrors.slumStatusLabel(l10n, site.status),
+        if (protectionText.isNotEmpty) protectionText,
+      ],
       if (probe?.latencyMs != null)
         '${probe!.latencyMs}ms'
       else if (site.latencyMs != null)
@@ -534,6 +542,12 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     }
     if (view.probeResult?.reachable == true) {
       return const Icon(Icons.check_circle, color: Colors.green);
+    }
+    if (view.needsChallenge) {
+      return const Icon(Icons.verified_user_outlined, color: Colors.blue);
+    }
+    if (view.isFirewallBlocked) {
+      return const Icon(Icons.warning_amber_rounded, color: Colors.orange);
     }
     final (color, icon) = switch (view.site.status) {
       SlumStatus.up => (Colors.green, Icons.check_circle),

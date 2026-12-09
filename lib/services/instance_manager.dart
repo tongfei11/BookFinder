@@ -62,6 +62,12 @@ class InstanceView {
           ? probeResult!.finalOrigin!
           : site.url;
 
+  bool get needsChallenge =>
+      !isCustom && (probeResult?.needsChallenge ?? false);
+
+  bool get isFirewallBlocked =>
+      !isCustom && (probeResult?.isFirewallBlocked ?? false);
+
   bool get isLocallyUnreachable =>
       !isCustom && (probeResult?.isUnreachableLocally ?? false);
 }
@@ -460,7 +466,8 @@ class InstanceManager {
     List<SlumSite> sites,
   ) {
     final verifiedHealthy = <SlumSite>[];
-    final untestedOrChallenge = <SlumSite>[];
+    final challengeOrUntested = <SlumSite>[];
+    final firewallBlocked = <SlumSite>[];
     final unhealthyOrDown = <SlumSite>[];
 
     for (final site in sites) {
@@ -473,14 +480,26 @@ class InstanceManager {
         unhealthyOrDown.add(site);
       } else if (probe != null && probe.reachable) {
         verifiedHealthy.add(site);
+      } else if (probe != null && probe.isFirewallBlocked) {
+        firewallBlocked.add(site);
       } else {
-        untestedOrChallenge.add(site);
+        challengeOrUntested.add(site);
       }
     }
 
+    // Locally verified reachable mirrors sort primarily by local latency so an
+    // overseas open-slum "protected" tag does not penalize a fast reachable host.
+    verifiedHealthy.sort((a, b) {
+      final byLatency =
+          (a.latencyMs ?? 1 << 30).compareTo(b.latencyMs ?? 1 << 30);
+      if (byLatency != 0) return byLatency;
+      return a.host.compareTo(b.host);
+    });
+
     return [
-      ...SlumCatalogue.sortAuto(verifiedHealthy),
-      ...SlumCatalogue.sortAuto(untestedOrChallenge),
+      ...verifiedHealthy,
+      ...SlumCatalogue.sortAuto(challengeOrUntested),
+      ...SlumCatalogue.sortAuto(firewallBlocked),
       ...SlumCatalogue.sortAuto(unhealthyOrDown),
     ];
   }
@@ -493,27 +512,47 @@ class InstanceManager {
   ///  * mirrors the user switched off;
   ///  * mirrors whose protection is browser-only while the caller asked
   ///    for headless-only ([headlessOnly]).
+  ///
+  /// Firewall-blocked (517) mirrors are omitted whenever healthier candidates
+  /// exist, and included only as last-resort WebView candidates on mobile.
   Future<List<String>> enabledUrls(MirrorService service,
       {bool force = false, bool headlessOnly = false}) async {
     final views = await instances(service, force: force);
-    final urls = <String>[];
+    final primaryUrls = <String>[];
+    final firewallFallbackUrls = <String>[];
     final seen = <String>{};
     for (final view in views) {
       if (!view.enabled) continue;
       if (view.isCustom) {
         if (!headlessOnly || view.site.protection.solvableHeadless) {
           final target = view.effectiveUrl;
-          if (seen.add(target)) urls.add(target);
+          if (seen.add(target)) primaryUrls.add(target);
         }
         continue;
       }
       if (!view.site.isAttemptable) continue;
       if (view.isCircuitOpen || view.isLocallyUnreachable) continue;
-      if (headlessOnly && !view.site.protection.solvableHeadless) continue;
+
+      if (view.isFirewallBlocked) {
+        if (!headlessOnly) {
+          final target = view.effectiveUrl;
+          if (seen.add(target)) firewallFallbackUrls.add(target);
+        }
+        continue;
+      }
+
+      final allowsHeadless = view.site.protection.solvableHeadless ||
+          (view.needsChallenge && view.probeResult?.httpStatus == 503);
+      if (headlessOnly && !allowsHeadless) continue;
+
       final target = view.effectiveUrl;
-      if (seen.add(target)) urls.add(target);
+      if (seen.add(target)) primaryUrls.add(target);
     }
-    return urls;
+
+    if (primaryUrls.isNotEmpty || headlessOnly) {
+      return primaryUrls;
+    }
+    return firewallFallbackUrls;
   }
 
   /// Refreshes from mirror catalogues and reports what changed.

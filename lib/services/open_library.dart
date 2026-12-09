@@ -8,26 +8,50 @@ import 'package:openlib/services/logger.dart';
 class TrendingBookData {
   final String? title;
   final String? thumbnail;
-  TrendingBookData({this.title, this.thumbnail});
+  final String? author;
+  final String? searchQuery;
+  final Map<String, String>? coverHeaders;
+
+  TrendingBookData({
+    this.title,
+    this.thumbnail,
+    this.author,
+    this.searchQuery,
+    this.coverHeaders,
+  });
 }
 
 abstract class TrendingBooksImpl {
+  static const Map<String, String> _defaultHeaders = {
+    'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+  };
+
   String url = '';
-  int timeOutDuration = 20;
+  int timeOutDuration = 8;
   final AppLogger _logger = AppLogger();
   List<TrendingBookData> _parser(dynamic data);
 
   Future<List<TrendingBookData>> trendingBooks() async {
     try {
-      final dio = Dio();
-      final response = await dio.get(url,
-          options: Options(
-              sendTimeout: Duration(seconds: timeOutDuration),
-              receiveTimeout: Duration(seconds: timeOutDuration)));
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: Duration(seconds: timeOutDuration),
+          sendTimeout: const Duration(seconds: 6),
+          headers: _defaultHeaders,
+        ),
+      );
+      final response = await dio.get(url);
       return _parser(response.data.toString());
     } on DioException catch (e) {
       _logger.warning('Failed to fetch trending books',
           tag: 'TrendingBooks', metadata: {'url': url, 'error': e.message});
+      return [];
+    } catch (e) {
+      _logger.warning('Failed to fetch trending books',
+          tag: 'TrendingBooks', metadata: {'url': url, 'error': '$e'});
       return [];
     }
   }
@@ -64,21 +88,25 @@ class OpenLibrary extends TrendingBooksImpl {
   @override
   Future<List<TrendingBookData>> trendingBooks() async {
     try {
-      final dio = Dio();
-      const timeOutDuration = 5;
-      final response = await dio.get(url,
-          options: Options(
-              sendTimeout: const Duration(seconds: timeOutDuration),
-              receiveTimeout: const Duration(seconds: timeOutDuration)));
-      final response2 = await dio.get(
-          "https://openlibrary.org/trending/daily?page=2",
-          options: Options(
-              sendTimeout: const Duration(seconds: timeOutDuration),
-              receiveTimeout: const Duration(seconds: timeOutDuration)));
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
+          sendTimeout: const Duration(seconds: 6),
+          headers: TrendingBooksImpl._defaultHeaders,
+        ),
+      );
+      final response = await dio.get(url);
+      final response2 =
+          await dio.get("https://openlibrary.org/trending/daily?page=2");
       return _parser('${response.data.toString()}${response2.data.toString()}');
     } on DioException catch (e) {
       _logger.warning('Failed to fetch OpenLibrary trending books',
           tag: 'OpenLibrary', metadata: {'error': e.message});
+      return [];
+    } catch (e) {
+      _logger.warning('Failed to fetch OpenLibrary trending books',
+          tag: 'OpenLibrary', metadata: {'error': '$e'});
       return [];
     }
   }

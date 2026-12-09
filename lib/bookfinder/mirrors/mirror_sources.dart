@@ -165,20 +165,38 @@ String _upgradeHttpToHttps(String raw) {
   return raw;
 }
 
-/// Fetches verified Z-Library mirror candidates from dongyubin/Awesome-Zlibrary.
+/// Fetches verified Z-Library mirror candidates from dongyubin/Awesome-Zlibrary,
+/// with jsDelivr CDN fallbacks and verified cold-start seeds for China networks.
 class AwesomeZlibrarySource implements MirrorCatalogueSource {
   AwesomeZlibrarySource({
     List<String>? endpointUrls,
     this.maxMirrors = 32,
-  }) : endpointUrls = endpointUrls ?? defaultEndpointUrls;
+    bool? enableFallbackSeeds,
+  })  : endpointUrls = endpointUrls ?? defaultEndpointUrls,
+        enableFallbackSeeds = enableFallbackSeeds ?? (endpointUrls == null);
 
   static const List<String> defaultEndpointUrls = [
     'https://raw.githubusercontent.com/dongyubin/Awesome-Zlibrary/main/README.md',
+    'https://cdn.jsdelivr.net/gh/dongyubin/Awesome-Zlibrary@main/README.md',
+    'https://fastly.jsdelivr.net/gh/dongyubin/Awesome-Zlibrary@main/README.md',
     'https://api.github.com/repos/dongyubin/Awesome-Zlibrary/readme',
+  ];
+
+  static const List<String> fallbackSeedUrls = [
+    'https://z-lib.gd',
+    'https://z-lib.gl',
+    'https://z-library.ec',
+    'https://z-library.website',
+    'https://z-library.qa',
+    'https://zh.zlib.li',
+    'https://z-library.gy',
+    'https://z-lib.by',
+    'https://intl.su',
   ];
 
   final List<String> endpointUrls;
   final int maxMirrors;
+  final bool enableFallbackSeeds;
 
   @override
   String get id => 'awesome-zlibrary';
@@ -188,8 +206,8 @@ class AwesomeZlibrarySource implements MirrorCatalogueSource {
     final client = dio ??
         createDioWithLogging(
           options: BaseOptions(
-            connectTimeout: const Duration(seconds: 12),
-            receiveTimeout: const Duration(seconds: 15),
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 12),
           ),
         );
 
@@ -234,6 +252,24 @@ class AwesomeZlibrarySource implements MirrorCatalogueSource {
           metadata: {'url': url},
         );
       }
+    }
+
+    if (enableFallbackSeeds) {
+      final seeds = [
+        for (final seed in fallbackSeedUrls)
+          SlumSite(
+            service: MirrorService.zlibrary,
+            url: normalizeSlumUrl(seed),
+            host: Uri.parse(seed).host.toLowerCase(),
+            status: SlumStatus.unknown,
+            protection: Protection.unknown,
+          ),
+      ];
+      AppLogger().info(
+        'awesome-zlibrary: using ${seeds.length} verified fallback seeds',
+        tag: 'SlumCatalogue',
+      );
+      return {MirrorService.zlibrary: seeds};
     }
 
     return const {};

@@ -159,21 +159,26 @@ String mimeTypeForFormat(String format) {
 String formatStorageDirectoryLabel(String storedPath) {
   if (storedPath.isEmpty) return '';
   if (!storedPath.startsWith('content://')) return storedPath;
+  try {
+    final uri = Uri.tryParse(storedPath);
+    if (uri == null) return storedPath;
+    final segments = uri.pathSegments;
+    if (segments.isEmpty) return storedPath;
 
-  final uri = Uri.tryParse(storedPath);
-  if (uri == null) return storedPath;
-  final segments = uri.pathSegments;
-  if (segments.isEmpty) return storedPath;
-
-  final last = Uri.decodeComponent(segments.last);
-  final colonIdx = last.indexOf(':');
-  if (colonIdx >= 0 && colonIdx + 1 < last.length) {
-    return last.substring(colonIdx + 1);
+    // Uri.pathSegments already percent-decodes UTF-8 segments (including CJK
+    // folder names); decoding again throws ArgumentError on non-ASCII chars.
+    final last = segments.last;
+    final colonIdx = last.indexOf(':');
+    if (colonIdx >= 0 && colonIdx + 1 < last.length) {
+      return last.substring(colonIdx + 1);
+    }
+    if (colonIdx >= 0 && last.startsWith('primary:')) {
+      return 'Internal Storage';
+    }
+    return last;
+  } catch (_) {
+    return storedPath;
   }
-  if (colonIdx >= 0 && last.startsWith('primary:')) {
-    return 'Internal Storage';
-  }
-  return last;
 }
 
 /// Picks a storage directory via SAF on Android or standard directory picker

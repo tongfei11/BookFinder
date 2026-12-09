@@ -419,5 +419,8 @@
   "displayModeEinkOption": "Lector E-Ink",
   "useDefaultFolderFallback": "Usar carpeta predeterminada",
   "storageFolderRequiredHint": "Elige una carpeta visible para guardar tus libros.",
-  "storageSelectedSafHint": "Acceso persistente guardado mediante Android SAF."
+  "storageSelectedSafHint": "Acceso persistente guardado mediante Android SAF.",
+  "probeLocalReachable": "Accesible",
+  "probeChallengeSolvable": "Verificación automática",
+  "probeFirewall517": "Cortafuegos (517)"
 }

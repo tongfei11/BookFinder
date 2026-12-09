@@ -1,0 +1,331 @@
+// Tests for Z-Library mirror probing (redirect path preservation, 503 PoW /
+// 403 CF challengeSolvable status, 517 fallback ordering, WebView search
+// fallback) and locale-aware home recommendations / GoodReads parser fixes.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
+import 'package:openlib/services/challenge_html_cache.dart';
+import 'package:openlib/services/goodreads.dart';
+import 'package:openlib/services/instance_manager.dart';
+import 'package:openlib/services/preference_store.dart';
+import 'package:openlib/services/search_manager.dart';
+import 'package:openlib/services/slum_catalogue.dart';
+import 'package:openlib/services/webview_challenge_solver.dart';
+
+void main() {
+  group('MirrorProber Z-Library challenge & redirect fixes', () {
+    test(
+        '301 redirect dropping /eapi/info/domains re-targets domains endpoint on destination host',
+        () async {
+      final destServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final redirServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(destServer.close);
+      addTearDown(redirServer.close);
+
+      destServer.listen((req) async {
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({
+              'success': 1,
+              'domains': ['dest.zlib.example'],
+            }));
+        } else {
+          req.response.statusCode = 503;
+          req.response.write('should have targeted /eapi/info/domains');
+        }
+        await req.response.close();
+      });
+
+      redirServer.listen((req) async {
+        req.response.statusCode = 301;
+        req.response.headers.set('location', 'http://127.0.0.1:${destServer.port}/');
+        await req.response.close();
+      });
+
+      final prober = MirrorProber();
+      final result =
+          await prober.probeZlibrary('http://127.0.0.1:${redirServer.port}');
+      expect(result.reachable, isTrue);
+      expect(result.status, ProbeStatus.reachable);
+      expect(result.finalOrigin, 'http://127.0.0.1:${destServer.port}');
+      expect(result.discoveredDomains, ['dest.zlib.example']);
+    });
+
+    test('503 DiamWall PoW and 403 Cloudflare classify as challengeSolvable (not unreachable)',
+        () async {
+      final powServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final cfServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(powServer.close);
+      addTearDown(cfServer.close);
+
+      powServer.listen((req) async {
+        req.response
+          ..statusCode = 503
+          ..headers.contentType = ContentType.html
+          ..write(
+            "<html><title>Checking your browser ...</title><script>'FBEE0EB6D4BE4A49439FD08D04A15A0230FD7365','c_token='</script></html>",
+          );
+        await req.response.close();
+      });
+
+      cfServer.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('<html><title>Just a moment...</title></html>');
+        await req.response.close();
+      });
+
+      final prober = MirrorProber();
+      final powRes =
+          await prober.probeZlibrary('http://127.0.0.1:${powServer.port}');
+      expect(powRes.status, ProbeStatus.challengeSolvable);
+      expect(powRes.needsChallenge, isTrue);
+      expect(powRes.isUnreachableLocally, isFalse);
+
+      final cfRes =
+          await prober.probeZlibrary('http://127.0.0.1:${cfServer.port}');
+      expect(cfRes.status, ProbeStatus.challengeSolvable);
+      expect(cfRes.needsChallenge, isTrue);
+      expect(cfRes.isUnreachableLocally, isFalse);
+    });
+  });
+
+  group('InstanceManager challenge & 517 ordering', () {
+    test(
+        'ranks reachable ahead of challengeSolvable and uses 517 only as last-resort WebView fallback',
+        () async {
+      final slum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final fastProtected = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final cfGate = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final firewall517 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(slum.close);
+      addTearDown(fastProtected.close);
+      addTearDown(cfGate.close);
+      addTearDown(firewall517.close);
+
+      fastProtected.listen((req) async {
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'success': 1, 'domains': ['fast.example']}));
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      cfGate.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('Just a moment');
+        await req.response.close();
+      });
+
+      firewall517.listen((req) async {
+        req.response
+          ..statusCode = 517
+          ..write('Access Denied | DiamWall');
+        await req.response.close();
+      });
+
+      slum.listen((req) async {
+        if (req.uri.path == '/zlibrary.html') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write('''
+<div class="card" id="z.cf">
+  <a class="card-title" href="http://127.0.0.1:${cfGate.port}">http://127.0.0.1:${cfGate.port}</a>
+  <span class="status-badge protected">protected</span>
+  <div><strong>Protected Site</strong><span>Cloudflare</span></div>
+</div>
+<div class="card" id="z.fast">
+  <a class="card-title" href="http://127.0.0.1:${fastProtected.port}">http://127.0.0.1:${fastProtected.port}</a>
+  <span class="status-badge protected">protected</span>
+  <div><strong>Protected Site</strong><span>Cloudflare</span></div>
+</div>
+<div class="card" id="z.fw">
+  <a class="card-title" href="http://127.0.0.1:${firewall517.port}">http://127.0.0.1:${firewall517.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+''');
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      final manager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slum.port}'),
+        store: MemoryPreferenceStore(),
+      );
+
+      await manager.probeService(MirrorService.zlibrary);
+      final urls = await manager.enabledUrls(MirrorService.zlibrary);
+
+      expect(urls, [
+        'http://127.0.0.1:${fastProtected.port}',
+        'http://127.0.0.1:${cfGate.port}',
+      ]);
+
+      // Verify sole 517 fallback behavior when no healthier mirror exists.
+      final fwSlum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(fwSlum.close);
+      fwSlum.listen((req) async {
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write(req.uri.path == '/zlibrary.html'
+              ? '<div class="card" id="z.fw"><a class="card-title" href="http://127.0.0.1:${firewall517.port}">http://127.0.0.1:${firewall517.port}</a><span class="status-badge protected">protected</span></div>'
+              : '');
+        await req.response.close();
+      });
+      final fwOnlyManager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${fwSlum.port}'),
+        store: MemoryPreferenceStore(),
+      );
+      await fwOnlyManager.probeService(MirrorService.zlibrary);
+      expect(
+        await fwOnlyManager.enabledUrls(MirrorService.zlibrary, headlessOnly: false),
+        ['http://127.0.0.1:${firewall517.port}'],
+      );
+      expect(
+        await fwOnlyManager.enabledUrls(MirrorService.zlibrary, headlessOnly: true),
+        isEmpty,
+      );
+    });
+  });
+
+  test('ZlibraryProvider.search falls back to WebviewChallengeSolver on 403/517',
+      () async {
+    final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+    final prevGui = WebviewChallengeSolver.guiEnabled;
+    final prevFallback = WebviewChallengeSolver.visibleSolverFallback;
+    addTearDown(() {
+      WebviewChallengeSolver.overrideIsMobile = prevOverride;
+      WebviewChallengeSolver.guiEnabled = prevGui;
+      WebviewChallengeSolver.visibleSolverFallback = prevFallback;
+      ChallengeHtmlCache.clear();
+    });
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((req) async {
+      req.response
+        ..statusCode = 403
+        ..headers.set('cf-mitigated', 'challenge')
+        ..write('<html><title>Just a moment...</title></html>');
+      await req.response.close();
+    });
+
+    WebviewChallengeSolver.overrideIsMobile = true;
+    WebviewChallengeSolver.guiEnabled = false;
+    final requestedUrls = <String>[];
+    WebviewChallengeSolver.visibleSolverFallback = (url) async {
+      requestedUrls.add(url);
+      final padding = '<!-- ${'x' * 1100} -->';
+      return '''
+<html><body>
+  $padding
+  <z-bookcard href="/book/99/dune.html" extension="EPUB" filesize="2.1 MB" year="1965" language="English">
+    <div slot="title">Dune</div>
+    <div slot="author">Frank Herbert</div>
+  </z-bookcard>
+</body></html>
+''';
+    };
+
+    final provider = ZlibraryProvider(mirrors: ['http://127.0.0.1:${server.port}']);
+    final books = await provider.search(
+      const SearchQuery(text: 'Dune WebView Fallback'),
+    );
+
+    expect(requestedUrls, hasLength(1));
+    expect(books, hasLength(1));
+    expect(books.single.title, 'Dune');
+    expect(books.single.author, 'Frank Herbert');
+  });
+
+  group('Locale recommendations & GoodReads parser fixes', () {
+    test('cleanBookSearchTitle trims promotional chart suffixes cleanly', () {
+      expect(
+        cleanBookSearchTitle('不理想的妻子（唐嫣主演《此刻的生活》影视原著）'),
+        '不理想的妻子',
+      );
+      expect(cleanBookSearchTitle('三体全集（全三册）'), '三体全集');
+      expect(cleanBookSearchTitle('活着'), '活着');
+    });
+
+    test('parseWeReadBookList and parseDoubanCollection parse domestic feeds', () {
+      final weread = parseWeReadBookList({
+        'books': [
+          {
+            'bookInfo': {
+              'title': '三体全集（全三册）',
+              'author': '刘慈欣',
+              'cover': 'https://cdn.weread.qq.com/cover/santi.jpg',
+            },
+          },
+        ],
+      });
+      expect(weread, hasLength(1));
+      expect(weread.single.title, '三体全集（全三册）');
+      expect(weread.single.searchQuery, '三体全集');
+      expect(weread.single.author, '刘慈欣');
+
+      final douban = parseDoubanCollection({
+        'subject_collection_items': [
+          {
+            'title': '活着',
+            'info': '余华 / 作家出版社 / 2012-8',
+            'cover': {'url': 'https://img9.doubanio.com/view/subject/l/public/s1.jpg'},
+          },
+        ],
+      });
+      expect(douban, hasLength(1));
+      expect(douban.single.title, '活着');
+      expect(douban.single.author, '余华');
+      expect(douban.single.coverHeaders?['Referer'], 'https://book.douban.com/');
+
+      final ol = parseOpenLibraryTrendingJson({
+        'works': [
+          {
+            'title': 'Atomic Habits',
+            'author_name': ['James Clear'],
+            'cover_i': 12539702,
+          },
+        ],
+      });
+      expect(ol, hasLength(1));
+      expect(
+        ol.single.thumbnail,
+        'https://covers.openlibrary.org/b/id/12539702-M.jpg',
+      );
+    });
+
+    test('SubCategoriesTypeList extracts GoodReads listImgs without selector bugs',
+        () {
+      const html = '''
+<div class="listImgs">
+  <a href="/book/show/44767458-dune">
+    <img title="Dune" src="https://i.gr-assets.com/images/S/compressed.photo._SY75_.jpg" />
+  </a>
+</div>
+''';
+      final parsed = SubCategoriesTypeList().parseHtml(html);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.title, 'Dune');
+      expect(parsed.single.link, '/book/show/44767458-dune');
+      expect(parsed.single.thumbnail, contains('._SY225_.'));
+    });
+  });
+}

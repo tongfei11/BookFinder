@@ -419,5 +419,8 @@
   "displayModeEinkOption": "Liseuse E-Ink",
   "useDefaultFolderFallback": "Utiliser le dossier par défaut",
   "storageFolderRequiredHint": "Choisissez un dossier visible pour vos livres.",
-  "storageSelectedSafHint": "Accès persistant enregistré via Android SAF."
+  "storageSelectedSafHint": "Accès persistant enregistré via Android SAF.",
+  "probeLocalReachable": "Accessible",
+  "probeChallengeSolvable": "Défi résoluble",
+  "probeFirewall517": "Pare-feu (517)"
 }

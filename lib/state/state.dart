@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/account/zlib_account_service.dart';
+import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
 import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/book_detail_routing.dart';
@@ -356,44 +357,23 @@ final getYearValue = Provider.autoDispose<String>((ref) {
 // ASYNCHRONOUS DATA (FUTURE) PROVIDERS
 // ====================================================================
 
-// Provider for Trending Books
-final getTrendingBooks = FutureProvider<List<TrendingBookData>>((ref) async {
-  // NOTE: Assuming TrendingBookData and the service classes exist and are functional
-  GoodReads goodReads = GoodReads();
-  // Assuming these classes are available from your project imports
-  // ignore: prefer_const_constructors
-  final penguinTrending = PenguinRandomHouse();
-  // ignore: prefer_const_constructors
-  final bookDigits = BookDigits();
-
-  List<TrendingBookData> trendingBooks =
-      await Future.wait<List<TrendingBookData>>([
-    goodReads.trendingBooks(),
-    penguinTrending.trendingBooks(),
-    // openLibrary.trendingBooks(), // Commented out as in the original
-    bookDigits.trendingBooks(),
-  ]).then((List<List<TrendingBookData>> listOfData) =>
-          listOfData.expand((element) => element).toList());
-
-  if (trendingBooks.isEmpty) {
-    throw Exception(
-        'Nothing Trending Today :('); // Use Exception instead of String
-  }
-  trendingBooks.shuffle();
-  return trendingBooks;
+// Provider for Trending Books (locale-aware with domestic Chinese sources)
+final trendingBooksForLocaleProvider =
+    FutureProvider.family<List<TrendingBookData>, String>((ref, langCode) async {
+  return fetchTrendingForLanguage(langCode);
 });
 
-// Provider for Sub Category Books
+final getTrendingBooks = FutureProvider<List<TrendingBookData>>((ref) async {
+  final overrideLocale = ref.watch(localeOverrideProvider);
+  final langCode = overrideLocale?.languageCode ??
+      ui.PlatformDispatcher.instance.locale.languageCode;
+  return ref.watch(trendingBooksForLocaleProvider(langCode).future);
+});
+
+// Provider for Sub Category Books (supports WeRead/Douban tags and GoodReads)
 final getSubCategoryTypeList = FutureProvider.family
     .autoDispose<List<CategoryBookData>, String>((ref, url) async {
-  // NOTE: Assuming CategoryBookData and SubCategoriesTypeList exist
-  // ignore: prefer_const_constructors
-  SubCategoriesTypeList subCategoriesTypeList = SubCategoriesTypeList();
-  List<CategoryBookData> subCategories =
-      await subCategoriesTypeList.categoriesBooks(url: url);
-  List<CategoryBookData> uniqueArray = subCategories.toSet().toList();
-  uniqueArray.shuffle();
-  return uniqueArray;
+  return fetchCategoryForTag(url);
 });
 
 /// One page of search results: the query and the 1-based page number

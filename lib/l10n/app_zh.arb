@@ -369,5 +369,8 @@
   "displayModeEinkOption": "黑白 / 彩色墨水屏阅读器（文石 / 掌阅等）",
   "useDefaultFolderFallback": "暂用应用默认目录",
   "storageFolderRequiredHint": "请选择便于查找的公共目录（如 Download/BookFinder 或 Books），方便其他阅读器直接访问已下载电子书。",
-  "storageSelectedSafHint": "已授权公共目录持久化写入权限，下载后可直接交由外置阅读器打开。"
+  "storageSelectedSafHint": "已授权公共目录持久化写入权限，下载后可直接交由外置阅读器打开。",
+  "probeLocalReachable": "本地可用",
+  "probeChallengeSolvable": "需验证(支持自动过盾)",
+  "probeFirewall517": "防火墙受限(517)"
 }

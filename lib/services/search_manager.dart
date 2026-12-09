@@ -545,6 +545,55 @@ class ZlibraryProvider implements SearchProvider {
   @override
   String get displayName => 'Z-Library';
 
+  static bool _isBrowserChallengeResponse(
+    int statusCode,
+    String body,
+    Headers headers,
+  ) {
+    if (statusCode == 403 || statusCode == 503 || statusCode == 517) {
+      return true;
+    }
+    if (headers.value('cf-mitigated')?.toLowerCase() == 'challenge') {
+      return true;
+    }
+    return WebviewChallengeSolver.isChallengePage(
+      title: body.length > 512 ? body.substring(0, 512) : body,
+      bodySnippet: body.length > 2000 ? body.substring(0, 2000) : body,
+    );
+  }
+
+  static String _buildZlibSearchUrl(
+    String mirror,
+    String queryText,
+    Map<String, dynamic> parameters,
+  ) {
+    final base = '$mirror/s/${Uri.encodeComponent(queryText)}';
+    if (parameters.isEmpty) return base;
+    return Uri.parse(base).replace(
+      queryParameters: {
+        for (final entry in parameters.entries)
+          entry.key: entry.value.toString(),
+      },
+    ).toString();
+  }
+
+  List<BookData> _filterSearchResults(
+    List<BookData> rawBooks,
+    SearchQuery query,
+    String? language,
+  ) {
+    return rawBooks.where((book) {
+      if (!query.filtersEnabled) return true;
+      final matchesLanguage = language == null ||
+          bookLanguageName(book.info)?.toLowerCase() == language;
+      final matchesType = query.fileType.isEmpty ||
+          (book.info ?? '')
+              .toLowerCase()
+              .contains(query.fileType.toLowerCase());
+      return matchesLanguage && matchesType;
+    }).toList();
+  }
+
   @override
   Future<List<BookData>> search(SearchQuery query) async {
     if (_breaker.isProviderRateLimited(MirrorService.zlibrary)) {
@@ -574,11 +623,15 @@ class ZlibraryProvider implements SearchProvider {
         'extensions[]': query.fileType.toUpperCase(),
     };
 
+    final webviewCandidates =
+        <({String mirror, String hostKey, String url})>[];
+
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       if (_breaker.isOpen(MirrorService.zlibrary, hostKey)) {
         continue;
       }
+      final searchUrl = _buildZlibSearchUrl(mirror, query.text, parameters);
       try {
         var response = await _followDiamWallRedirect(
           '$mirror/s/${Uri.encodeComponent(query.text)}',
@@ -600,11 +653,16 @@ class ZlibraryProvider implements SearchProvider {
         }
         if (_solver.looksLikeBlock(
             response.statusCode ?? 0, response.data.toString())) {
-          _breaker.recordFailure(
-            MirrorService.zlibrary,
-            hostKey,
-            reason: 'DiamWall block (${response.statusCode})',
-          );
+          if (!WebviewChallengeSolver.isSupported) {
+            _breaker.recordFailure(
+              MirrorService.zlibrary,
+              hostKey,
+              reason: 'DiamWall block (${response.statusCode})',
+            );
+          } else {
+            webviewCandidates
+                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+          }
           _logger.warning('Z-Library blocked this network; trying next mirror',
               tag: 'ZlibraryProvider',
               metadata: {'mirror': mirror, 'status': response.statusCode});
@@ -644,6 +702,8 @@ class ZlibraryProvider implements SearchProvider {
               continue; // Next mirror.
             }
           } else {
+            webviewCandidates
+                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
             _logger.warning('Unsolvable DiamWall challenge, skipping mirror',
                 tag: 'ZlibraryProvider', metadata: {'mirror': mirror});
             continue; // Unsolvable challenge; next mirror.
@@ -662,24 +722,24 @@ class ZlibraryProvider implements SearchProvider {
             mirrorUrl: mirror,
           );
         }
-        if (response.statusCode != 200) {
+        final status = response.statusCode ?? 0;
+        final bodyStr = response.data.toString();
+        if (status != 200) {
+          if (_isBrowserChallengeResponse(status, bodyStr, response.headers)) {
+            webviewCandidates
+                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+          }
           _logger.warning('Z-Library mirror answered with a non-200',
               tag: 'ZlibraryProvider',
-              metadata: {'mirror': mirror, 'status': response.statusCode});
+              metadata: {'mirror': mirror, 'status': status});
           continue;
         }
         _breaker.recordSuccess(MirrorService.zlibrary, hostKey);
-        final books =
-            parseResults(response.data.toString(), mirror).where((book) {
-          if (!query.filtersEnabled) return true;
-          final matchesLanguage = language == null ||
-              bookLanguageName(book.info)?.toLowerCase() == language;
-          final matchesType = query.fileType.isEmpty ||
-              (book.info ?? '')
-                  .toLowerCase()
-                  .contains(query.fileType.toLowerCase());
-          return matchesLanguage && matchesType;
-        }).toList();
+        final books = _filterSearchResults(
+          parseResults(bodyStr, mirror),
+          query,
+          language,
+        );
         if (books.isNotEmpty) {
           _logger.info('Z-Library search returned ${books.length} books',
               tag: 'ZlibraryProvider', metadata: {'mirror': mirror});
@@ -701,6 +761,16 @@ class ZlibraryProvider implements SearchProvider {
             mirrorUrl: mirror,
           );
         }
+        if (e is DioException &&
+            e.response != null &&
+            _isBrowserChallengeResponse(
+              e.response!.statusCode ?? 0,
+              e.response!.data?.toString() ?? '',
+              e.response!.headers,
+            )) {
+          webviewCandidates
+              .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+        }
         if (MirrorCircuitBreaker.isTripWorthyError(e)) {
           _breaker.recordFailure(
             MirrorService.zlibrary,
@@ -713,6 +783,29 @@ class ZlibraryProvider implements SearchProvider {
             tag: 'ZlibraryProvider', error: e, metadata: {'mirror': mirror});
       }
     }
+
+    if (WebviewChallengeSolver.isSupported && webviewCandidates.isNotEmpty) {
+      for (final candidate in webviewCandidates.take(2)) {
+        final html = ChallengeHtmlCache.get(candidate.url) ??
+            await WebviewChallengeSolver.fetchHtmlAfterChallenge(
+                candidate.url);
+        if (html == null || html.isEmpty) continue;
+        final books = _filterSearchResults(
+          parseResults(html, candidate.mirror),
+          query,
+          language,
+        );
+        if (books.isNotEmpty) {
+          _breaker.recordSuccess(MirrorService.zlibrary, candidate.hostKey);
+          _logger.info(
+              'Z-Library WebView fallback returned ${books.length} books',
+              tag: 'ZlibraryProvider',
+              metadata: {'mirror': candidate.mirror});
+          return books;
+        }
+      }
+    }
+
     _logger.warning('All Z-Library mirrors failed for this search',
         tag: 'ZlibraryProvider');
     return const [];
@@ -808,17 +901,25 @@ class ZlibraryProvider implements SearchProvider {
       ...available.where((mirror) => Uri.parse(mirror).origin != origin),
     ];
     final path = Uri.parse(url).path;
+    final webviewCandidates = <({String mirror, String url})>[];
 
     for (final mirror in mirrors) {
       if (cancellation.isCancelled) return null;
+      final pageUrl = '$mirror$path';
       try {
-        var response = await _followDiamWallRedirect('$mirror$path',
+        var response = await _followDiamWallRedirect(pageUrl,
             cancelToken: cancellation, headers: accountHeaders);
-        response = await _passDiamWall(mirror, response, '$mirror$path',
+        response = await _passDiamWall(mirror, response, pageUrl,
             cancelToken: cancellation, accountHeaders: accountHeaders);
-        if (response.statusCode != 200) continue;
-        final pageUrl = '$mirror$path';
-        final data = parseBookPage(response.data.toString(), mirror, pageUrl);
+        final status = response.statusCode ?? 0;
+        final bodyStr = response.data?.toString() ?? '';
+        if (status != 200) {
+          if (_isBrowserChallengeResponse(status, bodyStr, response.headers)) {
+            webviewCandidates.add((mirror: mirror, url: pageUrl));
+          }
+          continue;
+        }
+        final data = parseBookPage(bodyStr, mirror, pageUrl);
         if (data != null) return data;
       } catch (error) {
         if (cancellation.isCancelled) return null;
@@ -826,6 +927,20 @@ class ZlibraryProvider implements SearchProvider {
             tag: 'ZlibraryProvider',
             error: error,
             metadata: {'mirror': mirror});
+      }
+    }
+
+    if (WebviewChallengeSolver.isSupported &&
+        webviewCandidates.isNotEmpty &&
+        !cancellation.isCancelled) {
+      for (final candidate in webviewCandidates.take(2)) {
+        if (cancellation.isCancelled) return null;
+        final html = ChallengeHtmlCache.get(candidate.url) ??
+            await WebviewChallengeSolver.fetchHtmlAfterChallenge(
+                candidate.url);
+        if (html == null || html.isEmpty) continue;
+        final data = parseBookPage(html, candidate.mirror, candidate.url);
+        if (data != null) return data;
       }
     }
     return null;

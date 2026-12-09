@@ -2325,6 +2325,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Selected folder is persisted via Android SAF with external reader access.'**
   String get storageSelectedSafHint;
+
+  /// Local mirror probe badge label when mirror responds 200 directly
+  ///
+  /// In en, this message translates to:
+  /// **'Reachable'**
+  String get probeLocalReachable;
+
+  /// Local mirror probe badge label when mirror presents solvable PoW/browser challenge
+  ///
+  /// In en, this message translates to:
+  /// **'Challenge solvable'**
+  String get probeChallengeSolvable;
+
+  /// Local mirror probe badge label when mirror responds HTTP 517
+  ///
+  /// In en, this message translates to:
+  /// **'Firewall (517)'**
+  String get probeFirewall517;
 }
 
 class _AppLocalizationsDelegate

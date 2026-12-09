@@ -1196,4 +1196,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get storageSelectedSafHint => '已授权公共目录持久化写入权限，下载后可直接交由外置阅读器打开。';
+
+  @override
+  String get probeLocalReachable => '本地可用';
+
+  @override
+  String get probeChallengeSolvable => '需验证(支持自动过盾)';
+
+  @override
+  String get probeFirewall517 => '防火墙受限(517)';
 }

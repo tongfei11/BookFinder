@@ -1241,4 +1241,13 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get storageSelectedSafHint =>
       'Доступ к папке сохранён через Android SAF.';
+
+  @override
+  String get probeLocalReachable => 'Доступно';
+
+  @override
+  String get probeChallengeSolvable => 'Проверка решаема';
+
+  @override
+  String get probeFirewall517 => 'Файрвол (517)';
 }

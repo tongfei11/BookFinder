@@ -1235,4 +1235,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get storageSelectedSafHint =>
       'Selected folder is persisted via Android SAF with external reader access.';
+
+  @override
+  String get probeLocalReachable => 'Reachable';
+
+  @override
+  String get probeChallengeSolvable => 'Challenge solvable';
+
+  @override
+  String get probeFirewall517 => 'Firewall (517)';
 }

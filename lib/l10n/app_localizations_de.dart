@@ -1251,4 +1251,13 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get storageSelectedSafHint =>
       'Ordnerzugriff über Android SAF dauerhaft gespeichert.';
+
+  @override
+  String get probeLocalReachable => 'Erreichbar';
+
+  @override
+  String get probeChallengeSolvable => 'Prüfung lösbar';
+
+  @override
+  String get probeFirewall517 => 'Firewall (517)';
 }

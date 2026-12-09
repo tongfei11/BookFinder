@@ -1660,5 +1660,17 @@
   "storageSelectedSafHint": "Selected folder is persisted via Android SAF with external reader access.",
   "@storageSelectedSafHint": {
     "description": "Helper note when SAF tree URI is chosen"
+  },
+  "probeLocalReachable": "Reachable",
+  "@probeLocalReachable": {
+    "description": "Local mirror probe badge label when mirror responds 200 directly"
+  },
+  "probeChallengeSolvable": "Challenge solvable",
+  "@probeChallengeSolvable": {
+    "description": "Local mirror probe badge label when mirror presents solvable PoW/browser challenge"
+  },
+  "probeFirewall517": "Firewall (517)",
+  "@probeFirewall517": {
+    "description": "Local mirror probe badge label when mirror responds HTTP 517"
   }
 }

@@ -164,6 +164,24 @@ void main() {
       'Books/BookFinder',
     );
     expect(
+      formatStorageDirectoryLabel(
+        'content://com.android.externalstorage.documents/tree/primary%3A%E7%94%B5%E5%AD%90%E4%B9%A6',
+      ),
+      '电子书',
+    );
+    expect(
+      formatStorageDirectoryLabel(
+        'content://com.android.externalstorage.documents/tree/primary%3ABooks%2F%E7%94%B5%E5%AD%90%E4%B9%A6',
+      ),
+      'Books/电子书',
+    );
+    expect(
+      formatStorageDirectoryLabel(
+        'content://com.android.externalstorage.documents/tree/primary%3A%E7%94%B5%E5%AD%90%E4%B9%A6%2F100%25',
+      ),
+      '电子书/100%',
+    );
+    expect(
       formatStorageDirectoryLabel('/storage/emulated/0/Books'),
       '/storage/emulated/0/Books',
     );

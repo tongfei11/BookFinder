@@ -1,3 +1,6 @@
+// Flutter imports:
+import 'package:flutter/foundation.dart';
+
 // Package imports:
 import 'package:dio/dio.dart';
 import 'package:html/parser.dart' show parse;
@@ -10,7 +13,18 @@ class CategoryBookData {
   final String? title;
   final String? thumbnail;
   final String? link;
-  CategoryBookData({this.title, this.thumbnail, this.link});
+  final String? author;
+  final String? searchQuery;
+  final Map<String, String>? coverHeaders;
+
+  CategoryBookData({
+    this.title,
+    this.thumbnail,
+    this.link,
+    this.author,
+    this.searchQuery,
+    this.coverHeaders,
+  });
 
   @override
   bool operator ==(Object other) {
@@ -32,24 +46,26 @@ class CategoryBookData {
 String baseUrl = "https://www.goodreads.com/";
 
 class SubCategoriesTypeList {
+  @visibleForTesting
+  List<CategoryBookData> parseHtml(String html) => _parser(html);
+
   List<CategoryBookData> _parser(dynamic data) {
     var document = parse(data.toString());
     var categoryList = document.querySelectorAll('.listImgs a');
     List<CategoryBookData> categoriesBooks = [];
     for (var element in categoryList) {
-      if (element.querySelector('img"]')?.attributes['title'] != null &&
-          element.querySelector('img')?.attributes['src'] != null) {
-        String? title = element.querySelector('img')?.attributes['title'];
-        String? thumbnail = element.querySelector('img')?.attributes['src'];
-        String? link = element.querySelector('a')?.attributes['herf']!;
+      final img = element.querySelector('img');
+      final title = img?.attributes['title'];
+      final thumbnail = img?.attributes['src'];
+      if (title != null && title.trim().isNotEmpty && thumbnail != null) {
+        final link = element.attributes['href'] ?? '';
         categoriesBooks.add(
           CategoryBookData(
-            title: title.toString().trim(),
+            title: title.trim(),
             thumbnail: thumbnail
-                .toString()
                 .replaceAll("._SY75_.", "._SY225_.")
                 .replaceAll("._SX50_.", "._SX148_."),
-            link: link.toString(),
+            link: link,
           ),
         );
       }
@@ -60,15 +76,20 @@ class SubCategoriesTypeList {
   Future<List<CategoryBookData>> categoriesBooks({required String url}) async {
     final logger = AppLogger();
     try {
-      final dio = Dio();
-      final response = await dio.get('$baseUrl$url',
-          options: Options(
-              sendTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(seconds: 20)));
-      final response1 = await dio.get('$baseUrl$url?page=2',
-          options: Options(
-              sendTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(seconds: 20)));
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 10),
+          sendTimeout: const Duration(seconds: 6),
+          headers: const {
+            'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                    '(KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+          },
+        ),
+      );
+      final response = await dio.get('$baseUrl$url');
+      final response1 = await dio.get('$baseUrl$url?page=2');
       return _parser('${response.data.toString()}${response1.data.toString()}');
     } on DioException catch (e) {
       logger.error('Failed to fetch categories',

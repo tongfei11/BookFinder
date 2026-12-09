@@ -413,5 +413,8 @@
   "displayModeEinkOption": "E-Ink ридер",
   "useDefaultFolderFallback": "Использовать папку приложения",
   "storageFolderRequiredHint": "Выберите удобную папку для сохранения книг.",
-  "storageSelectedSafHint": "Доступ к папке сохранён через Android SAF."
+  "storageSelectedSafHint": "Доступ к папке сохранён через Android SAF.",
+  "probeLocalReachable": "Доступно",
+  "probeChallengeSolvable": "Проверка решаема",
+  "probeFirewall517": "Файрвол (517)"
 }

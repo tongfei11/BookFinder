@@ -14,6 +14,7 @@ import 'package:openlib/services/diamwall_solver.dart';
 enum ProbeStatus {
   untested,
   reachable,
+  challengeSolvable,
   diamWall,
   dnsOrNetworkError,
   tlsError,
@@ -47,11 +48,20 @@ class ProbeResult {
   final String? errorSummary;
   final DateTime probedAt;
 
-  /// True when the local network cannot reach this mirror cleanly (blocked,
-  /// DNS poisoned, TLS interrupted, timed out, 517/5xx), as opposed to a 403
-  /// anti-bot gate that may succeed in the WebView solver.
+  /// True when tcp/tls succeeded and returned an anti-bot challenge (503
+  /// DiamWall PoW or 403/503 Cloudflare) that our headless/WebView solver can handle.
+  bool get needsChallenge => status == ProbeStatus.challengeSolvable;
+
+  /// True when blocked by DiamWall firewall (HTTP 517).
+  bool get isFirewallBlocked => status == ProbeStatus.diamWall;
+
+  /// True when the mirror can be used locally either directly or via solver.
+  bool get isUsableLocally => reachable || needsChallenge;
+
+  /// True when the local network cannot reach this mirror cleanly (DNS
+  /// poisoned, TLS interrupted, timed out, or hard 5xx server failure).
+  /// Solvable challenges and 517 firewall blocks are classified separately.
   bool get isUnreachableLocally =>
-      status == ProbeStatus.diamWall ||
       status == ProbeStatus.dnsOrNetworkError ||
       status == ProbeStatus.tlsError ||
       status == ProbeStatus.timeout ||
@@ -129,6 +139,9 @@ class MirrorProber {
 
   /// Probes a Z-Library mirror via `/eapi/info/domains`, following up to
   /// [maxZlibraryRedirects] redirects and tracking the effective final origin.
+  ///
+  /// Matching `xtapp/mirrors.lua`, when a redirector drops `/eapi/info/domains`
+  /// on the new host, the probe re-targets `$nextOrigin/eapi/info/domains`.
   Future<ProbeResult> probeZlibrary(String baseUrl) async {
     final stopwatch = Stopwatch()..start();
     final initialUri = Uri.tryParse(baseUrl);
@@ -147,6 +160,9 @@ class MirrorProber {
     }
 
     var currentUri = Uri.parse('$origin/eapi/info/domains');
+    final visited = <String>{currentUri.toString()};
+    String? cookieHeader;
+
     for (var hop = 0; hop <= maxZlibraryRedirects; hop++) {
       try {
         final response = await _dio.getUri<dynamic>(
@@ -157,11 +173,59 @@ class MirrorProber {
             validateStatus: (_) => true,
             receiveTimeout: timeout,
             sendTimeout: timeout,
+            headers: cookieHeader != null ? {'Cookie': cookieHeader} : null,
           ),
         );
 
         final statusCode = response.statusCode ?? 0;
         final bodyStr = response.data?.toString() ?? '';
+
+        if (_isRedirect(statusCode)) {
+          final location = response.headers.value('location');
+          if (location == null || location.trim().isEmpty) {
+            break;
+          }
+          final resolved = currentUri.resolve(location.trim());
+          final currentOrigin = _originOf(currentUri);
+          final nextOrigin = _originOf(resolved);
+          if (nextOrigin == null) break;
+
+          final setCookie = DiamWallSolver.cookieHeaderFrom(response);
+          if (nextOrigin == currentOrigin) {
+            if (setCookie != null) {
+              cookieHeader = cookieHeader == null
+                  ? setCookie
+                  : '$cookieHeader; $setCookie';
+            }
+          } else {
+            cookieHeader = null;
+          }
+
+          final nextUri = resolved.path == '/eapi/info/domains'
+              ? resolved
+              : Uri.parse('$nextOrigin/eapi/info/domains');
+          if (!visited.add(nextUri.toString())) {
+            break;
+          }
+          currentUri = nextUri;
+          continue;
+        }
+
+        if (_diamWall.looksLikeChallenge(statusCode, bodyStr) ||
+            _looksLikeBrowserChallenge(statusCode, bodyStr, response.headers)) {
+          stopwatch.stop();
+          return ProbeResult(
+            url: baseUrl,
+            host: host,
+            status: ProbeStatus.challengeSolvable,
+            reachable: false,
+            finalOrigin: _originOf(currentUri),
+            httpStatus: statusCode,
+            latencyMs: stopwatch.elapsedMilliseconds,
+            errorSummary: 'Challenge ($statusCode)',
+            probedAt: _clock(),
+          );
+        }
 
         if (_diamWall.looksLikeBlock(statusCode, bodyStr)) {
           stopwatch.stop();
@@ -175,15 +239,6 @@ class MirrorProber {
             errorSummary: 'DiamWall block ($statusCode)',
             probedAt: _clock(),
           );
-        }
-
-        if (_isRedirect(statusCode)) {
-          final location = response.headers.value('location');
-          if (location == null || location.trim().isEmpty) {
-            break;
-          }
-          currentUri = currentUri.resolve(location.trim());
-          continue;
         }
 
         if (statusCode == 200) {
@@ -202,12 +257,16 @@ class MirrorProber {
               probedAt: _clock(),
             );
           }
-          // Non-domains 200 (e.g. parking/interstitial or HTML challenge).
+          // Non-domains 200 (e.g. HTML challenge or interstitial).
           stopwatch.stop();
           return ProbeResult(
             url: baseUrl,
             host: host,
-            status: ProbeStatus.httpError,
+            status: (_diamWall.looksLikeChallenge(statusCode, bodyStr) ||
+                    _looksLikeBrowserChallenge(
+                        statusCode, bodyStr, response.headers))
+                ? ProbeStatus.challengeSolvable
+                : ProbeStatus.httpError,
             reachable: false,
             finalOrigin: _originOf(currentUri),
             httpStatus: statusCode,
@@ -227,6 +286,7 @@ class MirrorProber {
           host: host,
           status: ProbeStatus.httpError,
           reachable: false,
+          finalOrigin: _originOf(currentUri),
           httpStatus: statusCode,
           latencyMs: stopwatch.elapsedMilliseconds,
           errorSummary: 'HTTP $statusCode',
@@ -291,7 +351,11 @@ class MirrorProber {
       var statusCode = response.statusCode ?? 0;
       var bodyStr = '';
 
-      if (statusCode == 405 || statusCode == 501 || statusCode == 400) {
+      if (statusCode == 403 ||
+          statusCode == 405 ||
+          statusCode == 501 ||
+          statusCode == 400 ||
+          statusCode == 503) {
         response = await _dio.getUri<dynamic>(
           uri,
           options: Options(
@@ -310,6 +374,22 @@ class MirrorProber {
       }
 
       watch.stop();
+      final finalOrigin = _originOf(response.realUri) ?? _originOf(uri);
+      if (_diamWall.looksLikeChallenge(statusCode, bodyStr) ||
+          _looksLikeBrowserChallenge(statusCode, bodyStr, response.headers)) {
+        return ProbeResult(
+          url: baseUrl,
+          host: host,
+          status: ProbeStatus.challengeSolvable,
+          reachable: false,
+          finalOrigin: finalOrigin,
+          httpStatus: statusCode,
+          latencyMs: watch.elapsedMilliseconds,
+          errorSummary: 'Challenge ($statusCode)',
+          probedAt: _clock(),
+        );
+      }
+
       if (_diamWall.looksLikeBlock(statusCode, bodyStr)) {
         return ProbeResult(
           url: baseUrl,
@@ -323,7 +403,6 @@ class MirrorProber {
         );
       }
 
-      final finalOrigin = _originOf(response.realUri) ?? _originOf(uri);
       if (statusCode >= 200 && statusCode < 400) {
         return ProbeResult(
           url: baseUrl,
@@ -357,6 +436,27 @@ class MirrorProber {
         latencyMs: watch.elapsedMilliseconds,
       );
     }
+  }
+
+  static bool _looksLikeBrowserChallenge(
+    int statusCode,
+    String body,
+    Headers headers,
+  ) {
+    if (statusCode != 403 && statusCode != 503) return false;
+    final cfMitigated = headers.value('cf-mitigated')?.toLowerCase();
+    if (cfMitigated == 'challenge') return true;
+    final lower = body.toLowerCase();
+    const markers = [
+      'just a moment',
+      'cf-turnstile',
+      'challenge-platform',
+      'cf-browser-verification',
+      'ddos-guard',
+      'checking your browser',
+      'attention required',
+    ];
+    return markers.any(lower.contains);
   }
 
   ProbeResult _fromException({

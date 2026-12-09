@@ -1249,4 +1249,13 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get storageSelectedSafHint =>
       'Accès persistant enregistré via Android SAF.';
+
+  @override
+  String get probeLocalReachable => 'Accessible';
+
+  @override
+  String get probeChallengeSolvable => 'Défi résoluble';
+
+  @override
+  String get probeFirewall517 => 'Pare-feu (517)';
 }

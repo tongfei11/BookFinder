@@ -419,5 +419,8 @@
   "displayModeEinkOption": "E-Ink-Reader",
   "useDefaultFolderFallback": "Standardordner der App verwenden",
   "storageFolderRequiredHint": "Wählen Sie einen sichtbaren Ordner für Ihre Bücher.",
-  "storageSelectedSafHint": "Ordnerzugriff über Android SAF dauerhaft gespeichert."
+  "storageSelectedSafHint": "Ordnerzugriff über Android SAF dauerhaft gespeichert.",
+  "probeLocalReachable": "Erreichbar",
+  "probeChallengeSolvable": "Prüfung lösbar",
+  "probeFirewall517": "Firewall (517)"
 }
