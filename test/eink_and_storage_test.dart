@@ -1,0 +1,382 @@
+// Unit & widget tests for M2 E-Ink display mode, low-RAM animation reduction,
+// 3-second download progress throttle, CJK filenames, SAF labels, and pagination.
+
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:openlib/bookfinder/account/quota_status_capsule.dart';
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
+import 'package:openlib/bookfinder/account/zlib_account_service.dart';
+import 'package:openlib/bookfinder/display/display_settings.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
+import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/services/annas_archieve.dart' show BookData;
+import 'package:openlib/services/download_manager.dart';
+import 'package:openlib/services/files.dart'
+    show formatStorageDirectoryLabel, generateBookFileName;
+import 'package:openlib/services/search_manager.dart';
+import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/components/book_card_widget.dart';
+import 'package:openlib/ui/components/book_info_widget.dart';
+import 'package:openlib/ui/results_page.dart';
+import 'package:openlib/ui/themes.dart';
+
+class _FakeBookInfo {
+  final String md5 = '7b2e2c05501894b229e309e39ec0d05d';
+  final String link =
+      'https://annas-archive.gl/md5/7b2e2c05501894b229e309e39ec0d05d';
+  final String title = 'Structure of Scientific Revolutions';
+  final String author = 'Thomas S. Kuhn';
+  final String publisher = 'University of Chicago Press';
+  final String info = 'English [en], EPUB, 1.5MB, 2012';
+  final String? thumbnail = '';
+  final String description = List.filled(40, 'Long book description line.').join('\n');
+}
+
+void main() {
+  test('shouldAutoReduceAnimations checks 6 GiB boundary and manual override',
+      () {
+    const oneGiB = 1024 * 1024 * 1024;
+    expect(shouldAutoReduceAnimations(totalRamBytes: 4 * oneGiB), isTrue);
+    expect(shouldAutoReduceAnimations(totalRamBytes: 6 * oneGiB), isFalse);
+    expect(shouldAutoReduceAnimations(totalRamBytes: 8 * oneGiB), isFalse);
+    expect(shouldAutoReduceAnimations(totalRamBytes: null), isFalse);
+
+    expect(
+      shouldAutoReduceAnimations(totalRamBytes: 2 * oneGiB, userOverride: false),
+      isFalse,
+    );
+    expect(
+      shouldAutoReduceAnimations(totalRamBytes: 12 * oneGiB, userOverride: true),
+      isTrue,
+    );
+  });
+
+  test('einkTheme is pure black & white with zero splash or page transitions',
+      () {
+    expect(einkTheme.scaffoldBackgroundColor, Colors.white);
+    expect(einkTheme.colorScheme.secondary, Colors.black);
+    expect(einkTheme.splashFactory, NoSplash.splashFactory);
+    expect(
+      einkTheme.pageTransitionsTheme.builders[TargetPlatform.android],
+      isA<NoTransitionsBuilder>(),
+    );
+  });
+
+  test(
+      'DownloadManager E-Ink progress throttle emits <= 1x per 3s and cancels immediately',
+      () async {
+    final dm = DownloadManager();
+    var now = DateTime(2026, 6, 15, 12, 0, 0);
+    dm.configureProgressThrottleForTest(
+      enabled: true,
+      interval: const Duration(seconds: 3),
+      clock: () => now,
+    );
+    addTearDown(() => dm.configureProgressThrottleForTest(enabled: false));
+
+    const taskId = 'throttle-task-1';
+    final emitted = <List<DownloadTask>>[];
+    final sub = dm.downloadsStream.listen((map) {
+      emitted.add(map.values.toList());
+    });
+    addTearDown(sub.cancel);
+
+    dm.putTaskForTest(DownloadTask(
+      id: taskId,
+      md5: 'abc123',
+      title: 'Test Book',
+      mirrors: const ['https://example.com/book.epub'],
+      format: 'epub',
+      link: 'https://example.com/md5/abc123',
+      status: DownloadStatus.downloading,
+    ));
+
+    // Initial progress event emits immediately.
+    dm.recordProgressForTest(taskId, 0.10, 100, 1000);
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.length, 1);
+
+    // Burst inside 3 seconds must not trigger redraws.
+    now = now.add(const Duration(seconds: 1));
+    dm.recordProgressForTest(taskId, 0.25, 250, 1000);
+    now = now.add(const Duration(seconds: 1));
+    dm.recordProgressForTest(taskId, 0.40, 400, 1000);
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.length, 1);
+
+    // At 3s boundary with changed integer %, emits once.
+    now = now.add(const Duration(seconds: 1));
+    dm.recordProgressForTest(taskId, 0.50, 500, 1000);
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.length, 2);
+
+    // Even after 4 more seconds, identical rounded percentage (50%) does not emit.
+    now = now.add(const Duration(seconds: 4));
+    dm.recordProgressForTest(taskId, 0.50, 500, 1000);
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.length, 2);
+
+    // Completion (100%) emits without waiting for interval.
+    now = now.add(const Duration(milliseconds: 200));
+    dm.recordProgressForTest(taskId, 1.0, 1000, 1000);
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.length, 3);
+
+    // Cancel removes & emits immediately without waiting for any interval.
+    now = now.add(const Duration(milliseconds: 100));
+    dm.cancelDownload(taskId);
+    await Future<void>.delayed(Duration.zero);
+    expect(emitted.length, 4);
+    expect(emitted.last, isEmpty);
+  });
+
+  test('generateBookFileName preserves CJK characters and ASCII PascalCase',
+      () {
+    expect(
+      generateBookFileName(
+        title: '三体（精校版）',
+        format: 'epub',
+        md5: '1234567890abcdef1234567890abcdef',
+      ),
+      '三体_精校版.epub',
+    );
+    expect(
+      generateBookFileName(
+        title: 'Clean Code (A Handbook)',
+        format: 'epub',
+        md5: '1234567890abcdef1234567890abcdef',
+      ),
+      'CleanCode_AHandbook.epub',
+    );
+  });
+
+  test('formatStorageDirectoryLabel parses SAF content tree URIs cleanly', () {
+    expect(
+      formatStorageDirectoryLabel(
+        'content://com.android.externalstorage.documents/tree/primary%3ABooks%2FBookFinder',
+      ),
+      'Books/BookFinder',
+    );
+    expect(
+      formatStorageDirectoryLabel('/storage/emulated/0/Books'),
+      '/storage/emulated/0/Books',
+    );
+  });
+
+  testWidgets('BookInfoCard hides covers and shows monochrome Downloaded badge',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          einkModeProvider.overrideWith((ref) => true),
+          einkHideCoversProvider.overrideWith((ref) => true),
+          checkIdExists.overrideWith((ref, id) async => true),
+        ],
+        child: MaterialApp(
+          theme: einkTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: BookInfoCard(
+              title: 'Dune',
+              author: 'Frank Herbert',
+              publisher: 'Chilton Books',
+              thumbnail: 'https://example.com/cover.jpg',
+              info: 'English [en], EPUB, 2.0MB',
+              link: 'https://example.com/md5/abc',
+              md5: 'abc',
+              source: 'Z-Library',
+              onClick: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(CachedNetworkImage), findsNothing);
+    expect(find.text('Downloaded'), findsOneWidget);
+    expect(find.text('Dune'), findsOneWidget);
+  });
+
+  testWidgets('BookInfoWidget keeps bottom action bar sticky while scrolling',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final data = _FakeBookInfo();
+    final actionKey = GlobalKey();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          annaArchiveBaseUrlProvider.overrideWith((ref) async => null),
+          einkModeProvider.overrideWith((ref) => true),
+          einkHideCoversProvider.overrideWith((ref) => true),
+        ],
+        child: MaterialApp(
+          theme: einkTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: BookInfoWidget(
+              data: data,
+              child: ElevatedButton(
+                key: actionKey,
+                onPressed: () {},
+                child: const Text('Add To My Library'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final beforeY = tester.getTopLeft(find.byKey(actionKey)).dy;
+    await tester.drag(
+        find.byType(SingleChildScrollView), const Offset(0, -350));
+    await tester.pump();
+    final afterY = tester.getTopLeft(find.byKey(actionKey)).dy;
+
+    expect(afterY, equals(beforeY));
+  });
+
+  testWidgets(
+      'ResultPage E-Ink pagination steps with buttons and hardware volume keys',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final books = List.generate(
+      12,
+      (i) => BookData(
+        title: 'E-Ink Book $i',
+        author: 'Author $i',
+        link: 'https://example.com/book/$i',
+        md5: 'md5-$i',
+        source: 'LibGen',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          einkModeProvider.overrideWith((ref) => true),
+          einkHideCoversProvider.overrideWith((ref) => true),
+          reduceAnimationsProvider.overrideWith((ref) => true),
+          volumeKeyPagingProvider.overrideWith((ref) => true),
+          checkIdExists.overrideWith((ref, id) async => false),
+          searchStreamProvider.overrideWith(
+            (ref, key) => Stream.value(SearchStreamUpdate(
+              books: books,
+              providerStatuses: const {},
+              failedProviders: const [],
+              isComplete: true,
+              resultSource: 'LibGen',
+            )),
+          ),
+        ],
+        child: MaterialApp(
+          theme: einkTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ResultPage(searchQuery: 'dune'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('eink-page-indicator')), findsOneWidget);
+    expect(find.textContaining('Page 1 /'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('eink-next-page')));
+    await tester.pump();
+    expect(find.textContaining('Page 2 /'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.audioVolumeDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.audioVolumeDown);
+    await tester.pump();
+    expect(find.textContaining('Page 3 /'), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.audioVolumeUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.audioVolumeUp);
+    await tester.pump();
+    expect(find.textContaining('Page 2 /'), findsOneWidget);
+  });
+
+  testWidgets('QuotaStatusCapsule renders guest, quota, exhausted, and cooldown',
+      (tester) async {
+    Future<void> pumpCapsule(Widget widget) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: widget),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pumpCapsule(QuotaStatusCapsule(onTapOverride: () {}));
+    expect(find.textContaining('Guest mode'), findsOneWidget);
+
+    final creds = ZlibraryCredentials(
+      userId: '1',
+      userKey: 'k',
+      savedAt: DateTime.now(),
+    );
+    await pumpCapsule(
+      QuotaStatusCapsule(
+        credentialsOverride: creds,
+        quotaOverride: ZlibraryQuota(
+          userId: '1',
+          used: 3,
+          limit: 10,
+          isPremium: false,
+          dayKey: localDayKey(DateTime.now()),
+          fetchedAt: DateTime.now(),
+        ),
+        onTapOverride: () {},
+      ),
+    );
+    expect(find.textContaining('Remaining: 7 / 10'), findsOneWidget);
+
+    await pumpCapsule(
+      QuotaStatusCapsule(
+        credentialsOverride: creds,
+        quotaOverride: ZlibraryQuota(
+          userId: '1',
+          used: 10,
+          limit: 10,
+          isPremium: false,
+          dayKey: localDayKey(DateTime.now()),
+          fetchedAt: DateTime.now(),
+        ),
+        onTapOverride: () {},
+      ),
+    );
+    expect(find.textContaining('quota exhausted'), findsOneWidget);
+
+    await pumpCapsule(
+      QuotaStatusCapsule(
+        rateLimitRemainingOverride: const Duration(seconds: 45),
+        onTapOverride: () {},
+      ),
+    );
+    expect(find.textContaining('45s'), findsOneWidget);
+  });
+}

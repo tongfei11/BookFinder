@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async'; // For Timer/Debounce
 
 // Project imports:
+import 'package:openlib/bookfinder/account/quota_status_capsule.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/ui/components/active_downloads_widget.dart';
@@ -32,7 +33,9 @@ import 'package:openlib/state/state.dart'
         languageValues,
         yearValues,
         enableFiltersState,
-        syncTraditionalSimplifiedProvider;
+        syncTraditionalSimplifiedProvider,
+        einkModeProvider,
+        reduceAnimationsProvider;
 
 // ====================================================================
 // Suggestion Providers (New)
@@ -156,6 +159,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final dropdownLanguageValue = ref.watch(selectedLanguageState);
     final dropdownYearValue = ref.watch(selectedYearState);
     final syncS2T = ref.watch(syncTraditionalSimplifiedProvider);
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final hasAnyFilter = dropdownTypeValue != 'All' ||
         dropdownSortValue != 'Most Relevant' ||
         dropDownFileTypeValue != 'All' ||
@@ -195,32 +200,42 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       showCursor: true,
                       cursorColor: Theme.of(context).colorScheme.secondary,
                       decoration: InputDecoration(
-                        enabledBorder: const OutlineInputBorder(
-                          borderSide: BorderSide(color: Colors.grey, width: 2),
-                          borderRadius: BorderRadius.all(Radius.circular(50)),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(
+                              color: einkMode ? Colors.black : Colors.grey,
+                              width: 2),
+                          borderRadius:
+                              BorderRadius.all(Radius.circular(50)),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderSide: BorderSide(
-                              color: Theme.of(context).colorScheme.tertiary,
+                              color: einkMode
+                                  ? Colors.black
+                                  : Theme.of(context).colorScheme.tertiary,
                               width: 2),
                           borderRadius:
                               const BorderRadius.all(Radius.circular(50)),
                         ),
                         suffixIcon: IconButton(
                           padding: const EdgeInsets.only(right: 5),
-                          color: Theme.of(context).colorScheme.secondary,
+                          color: einkMode
+                              ? Colors.black
+                              : Theme.of(context).colorScheme.secondary,
                           icon:
                               isLoadingSuggestions // Show loading spinner if fetching suggestions
-                                  ? SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.0,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondary,
-                                      ),
-                                    )
+                                  ? (reduceAnimations
+                                      ? const Icon(Icons.hourglass_empty,
+                                          size: 20)
+                                      : SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.0,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .secondary,
+                                          ),
+                                        ))
                                   : const Icon(
                                       Icons.search,
                                       size: 23,
@@ -228,15 +243,19 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           onPressed: () =>
                               onSubmit(context), // <--- Simplified call
                         ),
-                        filled: true,
-                        hintStyle: const TextStyle(
-                            color: Colors.grey, fontWeight: FontWeight.bold),
+                        filled: !einkMode,
+                        fillColor: einkMode ? Colors.white : null,
+                        hintStyle: TextStyle(
+                            color: einkMode ? Colors.black54 : Colors.grey,
+                            fontWeight: FontWeight.bold),
                         hintText: l10n.searchHint,
                         // Remove explicit fillColor to use the theme default (Dark Grey in Dark Mode)
                       ),
                       onSubmitted: (String value) => onSubmit(context),
                       style: TextStyle(
-                        color: Theme.of(context).colorScheme.tertiary,
+                        color: einkMode
+                            ? Colors.black
+                            : Theme.of(context).colorScheme.tertiary,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -244,6 +263,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           _onSearchQueryChanged, // <--- Calls the debounced function
                     ),
                   ),
+                  const QuotaStatusCapsule(),
 
                   // --- Suggestions List (NEW) ---
                   if (suggestions.isNotEmpty &&

@@ -6,6 +6,7 @@ import 'package:openlib/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/search_manager.dart';
@@ -25,7 +26,10 @@ import 'package:openlib/state/state.dart'
         myLibraryProvider,
         showManualDownloadButtonProvider,
         downloadManagerProvider,
-        donationKeyProvider;
+        donationKeyProvider,
+        einkModeProvider,
+        reduceAnimationsProvider,
+        zlibQuotaProvider;
 
 class BookInfoPage extends ConsumerWidget {
   const BookInfoPage({super.key, required this.url});
@@ -35,6 +39,8 @@ class BookInfoPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookInfo = ref.watch(bookInfoProvider(url));
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -79,14 +85,23 @@ class BookInfoPage extends ConsumerWidget {
         },
         loading: () {
           return Center(
-              child: SizedBox(
-            width: 25,
-            height: 25,
-            child: CircularProgressIndicator(
-              color: Theme.of(context).colorScheme.secondary,
-              strokeCap: StrokeCap.round,
-            ),
-          ));
+            child: (einkMode || reduceAnimations)
+                ? Text(
+                    AppLocalizations.of(context).loading,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: einkMode ? Colors.black : null,
+                    ),
+                  )
+                : SizedBox(
+                    width: 25,
+                    height: 25,
+                    child: CircularProgressIndicator(
+                      color: Theme.of(context).colorScheme.secondary,
+                      strokeCap: StrokeCap.round,
+                    ),
+                  ),
+          );
         },
       ),
     );
@@ -192,6 +207,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                     final isZlib =
                         downloadUrl != null && downloadUrl.contains('/dl/');
                     String? zlibRefusal;
+                    ZlibraryRefusalKind? zlibRefusalKind;
                     if (isZlib && !isDirectLink) {
                       try {
                         final resolved = await ZlibraryProvider()
@@ -202,6 +218,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                           isFastDownload = true;
                         } else {
                           zlibRefusal = resolved.refusal;
+                          zlibRefusalKind = resolved.kind;
                         }
                       } catch (e) {
                         // Fall through to the slow AA-style flow, which
@@ -306,6 +323,12 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                           );
 
                           await downloadManager.addDownload(task);
+                          if (isZlib) {
+                            ref
+                                .read(zlibQuotaProvider.notifier)
+                                .refresh()
+                                .catchError((_) => null);
+                          }
 
                           if (context.mounted) {
                             final message = isFastDownload
@@ -359,6 +382,12 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                           task,
                           effectiveUrl,
                         );
+                        if (isZlib) {
+                          ref
+                              .read(zlibQuotaProvider.notifier)
+                              .refresh()
+                              .catchError((_) => null);
+                        }
 
                         if (context.mounted) {
                           final message = isFastDownload
@@ -373,12 +402,22 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                       }
                     } else {
                       if (context.mounted) {
-                        // A mirror's own reason (daily limit, sign-in
-                        // required) beats the generic "no mirrors".
-                        showSnackBar(
-                            context: context,
-                            message: target.refusal ??
-                                AppLocalizations.of(context).noMirrors);
+                        if (zlibRefusalKind != null) {
+                          await showRefusalActionSheet(
+                            context,
+                            kind: zlibRefusalKind,
+                            bookTitle: widget.data.title,
+                            rawMessage: target.refusal,
+                            einkMode: ref.read(einkModeProvider),
+                          );
+                        } else {
+                          // A mirror's own reason (daily limit, sign-in
+                          // required) beats the generic "no mirrors".
+                          showSnackBar(
+                              context: context,
+                              message: target.refusal ??
+                                  AppLocalizations.of(context).noMirrors);
+                        }
                       }
                     }
                   },
@@ -455,6 +494,14 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         return Text(error.toString());
       },
       loading: () {
+        final noMotion = ref.watch(einkModeProvider) ||
+            ref.watch(reduceAnimationsProvider);
+        if (noMotion) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(AppLocalizations.of(context).loading),
+          );
+        }
         return CircularProgressIndicator(
           color: Theme.of(context).colorScheme.secondary,
           strokeCap: StrokeCap.round,

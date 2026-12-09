@@ -161,12 +161,7 @@ class AppLogger {
     };
 
     if (headers != null && headers.isNotEmpty) {
-      // Filter sensitive headers
-      final safeHeaders = Map<String, dynamic>.from(headers);
-      safeHeaders.removeWhere((key, value) =>
-          key.toLowerCase().contains('authorization') ||
-          key.toLowerCase().contains('cookie') ||
-          key.toLowerCase().contains('token'));
+      final safeHeaders = redactHeaders(headers);
       if (safeHeaders.isNotEmpty) {
         metadata['headers'] = safeHeaders;
       }
@@ -212,6 +207,24 @@ class AppLogger {
 
     _addLog('ERROR', 'Network Error: $method $url',
         tag: 'HTTP', error: error, stackTrace: stackTrace, metadata: metadata);
+  }
+
+  /// Returns a copy of [headers] with sensitive auth/session headers masked.
+  static Map<String, dynamic> redactHeaders(Map<String, dynamic>? headers) {
+    if (headers == null || headers.isEmpty) return const {};
+    final safe = <String, dynamic>{};
+    for (final entry in headers.entries) {
+      final lower = entry.key.toLowerCase();
+      final isSensitive = lower.contains('cookie') ||
+          lower.contains('authorization') ||
+          lower.contains('token') ||
+          lower.contains('remix-userkey') ||
+          lower.contains('remix_userkey') ||
+          lower.contains('remix-userid') ||
+          lower.contains('remix_userid');
+      safe[entry.key] = isSensitive ? '[REDACTED]' : entry.value;
+    }
+    return safe;
   }
 
   /// Truncate large data for logging

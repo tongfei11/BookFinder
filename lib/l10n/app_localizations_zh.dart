@@ -1025,4 +1025,175 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get customMirrorUrlHint =>
       '例如 z-lib.example.com 或 https://mirror.example';
+
+  @override
+  String get zlibAccountTitle => 'Z-Library 账号与额度';
+
+  @override
+  String get zlibNotSignedIn => 'Z-Library：游客模式（点击登录查看今日额度）';
+
+  @override
+  String get zlibLoginTitle => '登录 Z-Library';
+
+  @override
+  String get zlibEmailLabel => '邮箱 / 账号';
+
+  @override
+  String get zlibPasswordLabel => '密码';
+
+  @override
+  String get zlibSignInButton => '登录';
+
+  @override
+  String get zlibSignOutButton => '退出登录';
+
+  @override
+  String get zlibWebLoginTab => '网页登录';
+
+  @override
+  String get zlibTokenLoginTab => '密钥登录';
+
+  @override
+  String get zlibPasswordLoginTab => '账号密码';
+
+  @override
+  String get zlibUserIdLabel => 'User ID (remix_userid)';
+
+  @override
+  String get zlibUserKeyLabel => 'User Key (remix_userkey)';
+
+  @override
+  String zlibQuotaSummary(int used, int limit, int remaining) {
+    return '今日剩余额度：$remaining / $limit（已用 $used）';
+  }
+
+  @override
+  String zlibQuotaPremiumSummary(int used, int limit, int remaining) {
+    return 'Premium · 今日剩余 $remaining / $limit（已用 $used）';
+  }
+
+  @override
+  String get zlibQuotaStaleTag => '待刷新';
+
+  @override
+  String get zlibQuotaExhaustedHint => '今日下载额度已用完，可切换免额度 LibGen 或等待明日重置';
+
+  @override
+  String get zlibQuotaPending => '已登录 · 点击刷新 Z-Library 今日额度';
+
+  @override
+  String get zlibLoginSuccess => '已登录 Z-Library 账号';
+
+  @override
+  String zlibLoginFailed(String error) {
+    return '登录失败：$error';
+  }
+
+  @override
+  String get zlibRefreshQuota => '刷新额度';
+
+  @override
+  String get zlibWebLoginHint =>
+      '在下方可用的 Z-Library 镜像完成登录，检测到认证 Cookie 后将通过 Android Keystore 加密保存。';
+
+  @override
+  String get zlibWebCheckCookieButton => '立即读取登录态';
+
+  @override
+  String get zlibTokenLoginHint =>
+      '直接粘贴 remix_userid 与 remix_userkey；凭据仅经 Android Keystore 加密保存于本地，下载 CDN 文件绝不携带。';
+
+  @override
+  String zlibSignedInAccount(String account) {
+    return '当前已登录：$account';
+  }
+
+  @override
+  String zlibRateLimitCooldown(int seconds) {
+    return 'Z-Library 冷却中：剩余 $seconds 秒';
+  }
+
+  @override
+  String get refusalTitleLoginRequired => '该书需要登录 Z-Library 后下载';
+
+  @override
+  String get refusalTitleDailyLimit => '当前下载额度已达今日上限';
+
+  @override
+  String get refusalTitleFirewall517 => '当前镜像触发防火墙限制（517）';
+
+  @override
+  String get refusalTitleRateLimited => '请求过于频繁（429）';
+
+  @override
+  String get refusalActionSignIn => '去登录 Z-Library';
+
+  @override
+  String get refusalActionSwitchLibgen => '改用免额度 LibGen 搜索';
+
+  @override
+  String get refusalActionSwitchMirror => '切换并测速镜像节点';
+
+  @override
+  String get refusalActionOpenMirrors => '打开镜像管理';
+
+  @override
+  String get einkModeTitle => '墨水屏显示模式';
+
+  @override
+  String get einkModeSubtitle => '纯白底黑字实线边框、关闭动效与封面闪烁、默认分页、3 秒进度节流刷新';
+
+  @override
+  String get reduceAnimationsTitle => '减弱或关闭动效';
+
+  @override
+  String get reduceAnimationsSubtitle => '关闭页面切换动画、点击涟漪与持续旋转动画';
+
+  @override
+  String get reduceAnimationsAutoLowRam => '检测到低于 6 GB 运行内存，已默认关闭系统动画';
+
+  @override
+  String get einkHideCoversTitle => '墨水屏列表隐藏封面';
+
+  @override
+  String get einkHideCoversSubtitle => '以纯文字高对比排版显示，大幅减少残影与刷新闪烁';
+
+  @override
+  String get volumeKeyPagingTitle => '音量键翻页';
+
+  @override
+  String get volumeKeyPagingSubtitle => '在搜索结果列表与详情页启用实体音量键翻页';
+
+  @override
+  String einkPageIndicator(int current, int total) {
+    return '第 $current / $total 页';
+  }
+
+  @override
+  String get einkPrevPage => '上一页';
+
+  @override
+  String get einkNextPage => '下一页';
+
+  @override
+  String get einkDownloadedTag => '已下载';
+
+  @override
+  String get displayModeSetupTitle => '选择屏幕适配模式';
+
+  @override
+  String get displayModeColorOption => '普通彩屏手机 / 平板';
+
+  @override
+  String get displayModeEinkOption => '黑白 / 彩色墨水屏阅读器（文石 / 掌阅等）';
+
+  @override
+  String get useDefaultFolderFallback => '暂用应用默认目录';
+
+  @override
+  String get storageFolderRequiredHint =>
+      '请选择便于查找的公共目录（如 Download/BookFinder 或 Books），方便其他阅读器直接访问已下载电子书。';
+
+  @override
+  String get storageSelectedSafHint => '已授权公共目录持久化写入权限，下载后可直接交由外置阅读器打开。';
 }

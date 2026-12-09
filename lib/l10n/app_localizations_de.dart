@@ -1072,4 +1072,183 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get customMirrorUrlHint =>
       'z.B. z-lib.example.com oder https://mirror.example';
+
+  @override
+  String get zlibAccountTitle => 'Z-Library Konto & Kontingent';
+
+  @override
+  String get zlibNotSignedIn => 'Z-Library: Gastmodus (zum Anmelden tippen)';
+
+  @override
+  String get zlibLoginTitle => 'Bei Z-Library anmelden';
+
+  @override
+  String get zlibEmailLabel => 'E-Mail';
+
+  @override
+  String get zlibPasswordLabel => 'Passwort';
+
+  @override
+  String get zlibSignInButton => 'Anmelden';
+
+  @override
+  String get zlibSignOutButton => 'Abmelden';
+
+  @override
+  String get zlibWebLoginTab => 'WebView';
+
+  @override
+  String get zlibTokenLoginTab => 'Token';
+
+  @override
+  String get zlibPasswordLoginTab => 'Passwort';
+
+  @override
+  String get zlibUserIdLabel => 'User ID (remix_userid)';
+
+  @override
+  String get zlibUserKeyLabel => 'User Key (remix_userkey)';
+
+  @override
+  String zlibQuotaSummary(int used, int limit, int remaining) {
+    return 'Verbleibend: $remaining / $limit heute ($used genutzt)';
+  }
+
+  @override
+  String zlibQuotaPremiumSummary(int used, int limit, int remaining) {
+    return 'Premium · Verbleibend: $remaining / $limit ($used genutzt)';
+  }
+
+  @override
+  String get zlibQuotaStaleTag => 'zwischengespeichert';
+
+  @override
+  String get zlibQuotaExhaustedHint =>
+      'Tageskontingent erschöpft – LibGen nutzen oder auf Reset warten';
+
+  @override
+  String get zlibQuotaPending => 'Angemeldet · Tippen zum Aktualisieren';
+
+  @override
+  String get zlibLoginSuccess => 'Bei Z-Library angemeldet';
+
+  @override
+  String zlibLoginFailed(String error) {
+    return 'Anmeldung fehlgeschlagen: $error';
+  }
+
+  @override
+  String get zlibRefreshQuota => 'Kontingent aktualisieren';
+
+  @override
+  String get zlibWebLoginHint =>
+      'Melden Sie sich auf einem Spiegel an; Zugangsdaten werden via Android Keystore verschlüsselt gespeichert.';
+
+  @override
+  String get zlibWebCheckCookieButton => 'Sitzung jetzt lesen';
+
+  @override
+  String get zlibTokenLoginHint =>
+      'remix_userid und remix_userkey direkt einfügen. Werden lokal verschlüsselt und nie an CDNs gesendet.';
+
+  @override
+  String zlibSignedInAccount(String account) {
+    return 'Angemeldet: $account';
+  }
+
+  @override
+  String zlibRateLimitCooldown(int seconds) {
+    return 'Z-Library Pause: noch ${seconds}s';
+  }
+
+  @override
+  String get refusalTitleLoginRequired => 'Z-Library erfordert Anmeldung';
+
+  @override
+  String get refusalTitleDailyLimit => 'Tageslimit erreicht';
+
+  @override
+  String get refusalTitleFirewall517 =>
+      'Spiegel durch Firewall blockiert (517)';
+
+  @override
+  String get refusalTitleRateLimited => 'Zu viele Anfragen (429)';
+
+  @override
+  String get refusalActionSignIn => 'Bei Z-Library anmelden';
+
+  @override
+  String get refusalActionSwitchLibgen => 'Auf LibGen ohne Limit suchen';
+
+  @override
+  String get refusalActionSwitchMirror => 'Spiegel wechseln & testen';
+
+  @override
+  String get refusalActionOpenMirrors => 'Spiegel verwalten';
+
+  @override
+  String get einkModeTitle => 'E-Ink-Anzeigemodus';
+
+  @override
+  String get einkModeSubtitle =>
+      'Reiner Schwarz-Weiß-Kontrast, keine Animationen, Seitenumbruch, 3s-Fortschrittsdrosselung';
+
+  @override
+  String get reduceAnimationsTitle => 'Animationen reduzieren';
+
+  @override
+  String get reduceAnimationsSubtitle =>
+      'Seitenübergänge, Ripples und Spinner deaktivieren';
+
+  @override
+  String get reduceAnimationsAutoLowRam =>
+      'Automatisch aktiviert bei unter 6 GB RAM';
+
+  @override
+  String get einkHideCoversTitle => 'Cover im E-Ink-Modus ausblenden';
+
+  @override
+  String get einkHideCoversSubtitle =>
+      'Schnellerer Bildaufbau ohne Cover-Bitmaps';
+
+  @override
+  String get volumeKeyPagingTitle => 'Blättern mit Lautstärketasten';
+
+  @override
+  String get volumeKeyPagingSubtitle =>
+      'Hardware-Lautstärketasten zum Blättern verwenden';
+
+  @override
+  String einkPageIndicator(int current, int total) {
+    return 'Seite $current / $total';
+  }
+
+  @override
+  String get einkPrevPage => 'Zurück';
+
+  @override
+  String get einkNextPage => 'Weiter';
+
+  @override
+  String get einkDownloadedTag => 'Heruntergeladen';
+
+  @override
+  String get displayModeSetupTitle => 'Anzeigemodus wählen';
+
+  @override
+  String get displayModeColorOption => 'Farb-Smartphone / Tablet';
+
+  @override
+  String get displayModeEinkOption => 'E-Ink-Reader';
+
+  @override
+  String get useDefaultFolderFallback => 'Standardordner der App verwenden';
+
+  @override
+  String get storageFolderRequiredHint =>
+      'Wählen Sie einen sichtbaren Ordner für Ihre Bücher.';
+
+  @override
+  String get storageSelectedSafHint =>
+      'Ordnerzugriff über Android SAF dauerhaft gespeichert.';
 }

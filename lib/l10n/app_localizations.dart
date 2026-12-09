@@ -2013,6 +2013,318 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'e.g. z-lib.example.com or https://mirror.example'**
   String get customMirrorUrlHint;
+
+  /// Settings title and sheet label for Z-Library account
+  ///
+  /// In en, this message translates to:
+  /// **'Z-Library Account & Quota'**
+  String get zlibAccountTitle;
+
+  /// Quota capsule text when not signed in to Z-Library
+  ///
+  /// In en, this message translates to:
+  /// **'Z-Library: Guest mode (tap to sign in for quota)'**
+  String get zlibNotSignedIn;
+
+  /// Title of the Z-Library login screen
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Z-Library'**
+  String get zlibLoginTitle;
+
+  /// Email input field label
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get zlibEmailLabel;
+
+  /// Password input field label
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get zlibPasswordLabel;
+
+  /// Submit login button
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get zlibSignInButton;
+
+  /// Sign out button on account screen
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get zlibSignOutButton;
+
+  /// Tab title for browser cookie capture login
+  ///
+  /// In en, this message translates to:
+  /// **'WebView'**
+  String get zlibWebLoginTab;
+
+  /// Tab title for manual remix_userid/remix_userkey login
+  ///
+  /// In en, this message translates to:
+  /// **'Token'**
+  String get zlibTokenLoginTab;
+
+  /// Tab title for email/password login
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get zlibPasswordLoginTab;
+
+  /// Manual token user ID field label
+  ///
+  /// In en, this message translates to:
+  /// **'User ID (remix_userid)'**
+  String get zlibUserIdLabel;
+
+  /// Manual token user key field label
+  ///
+  /// In en, this message translates to:
+  /// **'User Key (remix_userkey)'**
+  String get zlibUserKeyLabel;
+
+  /// Quota capsule label for standard account
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining: {remaining} / {limit} today (used {used})'**
+  String zlibQuotaSummary(int used, int limit, int remaining);
+
+  /// Quota capsule label for Premium account
+  ///
+  /// In en, this message translates to:
+  /// **'Premium · Remaining: {remaining} / {limit} today (used {used})'**
+  String zlibQuotaPremiumSummary(int used, int limit, int remaining);
+
+  /// Tag shown when cached quota needs refresh
+  ///
+  /// In en, this message translates to:
+  /// **'cached'**
+  String get zlibQuotaStaleTag;
+
+  /// Quota capsule text when daily downloads remaining is 0
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s quota exhausted — use LibGen or wait for reset'**
+  String get zlibQuotaExhaustedHint;
+
+  /// Quota capsule label before first quota fetch completes
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in · Tap to refresh Z-Library quota'**
+  String get zlibQuotaPending;
+
+  /// Snackbar shown after Z-Library sign-in succeeds
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in to Z-Library'**
+  String get zlibLoginSuccess;
+
+  /// Snackbar when Z-Library sign-in fails
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in failed: {error}'**
+  String zlibLoginFailed(String error);
+
+  /// Tooltip/button to refresh /eapi/user/profile
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh quota'**
+  String get zlibRefreshQuota;
+
+  /// Instructions on WebView login tab
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in on an available Z-Library mirror below. Credentials are saved encrypted via Android Keystore once login cookies appear.'**
+  String get zlibWebLoginHint;
+
+  /// Button on WebView login tab to read cookies immediately
+  ///
+  /// In en, this message translates to:
+  /// **'Read login session now'**
+  String get zlibWebCheckCookieButton;
+
+  /// Instructions on Token login tab
+  ///
+  /// In en, this message translates to:
+  /// **'Paste your remix_userid and remix_userkey cookies directly. Stored encrypted on-device and never attached to CDN downloads.'**
+  String get zlibTokenLoginHint;
+
+  /// Header showing active Z-Library user
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in: {account}'**
+  String zlibSignedInAccount(String account);
+
+  /// Capsule label during HTTP 429 cooldown
+  ///
+  /// In en, this message translates to:
+  /// **'Z-Library cooldown: {seconds}s remaining'**
+  String zlibRateLimitCooldown(int seconds);
+
+  /// Action card title when Z-Library requests account login
+  ///
+  /// In en, this message translates to:
+  /// **'Z-Library requires sign-in'**
+  String get refusalTitleLoginRequired;
+
+  /// Action card title when daily download limit is exhausted
+  ///
+  /// In en, this message translates to:
+  /// **'Daily download quota reached'**
+  String get refusalTitleDailyLimit;
+
+  /// Action card title when mirror returns HTTP 517
+  ///
+  /// In en, this message translates to:
+  /// **'Current mirror triggered firewall (517)'**
+  String get refusalTitleFirewall517;
+
+  /// Action card title when rate limited
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests (429)'**
+  String get refusalTitleRateLimited;
+
+  /// Action button opening Z-Library login
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Z-Library'**
+  String get refusalActionSignIn;
+
+  /// Action button searching LibGen by title/author
+  ///
+  /// In en, this message translates to:
+  /// **'Search free-quota LibGen'**
+  String get refusalActionSwitchLibgen;
+
+  /// Action button opening Mirror management to switch mirror
+  ///
+  /// In en, this message translates to:
+  /// **'Switch & probe mirrors'**
+  String get refusalActionSwitchMirror;
+
+  /// Secondary button for Mirror settings
+  ///
+  /// In en, this message translates to:
+  /// **'Open Mirror Settings'**
+  String get refusalActionOpenMirrors;
+
+  /// Settings switch title enabling monochrome E-Ink optimizations
+  ///
+  /// In en, this message translates to:
+  /// **'E-Ink Display Mode'**
+  String get einkModeTitle;
+
+  /// Settings switch subtitle for E-Ink mode
+  ///
+  /// In en, this message translates to:
+  /// **'Pure white & black contrast, no animations, paginated lists, 3s progress throttle'**
+  String get einkModeSubtitle;
+
+  /// Settings switch title disabling transitions and ripples
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce Animations'**
+  String get reduceAnimationsTitle;
+
+  /// Settings switch subtitle for animation reduction
+  ///
+  /// In en, this message translates to:
+  /// **'Disable page transitions, ripples, and continuous spinners'**
+  String get reduceAnimationsSubtitle;
+
+  /// Helper note showing low-RAM automatic rule
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled automatically for devices under 6 GB RAM'**
+  String get reduceAnimationsAutoLowRam;
+
+  /// Settings switch title hiding covers in E-Ink lists
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Covers in E-Ink Mode'**
+  String get einkHideCoversTitle;
+
+  /// Settings switch subtitle for E-Ink cover hiding
+  ///
+  /// In en, this message translates to:
+  /// **'Faster e-paper redraws and cleaner typography without cover bitmaps'**
+  String get einkHideCoversSubtitle;
+
+  /// Settings switch title enabling volume up/down page turning
+  ///
+  /// In en, this message translates to:
+  /// **'Volume Keys Turn Pages'**
+  String get volumeKeyPagingTitle;
+
+  /// Settings switch subtitle for hardware volume key paging
+  ///
+  /// In en, this message translates to:
+  /// **'Use hardware volume keys to step pages on results and details'**
+  String get volumeKeyPagingSubtitle;
+
+  /// Pagination footer text in E-Ink results view
+  ///
+  /// In en, this message translates to:
+  /// **'Page {current} / {total}'**
+  String einkPageIndicator(int current, int total);
+
+  /// Previous page button in E-Ink results view
+  ///
+  /// In en, this message translates to:
+  /// **'Prev'**
+  String get einkPrevPage;
+
+  /// Next page button in E-Ink results view
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get einkNextPage;
+
+  /// High-contrast text badge on downloaded E-Ink cards
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get einkDownloadedTag;
+
+  /// Onboarding display mode heading
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Display Mode'**
+  String get displayModeSetupTitle;
+
+  /// Onboarding display option for color screens
+  ///
+  /// In en, this message translates to:
+  /// **'Color Phone / Tablet'**
+  String get displayModeColorOption;
+
+  /// Onboarding display option for E-Ink readers
+  ///
+  /// In en, this message translates to:
+  /// **'E-Ink Reader (Boox / iReader / Kindle-like)'**
+  String get displayModeEinkOption;
+
+  /// Fallback storage button on first-launch folder step
+  ///
+  /// In en, this message translates to:
+  /// **'Use app default folder'**
+  String get useDefaultFolderFallback;
+
+  /// Explanation on first-launch storage step
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a visible folder (e.g. Books or Download/BookFinder) so other reader apps can open downloaded books.'**
+  String get storageFolderRequiredHint;
+
+  /// Helper note when SAF tree URI is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Selected folder is persisted via Android SAF with external reader access.'**
+  String get storageSelectedSafHint;
 }
 
 class _AppLocalizationsDelegate

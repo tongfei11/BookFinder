@@ -6,10 +6,15 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart';
 
+// Flutter imports:
+import 'package:flutter/foundation.dart';
+
 // Project imports:
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb, MyBook;
 import 'package:openlib/services/download_notification.dart';
-import 'package:openlib/services/files.dart' show generateBookFileName;
+import 'package:openlib/services/files.dart'
+    show generateBookFileName, mimeTypeForFormat;
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/mirror_fetcher.dart';
 
@@ -145,6 +150,40 @@ class DownloadManager {
   final StreamController<Map<String, DownloadTask>> _downloadsController =
       StreamController<Map<String, DownloadTask>>.broadcast();
 
+  bool einkThrottleEnabled = false;
+  Duration einkProgressInterval = const Duration(seconds: 3);
+  DateTime Function() _clock = DateTime.now;
+  final Map<String, DateTime> _lastUiProgressEmitAt = {};
+  final Map<String, int> _lastUiProgressPercent = {};
+
+  @visibleForTesting
+  void configureProgressThrottleForTest({
+    required bool enabled,
+    Duration interval = const Duration(seconds: 3),
+    DateTime Function()? clock,
+  }) {
+    einkThrottleEnabled = enabled;
+    einkProgressInterval = interval;
+    _clock = clock ?? DateTime.now;
+    _lastUiProgressEmitAt.clear();
+    _lastUiProgressPercent.clear();
+  }
+
+  @visibleForTesting
+  void putTaskForTest(DownloadTask task) {
+    _activeDownloads[task.id] = task;
+  }
+
+  @visibleForTesting
+  void recordProgressForTest(
+    String taskId,
+    double progress,
+    int downloaded,
+    int total,
+  ) {
+    _updateTaskProgress(taskId, progress, downloaded, total);
+  }
+
   // Constants for download completion timing
   // Tasks are removed 30 seconds after completion: 3s for notification clear, then 27s additional delay
   static const Duration _notificationClearDelay = Duration(seconds: 3);
@@ -163,17 +202,24 @@ class DownloadManager {
     _logger.info('DownloadManager initialized', tag: 'DownloadManager');
   }
 
-  Future<String> _getFilePath(String fileName) async {
-    String bookStorageDirectory =
-        await _database.getPreference('bookStorageDirectory');
+  Future<String> _getFilePath(String fileName, {String? taskId}) async {
+    final bookStorageDirectory =
+        (await _database.getPreference('bookStorageDirectory'))?.toString() ?? '';
+    if (bookStorageDirectory.startsWith('content://')) {
+      final safeTask = (taskId ?? 'dl').replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      return '${Directory.systemTemp.path}/bf_${safeTask}_$fileName';
+    }
     return '$bookStorageDirectory/$fileName';
   }
 
   /// Ensures the book storage directory exists (users can delete it or point
   /// the preference at a removable drive). Returns the directory path.
   Future<String> _ensureStorageDirectory() async {
-    String bookStorageDirectory =
-        await _database.getPreference('bookStorageDirectory');
+    final bookStorageDirectory =
+        (await _database.getPreference('bookStorageDirectory'))?.toString() ?? '';
+    if (bookStorageDirectory.startsWith('content://')) {
+      return Directory.systemTemp.path;
+    }
     final dir = Directory(bookStorageDirectory);
     if (!await dir.exists()) {
       await dir.create(recursive: true);
@@ -207,11 +253,8 @@ class DownloadManager {
   }
 
   Future<bool> _verifyFileCheckSum(
-      {required String md5Hash, required String fileName}) async {
+      {required String md5Hash, required String filePath}) async {
     try {
-      final bookStorageDirectory =
-          await _database.getPreference('bookStorageDirectory');
-      final filePath = '$bookStorageDirectory/$fileName';
       final file = File(filePath);
       final stream = file.openRead();
       final hash = await md5.bind(stream).first;
@@ -513,7 +556,7 @@ class DownloadManager {
       format: task.format,
       md5: task.md5,
     );
-    String path = await _getFilePath(bookFileName);
+    String path = await _getFilePath(bookFileName, taskId: task.id);
     List<String> orderedMirrors = _reorderMirrors(task.mirrors);
 
     _logger.debug('Reordered mirrors for: ${task.title}',
@@ -609,7 +652,7 @@ class DownloadManager {
         format: updatedTask.format,
         md5: updatedTask.md5,
       );
-      String path = await _getFilePath(bookFileName);
+      String path = await _getFilePath(bookFileName, taskId: updatedTask.id);
       List<String> orderedMirrors = _reorderMirrors(fetchedMirrors);
 
       await _executeDownloadLoop(
@@ -941,12 +984,38 @@ class DownloadManager {
 
     bool checkSumValid;
     try {
-      checkSumValid =
-          await _verifyFileCheckSum(md5Hash: task.md5, fileName: fileName);
+      checkSumValid = await _verifyFileCheckSum(
+        md5Hash: task.md5,
+        filePath: filePath,
+      );
     } catch (e, st) {
       _logger.error('Checksum verification failed',
           tag: 'DownloadManager', error: e, stackTrace: st);
       checkSumValid = false;
+    }
+
+    var savedFileRef = fileName;
+    final storedDir =
+        (await _database.getPreference('bookStorageDirectory'))?.toString() ??
+            '';
+    if (storedDir.startsWith('content://')) {
+      final safDocUri = await AndroidPlatformBridge.copyFileToSaf(
+        treeUri: storedDir,
+        fileName: fileName,
+        mimeType: mimeTypeForFormat(task.format),
+        sourcePath: filePath,
+      );
+      if (safDocUri == null || safDocUri.isEmpty) {
+        _handleDownloadFailure(
+            task.id, 'Failed to save file to selected storage folder');
+        return;
+      }
+      savedFileRef = safDocUri;
+      try {
+        await File(filePath).delete();
+      } catch (_) {
+        // Best-effort staging cleanup.
+      }
     }
 
     try {
@@ -960,7 +1029,7 @@ class DownloadManager {
         info: task.info,
         format: task.format,
         description: task.description,
-        fileName: fileName,
+        fileName: savedFileRef,
       ));
     } catch (e, st) {
       // A database failure must never strand the task in 'verifying'.
@@ -991,6 +1060,10 @@ class DownloadManager {
   void _updateTaskStatus(String taskId, DownloadStatus status,
       {String? errorMessage}) {
     if (_activeDownloads.containsKey(taskId)) {
+      if (status != DownloadStatus.downloading) {
+        _lastUiProgressEmitAt.remove(taskId);
+        _lastUiProgressPercent.remove(taskId);
+      }
       _activeDownloads[taskId] = _activeDownloads[taskId]!.copyWith(
         status: status,
         errorMessage: errorMessage,
@@ -1001,12 +1074,27 @@ class DownloadManager {
 
   void _updateTaskProgress(
       String taskId, double progress, int downloaded, int total) {
-    if (_activeDownloads.containsKey(taskId)) {
-      _activeDownloads[taskId] = _activeDownloads[taskId]!.copyWith(
-        progress: progress,
-        downloadedBytes: downloaded,
-        totalBytes: total,
-      );
+    if (!_activeDownloads.containsKey(taskId)) return;
+    _activeDownloads[taskId] = _activeDownloads[taskId]!.copyWith(
+      progress: progress,
+      downloadedBytes: downloaded,
+      totalBytes: total,
+    );
+    if (!einkThrottleEnabled) {
+      _notifyListeners();
+      return;
+    }
+
+    final percent = (progress * 100).clamp(0, 100).round();
+    final lastPercent = _lastUiProgressPercent[taskId];
+    final lastEmitAt = _lastUiProgressEmitAt[taskId];
+    final now = _clock();
+    final intervalElapsed =
+        lastEmitAt == null || now.difference(lastEmitAt) >= einkProgressInterval;
+    final changed = lastPercent == null || percent != lastPercent;
+    if (changed && (intervalElapsed || percent >= 100)) {
+      _lastUiProgressPercent[taskId] = percent;
+      _lastUiProgressEmitAt[taskId] = now;
       _notifyListeners();
     }
   }
@@ -1019,6 +1107,8 @@ class DownloadManager {
   }
 
   void removeDownload(String taskId) {
+    _lastUiProgressEmitAt.remove(taskId);
+    _lastUiProgressPercent.remove(taskId);
     _notificationService.cancelNotification(taskId.hashCode);
     _activeDownloads.remove(taskId);
     _notifyListeners();

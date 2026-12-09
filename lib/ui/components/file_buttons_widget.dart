@@ -1,6 +1,3 @@
-// Dart imports:
-import 'dart:io';
-
 // Flutter imports:
 import 'package:flutter/material.dart';
 import 'package:openlib/l10n/app_localizations.dart';
@@ -10,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_file/open_file.dart';
 
 // Project imports:
-import 'package:openlib/services/files.dart' show getFilePath;
+import 'package:openlib/services/files.dart' show getFilePath, isFileExists;
 import 'package:openlib/state/state.dart'
     show readerAppsProvider, readerPreferencesProvider;
 import 'package:openlib/ui/components/delete_dialog_widget.dart';
@@ -130,14 +127,15 @@ Future<void> openBookExternally({
   final normalizedFormat = format.trim().toLowerCase();
   try {
     final path = await getFilePath(fileName);
-    if (!await File(path).exists()) {
+    if (!await isFileExists(path)) {
       if (context.mounted) {
         showSnackBar(context: context, message: l10n.unableToOpenFile);
       }
       return;
     }
 
-    if (_externalReaderFormats.contains(normalizedFormat)) {
+    if (_externalReaderFormats.contains(normalizedFormat) ||
+        path.startsWith('content://')) {
       final reader =
           await ref.read(readerPreferencesProvider).read(normalizedFormat);
       await ref.read(readerAppsProvider).openBook(

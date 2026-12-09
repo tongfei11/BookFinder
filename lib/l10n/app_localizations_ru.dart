@@ -1063,4 +1063,182 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get customMirrorUrlHint =>
       'напр. z-lib.example.com или https://mirror.example';
+
+  @override
+  String get zlibAccountTitle => 'Аккаунт и квота Z-Library';
+
+  @override
+  String get zlibNotSignedIn => 'Z-Library: гостевой режим (нажмите для входа)';
+
+  @override
+  String get zlibLoginTitle => 'Вход в Z-Library';
+
+  @override
+  String get zlibEmailLabel => 'Email';
+
+  @override
+  String get zlibPasswordLabel => 'Пароль';
+
+  @override
+  String get zlibSignInButton => 'Войти';
+
+  @override
+  String get zlibSignOutButton => 'Выйти';
+
+  @override
+  String get zlibWebLoginTab => 'Браузер';
+
+  @override
+  String get zlibTokenLoginTab => 'Токен';
+
+  @override
+  String get zlibPasswordLoginTab => 'Пароль';
+
+  @override
+  String get zlibUserIdLabel => 'User ID (remix_userid)';
+
+  @override
+  String get zlibUserKeyLabel => 'User Key (remix_userkey)';
+
+  @override
+  String zlibQuotaSummary(int used, int limit, int remaining) {
+    return 'Осталось: $remaining / $limit сегодня (использовано $used)';
+  }
+
+  @override
+  String zlibQuotaPremiumSummary(int used, int limit, int remaining) {
+    return 'Premium · Осталось: $remaining / $limit (исп. $used)';
+  }
+
+  @override
+  String get zlibQuotaStaleTag => 'кэш';
+
+  @override
+  String get zlibQuotaExhaustedHint =>
+      'Дневной лимит исчерпан — используйте LibGen или дождитесь сброса';
+
+  @override
+  String get zlibQuotaPending => 'Вход выполнен · Нажмите для обновления квоты';
+
+  @override
+  String get zlibLoginSuccess => 'Выполнен вход в Z-Library';
+
+  @override
+  String zlibLoginFailed(String error) {
+    return 'Ошибка входа: $error';
+  }
+
+  @override
+  String get zlibRefreshQuota => 'Обновить квоту';
+
+  @override
+  String get zlibWebLoginHint =>
+      'Войдите на зеркале ниже; данные будут зашифрованы через Android Keystore.';
+
+  @override
+  String get zlibWebCheckCookieButton => 'Считать сессию сейчас';
+
+  @override
+  String get zlibTokenLoginHint =>
+      'Вставьте remix_userid и remix_userkey. Хранятся локально в зашифрованном виде.';
+
+  @override
+  String zlibSignedInAccount(String account) {
+    return 'Аккаунт: $account';
+  }
+
+  @override
+  String zlibRateLimitCooldown(int seconds) {
+    return 'Пауза Z-Library: $seconds с';
+  }
+
+  @override
+  String get refusalTitleLoginRequired => 'Z-Library требует вход в аккаунт';
+
+  @override
+  String get refusalTitleDailyLimit => 'Дневной лимит скачиваний исчерпан';
+
+  @override
+  String get refusalTitleFirewall517 => 'Зеркало заблокировано (517)';
+
+  @override
+  String get refusalTitleRateLimited => 'Слишком много запросов (429)';
+
+  @override
+  String get refusalActionSignIn => 'Войти в Z-Library';
+
+  @override
+  String get refusalActionSwitchLibgen => 'Искать на LibGen без лимита';
+
+  @override
+  String get refusalActionSwitchMirror => 'Сменить и проверить зеркало';
+
+  @override
+  String get refusalActionOpenMirrors => 'Настройки зеркал';
+
+  @override
+  String get einkModeTitle => 'Режим экрана E-Ink';
+
+  @override
+  String get einkModeSubtitle =>
+      'Чистый чёрно-белый контраст, без анимаций, постраничный режим, прогресс раз в 3с';
+
+  @override
+  String get reduceAnimationsTitle => 'Отключить анимации';
+
+  @override
+  String get reduceAnimationsSubtitle =>
+      'Отключает переходы экранов и постоянные индикаторы';
+
+  @override
+  String get reduceAnimationsAutoLowRam =>
+      'Включено автоматически при ОЗУ менее 6 ГБ';
+
+  @override
+  String get einkHideCoversTitle => 'Скрывать обложки в режиме E-Ink';
+
+  @override
+  String get einkHideCoversSubtitle =>
+      'Меньше мерцания и быстрая перерисовка текста';
+
+  @override
+  String get volumeKeyPagingTitle => 'Листание кнопками громкости';
+
+  @override
+  String get volumeKeyPagingSubtitle =>
+      'Использовать кнопки громкости в результатах и карточке книги';
+
+  @override
+  String einkPageIndicator(int current, int total) {
+    return 'Стр. $current / $total';
+  }
+
+  @override
+  String get einkPrevPage => 'Назад';
+
+  @override
+  String get einkNextPage => 'Далее';
+
+  @override
+  String get einkDownloadedTag => 'Скачано';
+
+  @override
+  String get displayModeSetupTitle => 'Выберите режим экрана';
+
+  @override
+  String get displayModeColorOption => 'Цветной телефон / планшет';
+
+  @override
+  String get displayModeEinkOption => 'E-Ink ридер';
+
+  @override
+  String get useDefaultFolderFallback => 'Использовать папку приложения';
+
+  @override
+  String get storageFolderRequiredHint =>
+      'Выберите удобную папку для сохранения книг.';
+
+  @override
+  String get storageSelectedSafHint =>
+      'Доступ к папке сохранён через Android SAF.';
 }

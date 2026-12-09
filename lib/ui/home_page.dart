@@ -55,7 +55,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 }
 
-class PelletContainer extends StatelessWidget {
+class PelletContainer extends ConsumerWidget {
   final int selectedIndex;
   final VoidCallback onTrendingSelected;
   final VoidCallback onCategoriesSelected;
@@ -68,15 +68,24 @@ class PelletContainer extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final animDuration =
+        (einkMode || reduceAnimations) ? Duration.zero : const Duration(milliseconds: 300);
+
     return Container(
       height: 30,
       width: 105,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(30),
-        color: Theme.of(context).colorScheme.secondary,
+        borderRadius: BorderRadius.circular(einkMode ? 6 : 30),
+        color: einkMode ? Colors.white : Theme.of(context).colorScheme.secondary,
         // Border matches secondary color to avoid white border in dark mode
-        border: Border.all(color: Theme.of(context).colorScheme.secondary),
+        border: Border.all(
+          color: einkMode
+              ? Colors.black
+              : Theme.of(context).colorScheme.secondary,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -86,21 +95,20 @@ class PelletContainer extends StatelessWidget {
             child: GestureDetector(
               onTap: onTrendingSelected,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
+                duration: animDuration,
                 decoration: BoxDecoration(
-                  color: selectedIndex == 0
-                      ? Theme.of(context).colorScheme.secondary
-                      : (Theme.of(context).brightness == Brightness.dark
-                          ? const Color(
-                              0xFF1E1E1E) // Dark Grey for unselected in Dark Mode
-                          : Theme.of(context)
-                              .colorScheme
-                              .primary), // White for unselected in Light Mode
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(25),
-                    bottomLeft: Radius.circular(25),
-                    topRight: Radius.circular(0),
-                    bottomRight: Radius.circular(0),
+                  color: einkMode
+                      ? (selectedIndex == 0 ? Colors.black : Colors.white)
+                      : (selectedIndex == 0
+                          ? Theme.of(context).colorScheme.secondary
+                          : (Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF1E1E1E)
+                              : Theme.of(context).colorScheme.primary)),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(einkMode ? 5 : 25),
+                    bottomLeft: Radius.circular(einkMode ? 5 : 25),
+                    topRight: Radius.zero,
+                    bottomRight: Radius.zero,
                   ),
                 ),
                 child: TextButton.icon(
@@ -108,10 +116,10 @@ class PelletContainer extends StatelessWidget {
                   icon: Icon(
                     Icons.trending_up,
                     color: selectedIndex == 0
-                        ? Colors.white // Always white when selected (on Red)
-                        : Theme.of(context)
-                            .colorScheme
-                            .tertiary, // Black/White based on theme when unselected
+                        ? Colors.white
+                        : (einkMode
+                            ? Colors.black
+                            : Theme.of(context).colorScheme.tertiary),
                   ),
                   label: const Text(''), // Empty label
                   style: TextButton.styleFrom(
@@ -122,31 +130,30 @@ class PelletContainer extends StatelessWidget {
               ),
             ),
           ),
-          const VerticalDivider(
+          VerticalDivider(
             width: 0,
             thickness: 1,
-            color: Colors.grey,
+            color: einkMode ? Colors.black : Colors.grey,
           ),
           // Right Button (Categories)
           Expanded(
             child: GestureDetector(
               onTap: onCategoriesSelected,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
+                duration: animDuration,
                 decoration: BoxDecoration(
-                  color: selectedIndex == 1
-                      ? Theme.of(context).colorScheme.secondary
-                      : (Theme.of(context).brightness == Brightness.dark
-                          ? const Color(
-                              0xFF1E1E1E) // Dark Grey for unselected in Dark Mode
-                          : Theme.of(context)
-                              .colorScheme
-                              .primary), // White for unselected in Light Mode
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(0),
-                    bottomLeft: Radius.circular(0),
-                    topRight: Radius.circular(25),
-                    bottomRight: Radius.circular(25),
+                  color: einkMode
+                      ? (selectedIndex == 1 ? Colors.black : Colors.white)
+                      : (selectedIndex == 1
+                          ? Theme.of(context).colorScheme.secondary
+                          : (Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF1E1E1E)
+                              : Theme.of(context).colorScheme.primary)),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.zero,
+                    bottomLeft: Radius.zero,
+                    topRight: Radius.circular(einkMode ? 5 : 25),
+                    bottomRight: Radius.circular(einkMode ? 5 : 25),
                   ),
                 ),
                 child: TextButton.icon(
@@ -154,10 +161,10 @@ class PelletContainer extends StatelessWidget {
                   icon: Icon(
                     Icons.dashboard_rounded,
                     color: selectedIndex == 1
-                        ? Colors.white // Always white when selected (on Red)
-                        : Theme.of(context)
-                            .colorScheme
-                            .tertiary, // Black/White based on theme when unselected
+                        ? Colors.white
+                        : (einkMode
+                            ? Colors.black
+                            : Theme.of(context).colorScheme.tertiary),
                   ),
                   label: const Text(''), // Empty label
                   style: TextButton.styleFrom(

@@ -1,5 +1,9 @@
+// Dart imports:
+import 'dart:math' as math;
+
 // Flutter imports:
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
@@ -33,15 +37,20 @@ extension StringExtension on String {
 /// and scrolling near the bottom quietly fetches the next one and
 /// appends it. Anna's Archive serves 50 results per page.
 class ResultPage extends StatefulWidget {
-  const ResultPage({super.key, required this.searchQuery});
+  const ResultPage({
+    super.key,
+    required this.searchQuery,
+    this.initialSource,
+  });
   final String searchQuery;
+  final SearchProviderId? initialSource;
 
   @override
   State<ResultPage> createState() => _SourceSelectionState();
 }
 
 class _SourceSelectionState extends State<ResultPage> {
-  SearchProviderId? _source;
+  late SearchProviderId? _source = widget.initialSource;
 
   @override
   Widget build(BuildContext context) => _SourceResultPage(
@@ -65,6 +74,8 @@ class _SourceResultPage extends ConsumerStatefulWidget {
 
 class _ResultPageState extends ConsumerState<_SourceResultPage> {
   final _scrollController = ScrollController();
+  final _keyboardFocusNode = FocusNode();
+  int _einkPageIndex = 0;
 
   /// Results from page 1 (streaming) plus appended pagination pages.
   final List<BookData> _pageOneBooks = [];
@@ -113,8 +124,47 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
 
   @override
   void dispose() {
+    _keyboardFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollViewportBy(int direction, {required bool animate}) {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final step = pos.viewportDimension * 0.8 * direction;
+    final target = (pos.pixels + step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if (animate) {
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _scrollController.jumpTo(target);
+    }
+  }
+
+  void _goEinkPrevPage() {
+    if (_einkPageIndex > 0) {
+      setState(() => _einkPageIndex -= 1);
+    }
+  }
+
+  Future<void> _goEinkNextPage(int totalPages) async {
+    if (_einkPageIndex + 1 < totalPages) {
+      setState(() => _einkPageIndex += 1);
+      return;
+    }
+    if (!_fetchingNextPage &&
+        !_reachedEnd &&
+        (_latestStreamUpdate?.isComplete ?? true)) {
+      final prevCount = _allBooks.length;
+      await _loadNextPage();
+      if (mounted && _allBooks.length > prevCount) {
+        setState(() => _einkPageIndex += 1);
+      }
+    }
   }
 
   void _onScroll() {
@@ -195,6 +245,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
       _extraPageBooks.clear();
       _latestStreamUpdate = null;
       _loadedPages = 0;
+      _einkPageIndex = 0;
       _reachedEnd = false;
       _paginationError = null;
       _paginationErrorDismissed = false;
@@ -224,8 +275,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   Widget _buildProviderStatusChips(
     BuildContext context,
     AppLocalizations l10n,
-    SearchStreamUpdate? update,
-  ) {
+    SearchStreamUpdate? update, {
+    bool einkMode = false,
+  }) {
     if (update == null || update.providerStatuses.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -236,7 +288,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         runSpacing: 4,
         children: [
           for (final status in update.providerStatuses.values)
-            _providerChip(context, l10n, status),
+            _providerChip(context, l10n, status, einkMode: einkMode),
         ],
       ),
     );
@@ -245,27 +297,28 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   Widget _providerChip(
     BuildContext context,
     AppLocalizations l10n,
-    ProviderSearchStatus status,
-  ) {
+    ProviderSearchStatus status, {
+    bool einkMode = false,
+  }) {
     final (IconData icon, Color color, String label) = switch (status.phase) {
       ProviderSearchPhase.idle || ProviderSearchPhase.searching => (
           Icons.sync,
-          Theme.of(context).colorScheme.secondary,
+          einkMode ? Colors.black : Theme.of(context).colorScheme.secondary,
           '${status.displayName} · ${l10n.providerStatusSearching}',
         ),
       ProviderSearchPhase.completed => (
           Icons.check_circle_outline,
-          Colors.green,
+          einkMode ? Colors.black : Colors.green,
           '${status.displayName} · ${l10n.providerStatusResults(status.resultCount)}',
         ),
       ProviderSearchPhase.failed => (
           Icons.error_outline,
-          Colors.orange,
+          einkMode ? Colors.black : Colors.orange,
           '${status.displayName} · ${l10n.providerStatusFailed}',
         ),
       ProviderSearchPhase.rateLimited => (
           Icons.hourglass_bottom,
-          Colors.amber.shade800,
+          einkMode ? Colors.black : Colors.amber.shade800,
           '${status.displayName} · ${l10n.providerStatusRateLimited(status.retryAfter?.inSeconds ?? 60)}',
         ),
     };
@@ -273,9 +326,12 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35), width: 1),
+        color: einkMode ? Colors.white : color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(einkMode ? 4 : 12),
+        border: Border.all(
+          color: einkMode ? Colors.black : color.withValues(alpha: 0.35),
+          width: 1,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -304,6 +360,11 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     final String capitalizedQuery = widget.searchQuery.capitalizeFirst;
     final filtersSummary = _activeFiltersSummary(l10n);
     final visibleBooks = _allBooks;
+    final einkMode = ref.watch(app_state.einkModeProvider);
+    final reduceAnimations = ref.watch(app_state.reduceAnimationsProvider);
+    final volumeKeyPaging = ref.watch(app_state.volumeKeyPagingProvider);
+    final hideCovers = ref.watch(app_state.einkHideCoversProvider);
+    final fontScale = ref.watch(app_state.fontSizeScaleProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -351,7 +412,21 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         data: (update) {
           final isComplete = update.isComplete;
           if (visibleBooks.isNotEmpty) {
-            return Padding(
+            if (einkMode) {
+              return _buildEinkPaginatedBody(
+                context: context,
+                l10n: l10n,
+                update: update,
+                isComplete: isComplete,
+                visibleBooks: visibleBooks,
+                filtersSummary: filtersSummary,
+                page1Key: page1Key,
+                hideCovers: hideCovers,
+                fontScale: fontScale,
+                volumeKeyPaging: volumeKeyPaging,
+              );
+            }
+            final scrollView = Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: CustomScrollView(
                 controller: _scrollController,
@@ -365,7 +440,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                           Row(
                             children: [
                               Expanded(child: TitleText(l10n.results)),
-                              if (!isComplete)
+                              if (!isComplete && !reduceAnimations)
                                 const Padding(
                                   padding: EdgeInsets.only(right: 6),
                                   child: SizedBox(
@@ -484,15 +559,18 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                       ),
                     ),
                   if (_fetchingNextPage)
-                    const SliverToBoxAdapter(
+                    SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
                         child: Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          ),
+                          child: reduceAnimations
+                              ? Text(l10n.loading)
+                              : const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2.5),
+                                ),
                         ),
                       ),
                     ),
@@ -501,11 +579,35 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 ],
               ),
             );
+            if (!volumeKeyPaging) return scrollView;
+            return KeyboardListener(
+              focusNode: _keyboardFocusNode,
+              autofocus: true,
+              onKeyEvent: (event) {
+                if (event is! KeyDownEvent) return;
+                final key = event.logicalKey;
+                if (key == LogicalKeyboardKey.audioVolumeDown ||
+                    key == LogicalKeyboardKey.pageDown) {
+                  _scrollViewportBy(1, animate: !reduceAnimations);
+                } else if (key == LogicalKeyboardKey.audioVolumeUp ||
+                    key == LogicalKeyboardKey.pageUp) {
+                  _scrollViewportBy(-1, animate: !reduceAnimations);
+                }
+              },
+              child: scrollView,
+            );
           }
 
           if (!isComplete) {
-            return _buildLoadingState(context, l10n, update, filtersSummary,
-                page1Key);
+            return _buildLoadingState(
+              context,
+              l10n,
+              update,
+              filtersSummary,
+              page1Key,
+              einkMode: einkMode,
+              reduceAnimations: reduceAnimations,
+            );
           }
 
           // No Results Found UI
@@ -529,10 +631,10 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                   Text(
                     l10n.noResultsFound,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: _kNoResultsTextColor,
+                      color: einkMode ? Colors.black : _kNoResultsTextColor,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -544,7 +646,12 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                       child: Text(l10n.clearFilters),
                     ),
                   ],
-                  _buildProviderStatusChips(context, l10n, update),
+                  _buildProviderStatusChips(
+                    context,
+                    l10n,
+                    update,
+                    einkMode: einkMode,
+                  ),
                 ],
               ),
             ),
@@ -560,6 +667,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 _extraPageBooks.clear();
                 _latestStreamUpdate = null;
                 _loadedPages = 0;
+                _einkPageIndex = 0;
                 _reachedEnd = false;
                 _paginationError = null;
                 _paginationErrorDismissed = false;
@@ -570,8 +678,213 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
           );
         },
         loading: () => _buildLoadingState(
-            context, l10n, _latestStreamUpdate, filtersSummary, page1Key),
+          context,
+          l10n,
+          _latestStreamUpdate,
+          filtersSummary,
+          page1Key,
+          einkMode: einkMode,
+          reduceAnimations: reduceAnimations,
+        ),
       ),
+    );
+  }
+
+  Widget _buildEinkPaginatedBody({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required SearchStreamUpdate update,
+    required bool isComplete,
+    required List<BookData> visibleBooks,
+    required String filtersSummary,
+    required app_state.SearchPageKey page1Key,
+    required bool hideCovers,
+    required double fontScale,
+    required bool volumeKeyPaging,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const headerAndFooterReserve = 165.0;
+        final approxItemHeight =
+            (hideCovers ? 118.0 : 154.0) * fontScale.clamp(0.85, 1.5);
+        final usableHeight =
+            (constraints.maxHeight - headerAndFooterReserve).clamp(130.0, 2400.0);
+        final itemsPerPage = math.max(1, (usableHeight / approxItemHeight).floor());
+        final totalPages = math.max(1, (visibleBooks.length / itemsPerPage).ceil());
+        final safePage = _einkPageIndex.clamp(0, totalPages - 1);
+        final start = safePage * itemsPerPage;
+        final end = math.min(start + itemsPerPage, visibleBooks.length);
+        final pageBooks = visibleBooks.sublist(start, end);
+        final canGoNext = safePage + 1 < totalPages ||
+            (!_reachedEnd && isComplete && !_fetchingNextPage);
+
+        final body = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: TitleText(l10n.results)),
+                  if (!isComplete)
+                    Text(
+                      l10n.streamingSearching,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black,
+                      ),
+                    ),
+                ],
+              ),
+              if (update.resultSource.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    l10n.searchingOn(update.resultSource),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              if (filtersSummary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.activeFiltersBar(filtersSummary),
+                          style: const TextStyle(fontSize: 12, color: Colors.black),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _clearActiveFilters(page1Key),
+                        child: Text(l10n.clearFilters),
+                      ),
+                    ],
+                  ),
+                ),
+              _buildProviderStatusChips(
+                context,
+                l10n,
+                _latestStreamUpdate ?? update,
+                einkMode: true,
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final i in pageBooks)
+                        BookInfoCard(
+                          title: i.title,
+                          author: i.author ?? 'unknown',
+                          publisher: i.publisher ?? 'unknown',
+                          thumbnail: i.thumbnail ?? '',
+                          info: i.info ?? '',
+                          link: i.link,
+                          md5: i.md5,
+                          source: i.source,
+                          onClick: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (BuildContext context) =>
+                                    BookInfoPage(url: i.link),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_paginationError != null && !_paginationErrorDismissed)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.black, width: 1),
+                    color: Colors.white,
+                  ),
+                  child: Row(
+                    key: const Key('pagination-error'),
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (_paginationError is NetworkError
+                                  ? _paginationError as NetworkError
+                                  : NetworkError.fromException(_paginationError))
+                              .userMessage,
+                          style: const TextStyle(fontSize: 12, color: Colors.black),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _retryNextPage,
+                        child: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Colors.black, width: 1.5)),
+                ),
+                child: Row(
+                  children: [
+                    OutlinedButton(
+                      key: const Key('eink-prev-page'),
+                      onPressed: safePage > 0 ? _goEinkPrevPage : null,
+                      child: Text(l10n.einkPrevPage),
+                    ),
+                    Expanded(
+                      child: Text(
+                        l10n.einkPageIndicator(safePage + 1, totalPages),
+                        key: const Key('eink-page-indicator'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton(
+                      key: const Key('eink-next-page'),
+                      onPressed: canGoNext ? () => _goEinkNextPage(totalPages) : null,
+                      child: Text(_fetchingNextPage ? l10n.loading : l10n.einkNextPage),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+
+        if (!volumeKeyPaging) return body;
+        return KeyboardListener(
+          focusNode: _keyboardFocusNode,
+          autofocus: true,
+          onKeyEvent: (event) {
+            if (event is! KeyDownEvent) return;
+            final key = event.logicalKey;
+            if (key == LogicalKeyboardKey.audioVolumeDown ||
+                key == LogicalKeyboardKey.pageDown) {
+              _goEinkNextPage(totalPages);
+            } else if (key == LogicalKeyboardKey.audioVolumeUp ||
+                key == LogicalKeyboardKey.pageUp) {
+              _goEinkPrevPage();
+            }
+          },
+          child: body,
+        );
+      },
     );
   }
 
@@ -580,8 +893,10 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     AppLocalizations l10n,
     SearchStreamUpdate? update,
     String filtersSummary,
-    app_state.SearchPageKey page1Key,
-  ) {
+    app_state.SearchPageKey page1Key, {
+    bool einkMode = false,
+    bool reduceAnimations = false,
+  }) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -599,7 +914,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: einkMode
+                      ? Colors.black
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
               if (filtersSummary.isNotEmpty)
@@ -607,23 +924,39 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     l10n.activeFiltersBar(filtersSummary),
-                    style: const TextStyle(fontSize: 12),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: einkMode ? Colors.black : null,
+                    ),
                   ),
                 ),
-              _buildProviderStatusChips(context, l10n, update),
+              _buildProviderStatusChips(
+                context,
+                l10n,
+                update,
+                einkMode: einkMode,
+              ),
             ],
           ),
         ),
         Expanded(
           child: Center(
-            child: SizedBox(
-              width: 25,
-              height: 25,
-              child: CircularProgressIndicator(
-                color: Theme.of(context).colorScheme.secondary,
-                strokeWidth: 3.0,
-              ),
-            ),
+            child: (einkMode || reduceAnimations)
+                ? Text(
+                    l10n.streamingSearching,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: einkMode ? Colors.black : null,
+                    ),
+                  )
+                : SizedBox(
+                    width: 25,
+                    height: 25,
+                    child: CircularProgressIndicator(
+                      color: Theme.of(context).colorScheme.secondary,
+                      strokeWidth: 3.0,
+                    ),
+                  ),
           ),
         ),
       ],

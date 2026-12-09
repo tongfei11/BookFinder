@@ -1407,5 +1407,258 @@
   "customMirrorUrlHint": "e.g. z-lib.example.com or https://mirror.example",
   "@customMirrorUrlHint": {
     "description": "Hint showing accepted custom mirror URL formats"
+  },
+  "zlibAccountTitle": "Z-Library Account & Quota",
+  "@zlibAccountTitle": {
+    "description": "Settings title and sheet label for Z-Library account"
+  },
+  "zlibNotSignedIn": "Z-Library: Guest mode (tap to sign in for quota)",
+  "@zlibNotSignedIn": {
+    "description": "Quota capsule text when not signed in to Z-Library"
+  },
+  "zlibLoginTitle": "Sign in to Z-Library",
+  "@zlibLoginTitle": {
+    "description": "Title of the Z-Library login screen"
+  },
+  "zlibEmailLabel": "Email",
+  "@zlibEmailLabel": {
+    "description": "Email input field label"
+  },
+  "zlibPasswordLabel": "Password",
+  "@zlibPasswordLabel": {
+    "description": "Password input field label"
+  },
+  "zlibSignInButton": "Sign in",
+  "@zlibSignInButton": {
+    "description": "Submit login button"
+  },
+  "zlibSignOutButton": "Sign out",
+  "@zlibSignOutButton": {
+    "description": "Sign out button on account screen"
+  },
+  "zlibWebLoginTab": "WebView",
+  "@zlibWebLoginTab": {
+    "description": "Tab title for browser cookie capture login"
+  },
+  "zlibTokenLoginTab": "Token",
+  "@zlibTokenLoginTab": {
+    "description": "Tab title for manual remix_userid/remix_userkey login"
+  },
+  "zlibPasswordLoginTab": "Password",
+  "@zlibPasswordLoginTab": {
+    "description": "Tab title for email/password login"
+  },
+  "zlibUserIdLabel": "User ID (remix_userid)",
+  "@zlibUserIdLabel": {
+    "description": "Manual token user ID field label"
+  },
+  "zlibUserKeyLabel": "User Key (remix_userkey)",
+  "@zlibUserKeyLabel": {
+    "description": "Manual token user key field label"
+  },
+  "zlibQuotaSummary": "Remaining: {remaining} / {limit} today (used {used})",
+  "@zlibQuotaSummary": {
+    "description": "Quota capsule label for standard account",
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "zlibQuotaPremiumSummary": "Premium · Remaining: {remaining} / {limit} today (used {used})",
+  "@zlibQuotaPremiumSummary": {
+    "description": "Quota capsule label for Premium account",
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "zlibQuotaStaleTag": "cached",
+  "@zlibQuotaStaleTag": {
+    "description": "Tag shown when cached quota needs refresh"
+  },
+  "zlibQuotaExhaustedHint": "Today's quota exhausted — use LibGen or wait for reset",
+  "@zlibQuotaExhaustedHint": {
+    "description": "Quota capsule text when daily downloads remaining is 0"
+  },
+  "zlibQuotaPending": "Signed in · Tap to refresh Z-Library quota",
+  "@zlibQuotaPending": {
+    "description": "Quota capsule label before first quota fetch completes"
+  },
+  "zlibLoginSuccess": "Signed in to Z-Library",
+  "@zlibLoginSuccess": {
+    "description": "Snackbar shown after Z-Library sign-in succeeds"
+  },
+  "zlibLoginFailed": "Sign-in failed: {error}",
+  "@zlibLoginFailed": {
+    "description": "Snackbar when Z-Library sign-in fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "zlibRefreshQuota": "Refresh quota",
+  "@zlibRefreshQuota": {
+    "description": "Tooltip/button to refresh /eapi/user/profile"
+  },
+  "zlibWebLoginHint": "Sign in on an available Z-Library mirror below. Credentials are saved encrypted via Android Keystore once login cookies appear.",
+  "@zlibWebLoginHint": {
+    "description": "Instructions on WebView login tab"
+  },
+  "zlibWebCheckCookieButton": "Read login session now",
+  "@zlibWebCheckCookieButton": {
+    "description": "Button on WebView login tab to read cookies immediately"
+  },
+  "zlibTokenLoginHint": "Paste your remix_userid and remix_userkey cookies directly. Stored encrypted on-device and never attached to CDN downloads.",
+  "@zlibTokenLoginHint": {
+    "description": "Instructions on Token login tab"
+  },
+  "zlibSignedInAccount": "Signed in: {account}",
+  "@zlibSignedInAccount": {
+    "description": "Header showing active Z-Library user",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "zlibRateLimitCooldown": "Z-Library cooldown: {seconds}s remaining",
+  "@zlibRateLimitCooldown": {
+    "description": "Capsule label during HTTP 429 cooldown",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "refusalTitleLoginRequired": "Z-Library requires sign-in",
+  "@refusalTitleLoginRequired": {
+    "description": "Action card title when Z-Library requests account login"
+  },
+  "refusalTitleDailyLimit": "Daily download quota reached",
+  "@refusalTitleDailyLimit": {
+    "description": "Action card title when daily download limit is exhausted"
+  },
+  "refusalTitleFirewall517": "Current mirror triggered firewall (517)",
+  "@refusalTitleFirewall517": {
+    "description": "Action card title when mirror returns HTTP 517"
+  },
+  "refusalTitleRateLimited": "Too many requests (429)",
+  "@refusalTitleRateLimited": {
+    "description": "Action card title when rate limited"
+  },
+  "refusalActionSignIn": "Sign in to Z-Library",
+  "@refusalActionSignIn": {
+    "description": "Action button opening Z-Library login"
+  },
+  "refusalActionSwitchLibgen": "Search free-quota LibGen",
+  "@refusalActionSwitchLibgen": {
+    "description": "Action button searching LibGen by title/author"
+  },
+  "refusalActionSwitchMirror": "Switch & probe mirrors",
+  "@refusalActionSwitchMirror": {
+    "description": "Action button opening Mirror management to switch mirror"
+  },
+  "refusalActionOpenMirrors": "Open Mirror Settings",
+  "@refusalActionOpenMirrors": {
+    "description": "Secondary button for Mirror settings"
+  },
+  "einkModeTitle": "E-Ink Display Mode",
+  "@einkModeTitle": {
+    "description": "Settings switch title enabling monochrome E-Ink optimizations"
+  },
+  "einkModeSubtitle": "Pure white & black contrast, no animations, paginated lists, 3s progress throttle",
+  "@einkModeSubtitle": {
+    "description": "Settings switch subtitle for E-Ink mode"
+  },
+  "reduceAnimationsTitle": "Reduce Animations",
+  "@reduceAnimationsTitle": {
+    "description": "Settings switch title disabling transitions and ripples"
+  },
+  "reduceAnimationsSubtitle": "Disable page transitions, ripples, and continuous spinners",
+  "@reduceAnimationsSubtitle": {
+    "description": "Settings switch subtitle for animation reduction"
+  },
+  "reduceAnimationsAutoLowRam": "Enabled automatically for devices under 6 GB RAM",
+  "@reduceAnimationsAutoLowRam": {
+    "description": "Helper note showing low-RAM automatic rule"
+  },
+  "einkHideCoversTitle": "Hide Covers in E-Ink Mode",
+  "@einkHideCoversTitle": {
+    "description": "Settings switch title hiding covers in E-Ink lists"
+  },
+  "einkHideCoversSubtitle": "Faster e-paper redraws and cleaner typography without cover bitmaps",
+  "@einkHideCoversSubtitle": {
+    "description": "Settings switch subtitle for E-Ink cover hiding"
+  },
+  "volumeKeyPagingTitle": "Volume Keys Turn Pages",
+  "@volumeKeyPagingTitle": {
+    "description": "Settings switch title enabling volume up/down page turning"
+  },
+  "volumeKeyPagingSubtitle": "Use hardware volume keys to step pages on results and details",
+  "@volumeKeyPagingSubtitle": {
+    "description": "Settings switch subtitle for hardware volume key paging"
+  },
+  "einkPageIndicator": "Page {current} / {total}",
+  "@einkPageIndicator": {
+    "description": "Pagination footer text in E-Ink results view",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "einkPrevPage": "Prev",
+  "@einkPrevPage": {
+    "description": "Previous page button in E-Ink results view"
+  },
+  "einkNextPage": "Next",
+  "@einkNextPage": {
+    "description": "Next page button in E-Ink results view"
+  },
+  "einkDownloadedTag": "Downloaded",
+  "@einkDownloadedTag": {
+    "description": "High-contrast text badge on downloaded E-Ink cards"
+  },
+  "displayModeSetupTitle": "Choose Display Mode",
+  "@displayModeSetupTitle": {
+    "description": "Onboarding display mode heading"
+  },
+  "displayModeColorOption": "Color Phone / Tablet",
+  "@displayModeColorOption": {
+    "description": "Onboarding display option for color screens"
+  },
+  "displayModeEinkOption": "E-Ink Reader (Boox / iReader / Kindle-like)",
+  "@displayModeEinkOption": {
+    "description": "Onboarding display option for E-Ink readers"
+  },
+  "useDefaultFolderFallback": "Use app default folder",
+  "@useDefaultFolderFallback": {
+    "description": "Fallback storage button on first-launch folder step"
+  },
+  "storageFolderRequiredHint": "Pick a visible folder (e.g. Books or Download/BookFinder) so other reader apps can open downloaded books.",
+  "@storageFolderRequiredHint": {
+    "description": "Explanation on first-launch storage step"
+  },
+  "storageSelectedSafHint": "Selected folder is persisted via Android SAF with external reader access.",
+  "@storageSelectedSafHint": {
+    "description": "Helper note when SAF tree URI is chosen"
   }
 }

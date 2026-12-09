@@ -21,7 +21,10 @@ import 'package:openlib/services/update_checker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/account/zlib_login_page.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart';
+import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
@@ -40,11 +43,21 @@ import 'package:openlib/state/state.dart'
         donationKeyProvider,
         myLibraryProvider,
         searchProviderToggles,
-        localeOverrideProvider;
+        localeOverrideProvider,
+        einkModeProvider,
+        reduceAnimationsProvider,
+        einkHideCoversProvider,
+        volumeKeyPagingProvider,
+        deviceTotalRamBytesProvider,
+        zlibCredentialsProvider,
+        zlibQuotaProvider;
 
 // Scans a directory for book files (epub, pdf) and imports them to the library database
 Future<void> scanAndImportBooks(
     String directoryPath, MyLibraryDb database, WidgetRef ref) async {
+  if (directoryPath.isEmpty || directoryPath.startsWith('content://')) {
+    return;
+  }
   try {
     final directory = Directory(directoryPath);
     if (!await directory.exists()) return;
@@ -99,30 +112,17 @@ Future<void> scanAndImportBooks(
 }
 
 Future<void> requestStoragePermission() async {
-  // Desktop platforms don't require runtime storage permissions
-  if (PlatformUtils.isDesktop) return;
+  // Desktop and non-Android platforms don't require Android runtime storage permissions.
+  if (PlatformUtils.isDesktop || !Platform.isAndroid) return;
 
-  // Check whether the device is running Android 11 or higher
-  DeviceInfoPlugin plugin = DeviceInfoPlugin();
-  AndroidDeviceInfo android = await plugin.androidInfo;
-  // Android < 11
-  if (android.version.sdkInt < 33) {
-    if (await Permission.storage.request().isGranted) {
-      // Permission granted
-    } else if (await Permission.storage.request().isPermanentlyDenied) {
+  final plugin = DeviceInfoPlugin();
+  final android = await plugin.androidInfo;
+  // Legacy Android (<= Android 10 / API 29) uses scoped storage toggle;
+  // Android 11+ (API 30+) uses Storage Access Framework without MANAGE_EXTERNAL_STORAGE.
+  if (android.version.sdkInt <= 29) {
+    final result = await Permission.storage.request();
+    if (result.isPermanentlyDenied) {
       await openAppSettings();
-    }
-  }
-  // Android > 11
-  else {
-    if (await Permission.manageExternalStorage.request().isGranted) {
-      // Permission granted
-    } else if (await Permission.manageExternalStorage
-        .request()
-        .isPermanentlyDenied) {
-      await openAppSettings();
-    } else if (await Permission.manageExternalStorage.request().isDenied) {
-      // Permission denied
     }
   }
 }
@@ -163,12 +163,16 @@ class _SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isEink = scheme.secondary == Colors.black &&
+        Theme.of(context).scaffoldBackgroundColor == Colors.white;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(isEink ? 4 : 12),
+        border: isEink ? Border.all(color: Colors.black, width: 1) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,6 +206,8 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isEink = scheme.secondary == Colors.black &&
+        Theme.of(context).scaffoldBackgroundColor == Colors.white;
     final Widget resolvedTrailing = busy
         ? const SizedBox(
             width: 22,
@@ -212,9 +218,15 @@ class _SettingsTile extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
+      decoration: isEink
+          ? BoxDecoration(
+              border: Border.all(color: Colors.black, width: 1),
+              borderRadius: BorderRadius.circular(4),
+            )
+          : null,
       child: Material(
         color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(isEink ? 4 : 12),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           onTap: onTap,
@@ -247,16 +259,25 @@ class _SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isEink = scheme.secondary == Colors.black &&
+        Theme.of(context).scaffoldBackgroundColor == Colors.white;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
+      decoration: isEink
+          ? BoxDecoration(
+              border: Border.all(color: Colors.black, width: 1),
+              borderRadius: BorderRadius.circular(4),
+            )
+          : null,
       child: Material(
-        color: Theme.of(context).colorScheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(isEink ? 4 : 12),
         clipBehavior: Clip.antiAlias,
         child: SwitchListTile(
           value: value,
           onChanged: onChanged,
-          activeThumbColor: Theme.of(context).colorScheme.secondary,
+          activeThumbColor: scheme.secondary,
           title:
               Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: subtitle != null
@@ -273,12 +294,38 @@ class SettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     // Watch useful providers
     final themeMode = ref.watch(themeModeProvider);
     final showManualDownload = ref.watch(showManualDownloadButtonProvider);
     final backgroundVerification = ref.watch(backgroundVerificationProvider);
     final fontSizeScale = ref.watch(fontSizeScaleProvider);
-    final l10n = AppLocalizations.of(context);
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final einkHideCovers = ref.watch(einkHideCoversProvider);
+    final volumeKeyPaging = ref.watch(volumeKeyPagingProvider);
+    final totalRamBytes = ref.watch(deviceTotalRamBytesProvider);
+    final isLowRamDevice =
+        totalRamBytes != null && totalRamBytes > 0 && totalRamBytes < kLowRamThresholdBytes;
+    final zlibCreds = ref.watch(zlibCredentialsProvider).valueOrNull;
+    final zlibQuota = ref.watch(zlibQuotaProvider).valueOrNull;
+    final String zlibAccountSubtitle;
+    if (zlibCreds == null && zlibQuota == null) {
+      zlibAccountSubtitle = l10n.zlibNotSignedIn;
+    } else if (zlibQuota != null) {
+      final baseSummary = zlibQuota.isPremium
+          ? l10n.zlibQuotaPremiumSummary(
+              zlibQuota.used, zlibQuota.limit, zlibQuota.remaining)
+          : l10n.zlibQuotaSummary(
+              zlibQuota.used, zlibQuota.limit, zlibQuota.remaining);
+      zlibAccountSubtitle =
+          zlibQuota.stale ? '$baseSummary · ${l10n.zlibQuotaStaleTag}' : baseSummary;
+    } else {
+      final label = (zlibCreds?.email?.isNotEmpty == true)
+          ? zlibCreds!.email!
+          : (zlibCreds?.userId ?? '');
+      zlibAccountSubtitle = l10n.zlibSignedInAccount(label);
+    }
 
     MyLibraryDb dataBase = MyLibraryDb.instance;
 
@@ -307,6 +354,20 @@ class SettingsPage extends ConsumerWidget {
                         context,
                         MaterialPageRoute(
                             builder: (context) => const InstancesPage()));
+                  },
+                ),
+                _SettingsTile(
+                  title: l10n.zlibAccountTitle,
+                  subtitle: zlibAccountSubtitle,
+                  icon: Icons.account_circle_outlined,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ZlibraryLoginPage(),
+                      ),
+                    );
+                    ref.invalidate(zlibCredentialsProvider);
                   },
                 ),
                 const SizedBox(height: 20),
@@ -374,6 +435,58 @@ class SettingsPage extends ConsumerWidget {
                     ],
                   ),
                 ),
+                _SettingsSwitchTile(
+                  title: l10n.einkModeTitle,
+                  subtitle: l10n.einkModeSubtitle,
+                  value: einkMode,
+                  onChanged: (val) {
+                    ref.read(einkModeProvider.notifier).state = val;
+                    DownloadManager().einkThrottleEnabled = val;
+                    dataBase.savePreference('einkMode', val ? 1 : 0);
+                    if (val) {
+                      ref.read(reduceAnimationsProvider.notifier).state = true;
+                      dataBase.savePreference('reduceAnimations', 1);
+                    } else {
+                      final restored = shouldAutoReduceAnimations(
+                        totalRamBytes: totalRamBytes,
+                        userOverride: null,
+                      );
+                      ref.read(reduceAnimationsProvider.notifier).state =
+                          restored;
+                      dataBase.savePreference(
+                          'reduceAnimations', restored ? 1 : 0);
+                    }
+                  },
+                ),
+                _SettingsSwitchTile(
+                  title: l10n.reduceAnimationsTitle,
+                  subtitle: isLowRamDevice
+                      ? '${l10n.reduceAnimationsSubtitle}\n${l10n.reduceAnimationsAutoLowRam}'
+                      : l10n.reduceAnimationsSubtitle,
+                  value: reduceAnimations,
+                  onChanged: (val) {
+                    ref.read(reduceAnimationsProvider.notifier).state = val;
+                    dataBase.savePreference('reduceAnimations', val ? 1 : 0);
+                  },
+                ),
+                _SettingsSwitchTile(
+                  title: l10n.einkHideCoversTitle,
+                  subtitle: l10n.einkHideCoversSubtitle,
+                  value: einkHideCovers,
+                  onChanged: (val) {
+                    ref.read(einkHideCoversProvider.notifier).state = val;
+                    dataBase.savePreference('einkHideCovers', val ? 1 : 0);
+                  },
+                ),
+                _SettingsSwitchTile(
+                  title: l10n.volumeKeyPagingTitle,
+                  subtitle: l10n.volumeKeyPagingSubtitle,
+                  value: volumeKeyPaging,
+                  onChanged: (val) {
+                    ref.read(volumeKeyPagingProvider.notifier).state = val;
+                    dataBase.savePreference('volumeKeyPaging', val ? 1 : 0);
+                  },
+                ),
                 const SizedBox(height: 20),
                 _SettingsSectionHeader(l10n.generalSection),
                 FutureBuilder<dynamic>(
@@ -381,7 +494,10 @@ class SettingsPage extends ConsumerWidget {
                   builder: (context, snapshot) {
                     String subtitle = "Change where books are saved";
                     if (snapshot.hasData && snapshot.data is String) {
-                      subtitle = snapshot.data as String;
+                      final rawPath = snapshot.data as String;
+                      if (rawPath.isNotEmpty) {
+                        subtitle = formatStorageDirectoryLabel(rawPath);
+                      }
                     }
                     return _SettingsTile(
                       title: l10n.storageLocation,
@@ -391,29 +507,35 @@ class SettingsPage extends ConsumerWidget {
                         final currentDirectory = await dataBase
                             .getPreference('bookStorageDirectory');
                         String? pickedDirectory =
-                            await pickBookStorageDirectory();
+                            await pickSafOrStorageDirectory();
                         if (pickedDirectory == null) return;
-                        await requestStoragePermission();
+                        if (!pickedDirectory.startsWith('content://')) {
+                          await requestStoragePermission();
+                        }
 
-                        // Move the books from wherever they live now - the
-                        // old code only moved them when leaving the internal
-                        // default, so switching between two custom folders
-                        // left every file behind and the library showed
-                        // "File not found" on the next open.
-                        if (currentDirectory != pickedDirectory) {
-                          await moveLibraryFiles(
-                              currentDirectory, pickedDirectory);
+                        // Move the books from wherever they live now - only when
+                        // both old and new destinations are regular directories.
+                        final oldStr = currentDirectory?.toString() ?? '';
+                        if (oldStr.isNotEmpty &&
+                            oldStr != pickedDirectory &&
+                            !oldStr.startsWith('content://') &&
+                            !pickedDirectory.startsWith('content://')) {
+                          await moveLibraryFiles(oldStr, pickedDirectory);
                         }
 
                         await dataBase.savePreference(
                             'bookStorageDirectory', pickedDirectory);
-                        await scanAndImportBooks(
-                            pickedDirectory, dataBase, ref);
+                        if (!pickedDirectory.startsWith('content://')) {
+                          await scanAndImportBooks(
+                              pickedDirectory, dataBase, ref);
+                        }
                         // ignore: unused_result
                         ref.refresh(myLibraryProvider);
                         // The FutureBuilder reads the db future directly, so
                         // rebuild manually to show the new path immediately.
-                        (context as Element).markNeedsBuild();
+                        if (context.mounted) {
+                          (context as Element).markNeedsBuild();
+                        }
                       },
                     );
                   },

@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
+import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
 import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/book_detail_routing.dart';
@@ -180,6 +182,69 @@ final searchPublisherProvider = StateProvider<String>((ref) => "");
 // Search options
 final enableFiltersState = StateProvider<bool>((ref) => true);
 final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => false);
+
+// E-Ink & Display adaptation state
+final einkModeProvider = StateProvider<bool>((ref) => false);
+final reduceAnimationsProvider = StateProvider<bool>((ref) => false);
+final einkHideCoversProvider = StateProvider<bool>((ref) => true);
+final volumeKeyPagingProvider = StateProvider<bool>((ref) => false);
+final deviceTotalRamBytesProvider = StateProvider<int?>((ref) => null);
+
+// Z-Library account & quota state
+final zlibAccountServiceProvider = Provider<ZlibraryAccountService>(
+  (ref) => ZlibraryAccountService.instance,
+);
+
+final zlibCredentialsProvider = FutureProvider<ZlibraryCredentials?>((ref) async {
+  return ref.watch(zlibAccountServiceProvider).loadCredentials();
+});
+
+class ZlibraryQuotaNotifier extends StateNotifier<AsyncValue<ZlibraryQuota?>> {
+  ZlibraryQuotaNotifier(this._service) : super(const AsyncValue.loading()) {
+    _loadInitial();
+  }
+
+  final ZlibraryAccountService _service;
+
+  Future<void> _loadInitial() async {
+    final creds = await _service.loadCredentials();
+    if (creds == null) {
+      if (mounted) state = const AsyncValue.data(null);
+      return;
+    }
+    final cached = await _service.loadCachedQuota(expectedUserId: creds.userId);
+    if (mounted) state = AsyncValue.data(cached);
+  }
+
+  Future<ZlibraryQuota?> refresh({String? origin}) async {
+    final creds = await _service.loadCredentials();
+    if (creds == null) {
+      if (mounted) state = const AsyncValue.data(null);
+      return null;
+    }
+    final previous = state.valueOrNull;
+    if (previous != null && previous.userId == creds.userId && mounted) {
+      state = AsyncValue.data(previous.copyWith(stale: true));
+    }
+    final fresh = await _service.refreshQuota(origin: origin);
+    if (mounted) state = AsyncValue.data(fresh);
+    return fresh;
+  }
+
+  void setQuota(ZlibraryQuota? quota) {
+    if (mounted) state = AsyncValue.data(quota);
+  }
+
+  void clear() {
+    if (mounted) state = const AsyncValue.data(null);
+  }
+}
+
+final zlibQuotaProvider =
+    StateNotifierProvider<ZlibraryQuotaNotifier, AsyncValue<ZlibraryQuota?>>(
+        (ref) {
+  return ZlibraryQuotaNotifier(ref.watch(zlibAccountServiceProvider));
+});
 
 // Web/Download States
 final donationKeyProvider = StateProvider<String>((ref) => "");

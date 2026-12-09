@@ -1,12 +1,16 @@
 // Dart imports:
 import 'dart:io';
 
+// Flutter imports:
+import 'package:flutter/services.dart';
+
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/state/state.dart'
     show libraryBooksProvider, libraryTagsProvider, myLibraryProvider;
@@ -21,7 +25,34 @@ String generateBookFileName({
   required String format,
   required String md5,
 }) {
-  // Remove emojis, icons and non-ASCII characters
+  // Remove emojis/pictographs/symbols while preserving Unicode/CJK letters.
+  String stripEmojis(String text) {
+    return text
+        .replaceAll(RegExp(r'[\u{1F300}-\u{1FAFF}]', unicode: true), '')
+        .replaceAll(RegExp(r'[\u{2600}-\u{27BF}]', unicode: true), '')
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), '')
+        .trim();
+  }
+
+  final cleanedUnicode = stripEmojis(title);
+  final hasNonAscii = RegExp(r'[^\x00-\x7F]').hasMatch(cleanedUnicode);
+  if (hasNonAscii) {
+    var safeUnicode = cleanedUnicode
+        .replaceAll(RegExp(r'[<>:"/\\|?*·,;]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), '_')
+        .replaceAll(RegExp(r'[()（）\[\]【】]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^[_\.]+|[_\.]+$'), '');
+    if (safeUnicode.length > 120) {
+      safeUnicode = safeUnicode.substring(0, 120).replaceAll(RegExp(r'_+$'), '');
+    }
+    if (safeUnicode.isEmpty) {
+      safeUnicode = md5.length >= 8 ? md5.substring(0, 8) : md5;
+    }
+    return '$safeUnicode.$format';
+  }
+
+  // ASCII path: keep PascalCase naming for backwards compatibility.
   String removeSpecialChars(String text) {
     return text
         .replaceAll(RegExp(r'[\u{1F300}-\u{1F9FF}]', unicode: true), '')
@@ -101,10 +132,66 @@ String generateBookFileName({
 
   // Fallback to md5 if title is empty
   if (baseName.isEmpty) {
-    baseName = md5.substring(0, 8);
+    baseName = md5.length >= 8 ? md5.substring(0, 8) : md5;
   }
 
   return "$baseName.$format";
+}
+
+String mimeTypeForFormat(String format) {
+  switch (format.toLowerCase()) {
+    case 'epub':
+      return 'application/epub+zip';
+    case 'pdf':
+      return 'application/pdf';
+    case 'cbr':
+      return 'application/vnd.comicbook-rar';
+    case 'cbz':
+      return 'application/vnd.comicbook+zip';
+    case 'mobi':
+      return 'application/x-mobipocket-ebook';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
+/// Converts Android SAF tree/document URIs into concise human-readable paths.
+String formatStorageDirectoryLabel(String storedPath) {
+  if (storedPath.isEmpty) return '';
+  if (!storedPath.startsWith('content://')) return storedPath;
+
+  final uri = Uri.tryParse(storedPath);
+  if (uri == null) return storedPath;
+  final segments = uri.pathSegments;
+  if (segments.isEmpty) return storedPath;
+
+  final last = Uri.decodeComponent(segments.last);
+  final colonIdx = last.indexOf(':');
+  if (colonIdx >= 0 && colonIdx + 1 < last.length) {
+    return last.substring(colonIdx + 1);
+  }
+  if (colonIdx >= 0 && last.startsWith('primary:')) {
+    return 'Internal Storage';
+  }
+  return last;
+}
+
+/// Picks a storage directory via SAF on Android or standard directory picker
+/// on other platforms.
+Future<String?> pickSafOrStorageDirectory() async {
+  if (AndroidPlatformBridge.isAndroidSupported) {
+    try {
+      return await AndroidPlatformBridge.pickSafDirectory();
+    } on MissingPluginException {
+      return pickBookStorageDirectory();
+    } on PlatformException catch (e) {
+      if (e.code == 'saf_unavailable') {
+        return pickBookStorageDirectory();
+      }
+      return null;
+    }
+  }
+  return pickBookStorageDirectory();
 }
 
 /// Lets the user pick the folder books are stored in.
@@ -161,6 +248,12 @@ Future<void> moveFilesToAndroidInternalStorage() async {
 }
 
 Future<void> moveLibraryFiles(String sourcePath, String destinationPath) async {
+  if (sourcePath.isEmpty ||
+      destinationPath.isEmpty ||
+      sourcePath.startsWith('content://') ||
+      destinationPath.startsWith('content://')) {
+    return;
+  }
   final source = Directory(sourcePath);
   if (!await source.exists()) return;
 
@@ -197,16 +290,28 @@ Future<void> moveLibraryFiles(String sourcePath, String destinationPath) async {
 }
 
 Future<bool> isFileExists(String filePath) async {
+  if (filePath.startsWith('content://')) {
+    return AndroidPlatformBridge.existsSafDocument(filePath);
+  }
   return await File(filePath).exists();
 }
 
 Future<void> deleteFile(String filePath) async {
+  if (filePath.startsWith('content://')) {
+    await AndroidPlatformBridge.deleteSafDocument(filePath);
+    return;
+  }
   if (await isFileExists(filePath) == true) {
     await File(filePath).delete();
   }
 }
 
 Future<String> getFilePath(String fileName) async {
+  if (fileName.startsWith('content://')) {
+    final exists = await AndroidPlatformBridge.existsSafDocument(fileName);
+    if (exists) return fileName;
+    throw "File Not Exists";
+  }
   final bookStorageDirectory =
       await dataBase.getPreference('bookStorageDirectory');
   String filePath = '$bookStorageDirectory/$fileName';
@@ -222,9 +327,13 @@ Future<void> deleteFileWithDbData(Ref ref, String md5, String format,
   try {
     // Use provided fileName or fall back to md5.format
     String actualFileName = fileName ?? '$md5.$format';
-    final bookStorageDirectory =
-        await dataBase.getPreference('bookStorageDirectory');
-    await deleteFile('$bookStorageDirectory/$actualFileName');
+    if (actualFileName.startsWith('content://')) {
+      await deleteFile(actualFileName);
+    } else {
+      final bookStorageDirectory =
+          await dataBase.getPreference('bookStorageDirectory');
+      await deleteFile('$bookStorageDirectory/$actualFileName');
+    }
     await dataBase.delete(md5);
     await dataBase.deleteBookState(actualFileName);
     // ignore: unused_result
@@ -245,9 +354,29 @@ Future<void> deleteFileWithDbData(Ref ref, String md5, String format,
 Future<int> syncLibraryWithDisk() async {
   int changes = 0;
   try {
-    final bookStorageDirectory =
-        await dataBase.getPreference('bookStorageDirectory');
-    final directory = Directory(bookStorageDirectory.toString());
+    final rawDir = await dataBase.getPreference('bookStorageDirectory');
+    final storageStr = rawDir?.toString() ?? '';
+    if (storageStr.isEmpty) return 0;
+
+    if (storageStr.startsWith('content://')) {
+      final entries = await AndroidPlatformBridge.listSafBooks(storageStr);
+      if (entries == null) return 0;
+      final booksInDb = await dataBase.getAll();
+      final byUri = {for (final e in entries) e.uri: e.name};
+      final byName = {for (final e in entries) e.name: e.uri};
+
+      for (final book in booksInDb) {
+        final stored = book.getFileName();
+        if (!byUri.containsKey(stored) && !byName.containsKey(stored)) {
+          await dataBase.delete(book.id);
+          await dataBase.deleteBookState(stored);
+          changes++;
+        }
+      }
+      return changes;
+    }
+
+    final directory = Directory(storageStr);
 
     if (!await directory.exists()) {
       return 0;

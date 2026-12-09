@@ -11,6 +11,7 @@ import 'package:openlib/ui/components/app_navigation_bar.dart';
 import 'package:openlib/ui/home_page.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/l10n/locale_resolution.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb;
@@ -51,7 +52,13 @@ import 'package:openlib/state/state.dart'
         selectedFileTypeState,
         selectedLanguageState,
         selectedYearState,
-        syncTraditionalSimplifiedProvider;
+        syncTraditionalSimplifiedProvider,
+        einkModeProvider,
+        reduceAnimationsProvider,
+        einkHideCoversProvider,
+        volumeKeyPagingProvider,
+        deviceTotalRamBytesProvider,
+        zlibQuotaProvider;
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,6 +108,32 @@ void main(List<String> args) async {
       .catchError((e) => null);
   final bool syncTraditionalSimplified =
       syncS2TRaw == 1 || syncS2TRaw == true;
+
+  final totalRamBytes = await AndroidPlatformBridge.getTotalRamBytes();
+  final einkPrefRaw =
+      await dataBase.getPreference('einkMode').catchError((e) => null);
+  final bool einkMode = einkPrefRaw == 1 || einkPrefRaw == true;
+
+  final reduceAnimPrefRaw =
+      await dataBase.getPreference('reduceAnimations').catchError((e) => null);
+  final bool? reduceOverride = reduceAnimPrefRaw == null
+      ? null
+      : (reduceAnimPrefRaw == 1 || reduceAnimPrefRaw == true);
+  final bool reduceAnimations = einkMode ||
+      shouldAutoReduceAnimations(
+        totalRamBytes: totalRamBytes,
+        userOverride: reduceOverride,
+      );
+
+  final hideCoversRaw =
+      await dataBase.getPreference('einkHideCovers').catchError((e) => null);
+  final bool einkHideCovers = hideCoversRaw == 0 ? false : true;
+
+  final volumePagingRaw =
+      await dataBase.getPreference('volumeKeyPaging').catchError((e) => null);
+  final bool volumeKeyPaging = volumePagingRaw == 1 || volumePagingRaw == true;
+
+  DownloadManager().einkThrottleEnabled = einkMode;
 
   // Stored as 0 = off; anything else (or missing) = headless on.
   bool backgroundVerification = await dataBase
@@ -171,7 +204,7 @@ void main(List<String> args) async {
 
   if (Platform.isAndroid) {
     // Android-specific setup for system UI overlay colors
-    ThemeModeNotifier.updateSystemUi(startThemeMode);
+    ThemeModeNotifier.updateSystemUi(einkMode ? ThemeMode.light : startThemeMode);
     await moveFilesToAndroidInternalStorage();
   }
 
@@ -212,6 +245,11 @@ void main(List<String> args) async {
         selectedYearState.overrideWith((ref) => savedYear),
         syncTraditionalSimplifiedProvider
             .overrideWith((ref) => syncTraditionalSimplified),
+        deviceTotalRamBytesProvider.overrideWith((ref) => totalRamBytes),
+        einkModeProvider.overrideWith((ref) => einkMode),
+        reduceAnimationsProvider.overrideWith((ref) => reduceAnimations),
+        einkHideCoversProvider.overrideWith((ref) => einkHideCovers),
+        volumeKeyPagingProvider.overrideWith((ref) => volumeKeyPaging),
       ],
       child: MyApp(
         onboardingCompleted: onboardingCompleted,
@@ -237,6 +275,17 @@ class _SmoothScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
+class _EinkScrollBehavior extends MaterialScrollBehavior {
+  const _EinkScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const ClampingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    );
+  }
+}
+
 /// Global navigator so the challenge-solver fallback (a service, not a
 /// widget) can push the visible solver page from anywhere.
 final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
@@ -251,9 +300,23 @@ class MyApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final effectiveReduceMotion = einkMode || reduceAnimations;
+    final activeLight = einkMode
+        ? einkTheme
+        : (reduceAnimations ? applyReducedMotion(lightTheme) : lightTheme);
+    final activeDark = einkMode
+        ? einkTheme
+        : (reduceAnimations ? applyReducedMotion(darkTheme) : darkTheme);
+    final effectiveThemeMode =
+        einkMode ? ThemeMode.light : ref.watch(themeModeProvider);
+
     return MaterialApp(
       navigatorKey: _navigatorKey,
-      scrollBehavior: const _SmoothScrollBehavior(),
+      scrollBehavior: effectiveReduceMotion
+          ? const _EinkScrollBehavior()
+          : const _SmoothScrollBehavior(),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
@@ -266,16 +329,18 @@ class MyApp extends ConsumerWidget {
       builder: (context, child) {
         final scale = ref.watch(fontSizeScaleProvider);
         return MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(scale)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(scale),
+            disableAnimations: effectiveReduceMotion,
+          ),
           child: child!,
         );
       },
       debugShowCheckedModeBanner: false,
       title: 'BookFinder',
-      theme: lightTheme,
-      darkTheme: darkTheme,
-      themeMode: ref.watch(themeModeProvider),
+      theme: activeLight,
+      darkTheme: activeDark,
+      themeMode: effectiveThemeMode,
       home: !onboardingCompleted
           ? const OnboardingPage()
           : (upgrade?.isUpgrade ?? false)
@@ -346,6 +411,8 @@ class _MainScreenState extends ConsumerState<MainScreen>
     await Future.delayed(const Duration(seconds: 1));
     if (!mounted) return;
     await InstanceManager().refreshOnStartup();
+    if (!mounted) return;
+    await ref.read(zlibQuotaProvider.notifier).refresh();
   }
 
   Future<void> _checkAndRequestNotificationPermission() async {

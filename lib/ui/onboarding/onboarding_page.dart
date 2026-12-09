@@ -5,9 +5,12 @@ import 'package:openlib/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlib/main.dart' show MainScreen;
 import 'package:openlib/services/database.dart';
+import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/files.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/state/state.dart';
-import 'package:openlib/ui/settings_page.dart' show scanAndImportBooks;
+import 'package:openlib/ui/settings_page.dart'
+    show scanAndImportBooks, requestStoragePermission;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -30,7 +33,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    _loadDefaultStorage();
+    if (!Platform.isAndroid) {
+      _loadDefaultStorage();
+    }
     _loadDonationKey();
     _loadBetaUpdatesPref();
   }
@@ -90,10 +95,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final platformPages = (Platform.isAndroid || Platform.isIOS) ? 7 : 6;
 
     if (_currentPage < platformPages - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+      if (ref.read(reduceAnimationsProvider)) {
+        _pageController.jumpToPage(_currentPage + 1);
+      } else {
+        _pageController.nextPage(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        );
+      }
     } else {
       _finishOnboarding();
     }
@@ -116,28 +125,36 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Future<void> _selectStorage() async {
-    String? pickedDirectory = await pickBookStorageDirectory();
+    String? pickedDirectory = await pickSafOrStorageDirectory();
     if (pickedDirectory != null) {
-      // If we are selecting a new path, we should probably check permissions if android
-      if (Platform.isAndroid) {
-        var status = await Permission.storage.status;
-        if (!status.isGranted) {
-          await Permission.storage.request();
-        }
-        if (await Permission.manageExternalStorage.status.isDenied) {
-          await Permission.manageExternalStorage.request();
-        }
+      if (Platform.isAndroid && !pickedDirectory.startsWith('content://')) {
+        await requestStoragePermission();
       }
 
       setState(() {
         _storagePath = pickedDirectory;
       });
 
-      // Scan new directory
-      if (mounted) {
+      // Scan new directory when it is a normal filesystem folder.
+      if (mounted && !pickedDirectory.startsWith('content://')) {
         final db = MyLibraryDb.instance;
         await scanAndImportBooks(_storagePath, db, ref);
       }
+    }
+  }
+
+  Future<void> _useDefaultStorageFallback() async {
+    try {
+      final path = await getBookStorageDefaultDirectory;
+      if (!mounted) return;
+      if (Platform.isAndroid) {
+        await requestStoragePermission();
+      }
+      setState(() {
+        _storagePath = path;
+      });
+    } catch (_) {
+      // Ignore fallback errors cleanly
     }
   }
 
@@ -240,47 +257,68 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Widget _buildStoragePage() {
-    return Padding(
-      padding: const EdgeInsets.all(32.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.folder_open, size: 60),
-          const SizedBox(height: 20),
-          Text(AppLocalizations.of(context).whereToStoreBooks,
-              style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 30),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey),
-              borderRadius: BorderRadius.circular(8),
+    final l10n = AppLocalizations.of(context);
+    final isSaf = _storagePath.startsWith('content://');
+    final displayPath =
+        _storagePath.isEmpty ? '' : formatStorageDirectoryLabel(_storagePath);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.folder_open, size: 60),
+            const SizedBox(height: 16),
+            Text(
+              l10n.whereToStoreBooks,
+              style: Theme.of(context).textTheme.headlineSmall,
+              textAlign: TextAlign.center,
             ),
-            child: Text(
-                _storagePath.isEmpty
-                    ? AppLocalizations.of(context).noPathSelected
-                    : _storagePath,
+            const SizedBox(height: 12),
+            Text(
+              isSaf ? l10n.storageSelectedSafHint : l10n.storageFolderRequiredHint,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                displayPath.isEmpty ? l10n.noPathSelected : displayPath,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            onPressed: _selectStorage,
-            icon: const Icon(Icons.edit),
-            label: Text(AppLocalizations.of(context).selectFolder),
-            style: ElevatedButton.styleFrom(
-              // Ensure visible colors regardless of theme defaults
-              backgroundColor: Theme.of(context).colorScheme.secondary,
-              foregroundColor: Colors.white,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            AppLocalizations.of(context).storageScanNote,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ],
+            const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: _selectStorage,
+                icon: const Icon(Icons.edit),
+                label: Text(l10n.selectFolder),
+                style: ElevatedButton.styleFrom(
+                  // Ensure visible colors regardless of theme defaults
+                  backgroundColor: Theme.of(context).colorScheme.secondary,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _useDefaultStorageFallback,
+              child: Text(l10n.useDefaultFolderFallback),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              l10n.storageScanNote,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -454,43 +492,100 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     );
   }
 
+  Future<void> _setDisplayMode({required bool eink}) async {
+    ref.read(einkModeProvider.notifier).state = eink;
+    DownloadManager().einkThrottleEnabled = eink;
+    final db = MyLibraryDb.instance;
+    await db.savePreference('einkMode', eink ? 1 : 0);
+
+    if (eink) {
+      ref.read(reduceAnimationsProvider.notifier).state = true;
+      await db.savePreference('reduceAnimations', 1);
+      await ref.read(themeModeProvider.notifier).setTheme(ThemeMode.light);
+    } else {
+      final totalRam = ref.read(deviceTotalRamBytesProvider);
+      final autoReduce = shouldAutoReduceAnimations(
+        totalRamBytes: totalRam,
+        userOverride: null,
+      );
+      ref.read(reduceAnimationsProvider.notifier).state = autoReduce;
+      await db.savePreference('reduceAnimations', autoReduce ? 1 : 0);
+    }
+  }
+
   Widget _buildThemePage() {
     final mode = ref.watch(themeModeProvider);
-    return Padding(
-      padding: const EdgeInsets.all(32.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.palette, size: 60),
-          const SizedBox(height: 20),
-          Text(AppLocalizations.of(context).chooseTheme,
-              style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 30),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _ThemeCard(
-                  title: AppLocalizations.of(context).lightThemeShort,
-                  icon: Icons.light_mode,
-                  selected: mode == ThemeMode.light,
-                  onTap: () {
-                    ref
-                        .read(themeModeProvider.notifier)
-                        .setTheme(ThemeMode.light);
-                  }),
-              const SizedBox(width: 20),
-              _ThemeCard(
-                  title: AppLocalizations.of(context).darkThemeShort,
-                  icon: Icons.dark_mode,
-                  selected: mode == ThemeMode.dark,
-                  onTap: () {
-                    ref
-                        .read(themeModeProvider.notifier)
-                        .setTheme(ThemeMode.dark);
-                  }),
-            ],
-          ),
-        ],
+    final einkMode = ref.watch(einkModeProvider);
+    final l10n = AppLocalizations.of(context);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.palette, size: 56),
+            const SizedBox(height: 16),
+            Text(
+              l10n.displayModeSetupTitle,
+              style: Theme.of(context).textTheme.headlineSmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _ThemeCard(
+                    title: l10n.displayModeColorOption,
+                    icon: Icons.phone_android,
+                    selected: !einkMode,
+                    onTap: () => _setDisplayMode(eink: false),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ThemeCard(
+                    title: l10n.displayModeEinkOption,
+                    icon: Icons.chrome_reader_mode_outlined,
+                    selected: einkMode,
+                    onTap: () => _setDisplayMode(eink: true),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text(
+              l10n.chooseTheme,
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _ThemeCard(
+                    title: l10n.lightThemeShort,
+                    icon: Icons.light_mode,
+                    selected: mode == ThemeMode.light,
+                    onTap: () {
+                      ref
+                          .read(themeModeProvider.notifier)
+                          .setTheme(ThemeMode.light);
+                    }),
+                const SizedBox(width: 20),
+                _ThemeCard(
+                    title: l10n.darkThemeShort,
+                    icon: Icons.dark_mode,
+                    selected: mode == ThemeMode.dark,
+                    onTap: () {
+                      ref
+                          .read(themeModeProvider.notifier)
+                          .setTheme(ThemeMode.dark);
+                    }),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -514,8 +609,8 @@ class _ThemeCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 100,
-        padding: const EdgeInsets.all(16),
+        constraints: const BoxConstraints(minWidth: 100),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: selected
               ? Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1)
@@ -535,10 +630,15 @@ class _ThemeCard extends StatelessWidget {
                 color:
                     selected ? Theme.of(context).colorScheme.secondary : null),
             const SizedBox(height: 8),
-            Text(title,
-                style: TextStyle(
-                    fontWeight:
-                        selected ? FontWeight.bold : FontWeight.normal)),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
           ],
         ),
       ),

@@ -1070,4 +1070,183 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get customMirrorUrlHint =>
       'ex. z-lib.example.com ou https://mirror.example';
+
+  @override
+  String get zlibAccountTitle => 'Compte & quota Z-Library';
+
+  @override
+  String get zlibNotSignedIn =>
+      'Z-Library : mode invité (appuyer pour se connecter)';
+
+  @override
+  String get zlibLoginTitle => 'Connexion à Z-Library';
+
+  @override
+  String get zlibEmailLabel => 'E-mail';
+
+  @override
+  String get zlibPasswordLabel => 'Mot de passe';
+
+  @override
+  String get zlibSignInButton => 'Se connecter';
+
+  @override
+  String get zlibSignOutButton => 'Déconnexion';
+
+  @override
+  String get zlibWebLoginTab => 'WebView';
+
+  @override
+  String get zlibTokenLoginTab => 'Jeton';
+
+  @override
+  String get zlibPasswordLoginTab => 'Mot de passe';
+
+  @override
+  String get zlibUserIdLabel => 'User ID (remix_userid)';
+
+  @override
+  String get zlibUserKeyLabel => 'User Key (remix_userkey)';
+
+  @override
+  String zlibQuotaSummary(int used, int limit, int remaining) {
+    return 'Restant : $remaining / $limit aujourd’hui (utilisés $used)';
+  }
+
+  @override
+  String zlibQuotaPremiumSummary(int used, int limit, int remaining) {
+    return 'Premium · Restant : $remaining / $limit (utilisés $used)';
+  }
+
+  @override
+  String get zlibQuotaStaleTag => 'en cache';
+
+  @override
+  String get zlibQuotaExhaustedHint =>
+      'Quota quotidien épuisé — essayez LibGen ou attendez la réinitialisation';
+
+  @override
+  String get zlibQuotaPending => 'Connecté · Appuyer pour actualiser le quota';
+
+  @override
+  String get zlibLoginSuccess => 'Connecté à Z-Library';
+
+  @override
+  String zlibLoginFailed(String error) {
+    return 'Échec de connexion : $error';
+  }
+
+  @override
+  String get zlibRefreshQuota => 'Actualiser le quota';
+
+  @override
+  String get zlibWebLoginHint =>
+      'Connectez-vous ci-dessous ; les identifiants sont chiffrés via Android Keystore.';
+
+  @override
+  String get zlibWebCheckCookieButton => 'Lire la session maintenant';
+
+  @override
+  String get zlibTokenLoginHint =>
+      'Collez remix_userid et remix_userkey. Stockés chiffrés localement.';
+
+  @override
+  String zlibSignedInAccount(String account) {
+    return 'Connecté : $account';
+  }
+
+  @override
+  String zlibRateLimitCooldown(int seconds) {
+    return 'Pause Z-Library : ${seconds}s';
+  }
+
+  @override
+  String get refusalTitleLoginRequired => 'Connexion Z-Library requise';
+
+  @override
+  String get refusalTitleDailyLimit => 'Quota quotidien atteint';
+
+  @override
+  String get refusalTitleFirewall517 => 'Miroir bloqué par pare-feu (517)';
+
+  @override
+  String get refusalTitleRateLimited => 'Trop de requêtes (429)';
+
+  @override
+  String get refusalActionSignIn => 'Se connecter à Z-Library';
+
+  @override
+  String get refusalActionSwitchLibgen => 'Chercher sur LibGen sans quota';
+
+  @override
+  String get refusalActionSwitchMirror => 'Changer et tester les miroirs';
+
+  @override
+  String get refusalActionOpenMirrors => 'Gérer les miroirs';
+
+  @override
+  String get einkModeTitle => 'Mode écran E-Ink';
+
+  @override
+  String get einkModeSubtitle =>
+      'Contraste noir/blanc pur, sans animations, pagination, progression 3s';
+
+  @override
+  String get reduceAnimationsTitle => 'Réduire les animations';
+
+  @override
+  String get reduceAnimationsSubtitle =>
+      'Désactive les transitions et indicateurs animés';
+
+  @override
+  String get reduceAnimationsAutoLowRam =>
+      'Activé automatiquement sous 6 Go de RAM';
+
+  @override
+  String get einkHideCoversTitle => 'Masquer les couvertures en mode E-Ink';
+
+  @override
+  String get einkHideCoversSubtitle =>
+      'Rafraîchissement plus rapide sans images de couverture';
+
+  @override
+  String get volumeKeyPagingTitle => 'Touches de volume pour tourner les pages';
+
+  @override
+  String get volumeKeyPagingSubtitle =>
+      'Utiliser les touches volume sur les listes et fiches';
+
+  @override
+  String einkPageIndicator(int current, int total) {
+    return 'Page $current / $total';
+  }
+
+  @override
+  String get einkPrevPage => 'Préc.';
+
+  @override
+  String get einkNextPage => 'Suiv.';
+
+  @override
+  String get einkDownloadedTag => 'Téléchargé';
+
+  @override
+  String get displayModeSetupTitle => 'Choisir le mode d’affichage';
+
+  @override
+  String get displayModeColorOption => 'Smartphone / Tablette couleur';
+
+  @override
+  String get displayModeEinkOption => 'Liseuse E-Ink';
+
+  @override
+  String get useDefaultFolderFallback => 'Utiliser le dossier par défaut';
+
+  @override
+  String get storageFolderRequiredHint =>
+      'Choisissez un dossier visible pour vos livres.';
+
+  @override
+  String get storageSelectedSafHint =>
+      'Accès persistant enregistré via Android SAF.';
 }

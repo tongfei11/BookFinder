@@ -11,6 +11,9 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
+import 'package:openlib/bookfinder/account/download_refusal.dart';
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
+import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
 import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
@@ -22,6 +25,7 @@ import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
 
+export 'package:openlib/bookfinder/account/download_refusal.dart';
 export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 export 'package:openlib/bookfinder/search/search_stream_models.dart';
 
@@ -451,7 +455,10 @@ class ZlibraryDownload {
   /// mirror simply had no working link.
   final String? refusal;
 
-  const ZlibraryDownload({this.url, this.refusal});
+  /// Classified refusal reason for actionable recovery UI.
+  final ZlibraryRefusalKind? kind;
+
+  const ZlibraryDownload({this.url, this.refusal, this.kind});
 
   bool get ok => url != null;
 }
@@ -465,6 +472,7 @@ class ZlibraryProvider implements SearchProvider {
     Dio? dio,
     List<String>? mirrors,
     MirrorCircuitBreaker? circuitBreaker,
+    Future<ZlibraryCredentials?> Function()? credentialsProvider,
   })  : _dio = dio ??
             createDioWithLogging(
                 options: BaseOptions(
@@ -477,10 +485,40 @@ class ZlibraryProvider implements SearchProvider {
         _breaker = circuitBreaker ??
             (mirrors != null
                 ? MirrorCircuitBreaker()
-                : MirrorCircuitBreaker.instance);
+                : MirrorCircuitBreaker.instance),
+        _credentialsProvider = credentialsProvider ??
+            (mirrors != null
+                ? null
+                : () => ZlibraryAccountService.instance.loadCredentials());
 
   final AppLogger _logger = AppLogger();
   final MirrorCircuitBreaker _breaker;
+  final Future<ZlibraryCredentials?> Function()? _credentialsProvider;
+
+  Future<Map<String, String>?> _accountHeaders() async {
+    final creds = await _credentialsProvider?.call();
+    return creds?.mirrorHeaders;
+  }
+
+  static Map<String, String>? _mergeHeaders(
+    Map<String, String>? base,
+    Map<String, String>? extra,
+  ) {
+    if ((base == null || base.isEmpty) && (extra == null || extra.isEmpty)) {
+      return null;
+    }
+    final merged = <String, String>{...?base};
+    if (extra != null) {
+      for (final entry in extra.entries) {
+        if (entry.key.toLowerCase() == 'cookie' && merged['Cookie'] != null) {
+          merged['Cookie'] = '${merged['Cookie']}; ${entry.value}';
+        } else {
+          merged[entry.key] = entry.value;
+        }
+      }
+    }
+    return merged;
+  }
 
   /// The Z-Library mirrors to try, best first, from open-slum.org.
   ///
@@ -519,6 +557,7 @@ class ZlibraryProvider implements SearchProvider {
     }
 
     final mirrors = _mirrors ?? await _resolveMirrors();
+    final accountHeaders = await _accountHeaders();
 
     _logger.info('Searching Z-Library', tag: 'ZlibraryProvider', metadata: {
       'query': query.text,
@@ -544,6 +583,7 @@ class ZlibraryProvider implements SearchProvider {
         var response = await _followDiamWallRedirect(
           '$mirror/s/${Uri.encodeComponent(query.text)}',
           queryParameters: parameters,
+          headers: accountHeaders,
         );
         if (response.statusCode == 429) {
           _breaker.recordRateLimit(
@@ -584,7 +624,8 @@ class ZlibraryProvider implements SearchProvider {
               response = await _followDiamWallRedirect(
                 '$mirror/s/${Uri.encodeComponent(query.text)}',
                 queryParameters: parameters,
-                headers: {'Cookie': cookieHeader},
+                headers: _mergeHeaders(
+                    accountHeaders, {'Cookie': cookieHeader}),
               );
             } on ProviderRateLimitException {
               rethrow;
@@ -758,6 +799,7 @@ class ZlibraryProvider implements SearchProvider {
 
   Future<BookInfoData?> _bookInfo(String url, CancelToken cancellation) async {
     final available = _mirrors ?? await _resolveMirrors();
+    final accountHeaders = await _accountHeaders();
     final origin = Uri.parse(url).origin;
     // Start with the mirror that actually returned this result. Only use
     // configured mirrors, retaining the user's disabled-host choices.
@@ -771,9 +813,9 @@ class ZlibraryProvider implements SearchProvider {
       if (cancellation.isCancelled) return null;
       try {
         var response = await _followDiamWallRedirect('$mirror$path',
-            cancelToken: cancellation);
+            cancelToken: cancellation, headers: accountHeaders);
         response = await _passDiamWall(mirror, response, '$mirror$path',
-            cancelToken: cancellation);
+            cancelToken: cancellation, accountHeaders: accountHeaders);
         if (response.statusCode != 200) continue;
         final pageUrl = '$mirror$path';
         final data = parseBookPage(response.data.toString(), mirror, pageUrl);
@@ -845,7 +887,7 @@ class ZlibraryProvider implements SearchProvider {
   /// download hop if present. Returns the first response that is not a
   /// challenge. A non-challenge response is returned as-is.
   Future<Response> _passDiamWall(String mirror, Response first, String url,
-      {CancelToken? cancelToken}) async {
+      {CancelToken? cancelToken, Map<String, String>? accountHeaders}) async {
     var response = first;
 
     if (!_solver.looksLikeChallenge(
@@ -857,8 +899,11 @@ class ZlibraryProvider implements SearchProvider {
     final cookieHeader =
         cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
-    response = await _followDiamWallRedirect(url,
-        cancelToken: cancelToken, headers: {'Cookie': cookieHeader});
+    response = await _followDiamWallRedirect(
+      url,
+      cancelToken: cancelToken,
+      headers: _mergeHeaders(accountHeaders, {'Cookie': cookieHeader}),
+    );
     // A second challenge can appear right at the download hop; solve
     // it too before giving up on this mirror.
     if (_solver.looksLikeChallenge(
@@ -867,8 +912,11 @@ class ZlibraryProvider implements SearchProvider {
       if (again != null) {
         final header =
             again.entries.map((e) => '${e.key}=${e.value}').join('; ');
-        response = await _followDiamWallRedirect(url,
-            cancelToken: cancelToken, headers: {'Cookie': header});
+        response = await _followDiamWallRedirect(
+          url,
+          cancelToken: cancelToken,
+          headers: _mergeHeaders(accountHeaders, {'Cookie': header}),
+        );
       }
     }
     return response;
@@ -883,11 +931,24 @@ class ZlibraryProvider implements SearchProvider {
   /// daily download limit, a login wall); [ZlibraryDownload.refusal]
   /// carries that reason instead of a bare null.
   Future<ZlibraryDownload> resolveBookDownload(String bookPageUrl) async {
-    final links = await _allDownloadLinks(bookPageUrl);
+    final accountHeaders = await _accountHeaders();
+    final pageFetch = await _allDownloadLinksWithStatus(
+      bookPageUrl,
+      accountHeaders: accountHeaders,
+    );
+    if (pageFetch.blockedKind != null) {
+      return ZlibraryDownload(
+        refusal: pageFetch.refusal,
+        kind: pageFetch.blockedKind,
+      );
+    }
+    final links = pageFetch.links;
     if (links.isEmpty) {
       return const ZlibraryDownload(
-          refusal: 'No download link found on the book page. '
-              'The book may have no files on this mirror.');
+        refusal: 'No download link found on the book page. '
+            'The book may have no files on this mirror.',
+        kind: ZlibraryRefusalKind.noLink,
+      );
     }
 
     final acceptAnyStatus = Options(
@@ -897,39 +958,93 @@ class ZlibraryProvider implements SearchProvider {
     );
 
     String? refusal;
+    ZlibraryRefusalKind? kind;
     for (final link in links) {
-      final outcome = await _resolveOneDownloadUrl(link, acceptAnyStatus);
+      final outcome = await _resolveOneDownloadUrl(
+        link,
+        acceptAnyStatus,
+        accountHeaders: accountHeaders,
+      );
       if (outcome.url != null) return ZlibraryDownload(url: outcome.url);
-      refusal ??= outcome.refusal;
+      if (refusal == null && outcome.refusal != null) {
+        refusal = outcome.refusal;
+        kind = outcome.kind;
+      }
     }
     // Only a reason the mirror itself gave is reported; when there is
     // none the caller's own generic message applies.
-    return ZlibraryDownload(refusal: refusal);
+    return ZlibraryDownload(refusal: refusal, kind: kind);
   }
 
-  /// Fetches a book page and returns every `/dl/<id>` link on it,
-  /// visible (actions section) ones first. Empty when the page cannot
-  /// be fetched or parsed on any mirror.
-  Future<List<String>> _allDownloadLinks(String bookPageUrl) async {
+  Future<
+      ({
+        List<String> links,
+        ZlibraryRefusalKind? blockedKind,
+        String? refusal,
+      })> _allDownloadLinksWithStatus(
+    String bookPageUrl, {
+    Map<String, String>? accountHeaders,
+  }) async {
     final mirrors = _mirrors ?? await _resolveMirrors();
     final path = Uri.parse(bookPageUrl).path;
+    ZlibraryRefusalKind? lastBlockedKind;
+    String? lastRefusal;
 
     for (final mirror in mirrors) {
+      final hostKey = mirrorAuthorityForUrl(mirror);
       try {
-        var response = await _followDiamWallRedirect('$mirror$path');
-        response = await _passDiamWall(mirror, response, '$mirror$path');
-        if (response.statusCode != 200) {
+        var response = await _followDiamWallRedirect(
+          '$mirror$path',
+          headers: accountHeaders,
+        );
+        response = await _passDiamWall(
+          mirror,
+          response,
+          '$mirror$path',
+          accountHeaders: accountHeaders,
+        );
+        final status = response.statusCode ?? 0;
+        final bodyStr = response.data?.toString() ?? '';
+        if (status == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.zlibrary,
+            retryAfterHeader: response.headers.value('retry-after'),
+          );
+          return (
+            links: const <String>[],
+            blockedKind: ZlibraryRefusalKind.rateLimited429,
+            refusal: 'Too many requests (HTTP 429). Please wait before retrying.',
+          );
+        }
+        if (_solver.looksLikeBlock(status, bodyStr)) {
+          _breaker.recordFailure(MirrorService.zlibrary, hostKey,
+              reason: 'HTTP $status');
+          lastBlockedKind = ZlibraryRefusalKind.firewallBlocked517;
+          lastRefusal =
+              'Current Z-Library mirror triggered firewall protection ($status).';
+          continue;
+        }
+        if (status != 200) {
           _logger.warning('Book page fetch got a non-200',
               tag: 'ZlibraryProvider',
               metadata: {'mirror': mirror, 'status': response.statusCode});
           continue;
         }
 
-        final links = _extractDownloadLinks(response.data.toString());
+        final links = _extractDownloadLinks(bodyStr);
         if (links.isNotEmpty) {
-          return links
-              .map((href) => href.startsWith('http') ? href : '$mirror$href')
-              .toList();
+          return (
+            links: links
+                .map((href) => href.startsWith('http') ? href : '$mirror$href')
+                .toList(),
+            blockedKind: null,
+            refusal: null,
+          );
+        }
+        final pageRefusal = _refusalFromPage(bodyStr);
+        if (pageRefusal != null) {
+          lastBlockedKind = classifyZlibraryRefusal(pageRefusal);
+          lastRefusal = pageRefusal;
         }
       } catch (e) {
         // Next mirror; Z-Library mirrors are unstable by nature.
@@ -937,7 +1052,11 @@ class ZlibraryProvider implements SearchProvider {
             tag: 'ZlibraryProvider', error: e, metadata: {'mirror': mirror});
       }
     }
-    return const [];
+    return (
+      links: const <String>[],
+      blockedKind: lastBlockedKind,
+      refusal: lastRefusal,
+    );
   }
 
   /// Pulls every distinct /dl/ href out of a book page, visible ones
@@ -976,6 +1095,7 @@ class ZlibraryProvider implements SearchProvider {
   /// from the book page) are tried in order when the primary fails.
   Future<String?> resolveDownloadUrl(String dlUrl,
       {List<String> alternates = const []}) async {
+    final accountHeaders = await _accountHeaders();
     final acceptAnyStatus = Options(
       validateStatus: (_) => true,
       // Follow nothing: the 302 Location is the answer we want.
@@ -984,7 +1104,11 @@ class ZlibraryProvider implements SearchProvider {
     );
 
     for (final candidate in [dlUrl, ...alternates]) {
-      final outcome = await _resolveOneDownloadUrl(candidate, acceptAnyStatus);
+      final outcome = await _resolveOneDownloadUrl(
+        candidate,
+        acceptAnyStatus,
+        accountHeaders: accountHeaders,
+      );
       if (outcome.url != null) return outcome.url;
     }
     return null;
@@ -1000,38 +1124,79 @@ class ZlibraryProvider implements SearchProvider {
   /// ("Daily limit reached ... more than 5 downloads from your IP",
   /// "Please sign in"). That reason is returned so the UI can tell the
   /// user something actionable instead of a bare failure.
-  Future<({String? url, String? refusal})> _resolveOneDownloadUrl(
-      String candidate, Options acceptAnyStatus) async {
-    var response = await _dio.get(candidate, options: acceptAnyStatus);
+  Future<({String? url, String? refusal, ZlibraryRefusalKind? kind})>
+      _resolveOneDownloadUrl(
+    String candidate,
+    Options acceptAnyStatus, {
+    Map<String, String>? accountHeaders,
+  }) async {
+    var response = await _dio.get(
+      candidate,
+      options: acceptAnyStatus.copyWith(headers: accountHeaders),
+    );
     if (_solver.looksLikeChallenge(
         response.statusCode ?? 0, response.data.toString())) {
       final cookies = await _solver.solve(response.data.toString());
-      if (cookies == null) return (url: null, refusal: null);
+      if (cookies == null) {
+        return (url: null, refusal: null, kind: null);
+      }
       final cookieHeader =
           cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
-      response = await _dio.get(candidate,
-          options: acceptAnyStatus.copyWith(headers: {'Cookie': cookieHeader}));
+      response = await _dio.get(
+        candidate,
+        options: acceptAnyStatus.copyWith(
+          headers: _mergeHeaders(accountHeaders, {'Cookie': cookieHeader}),
+        ),
+      );
     }
 
     final status = response.statusCode ?? 0;
+    final body = response.data.toString();
+    if (status == 429) {
+      _breaker.recordRateLimit(
+        MirrorService.zlibrary,
+        retryAfterHeader: response.headers.value('retry-after'),
+      );
+      return (
+        url: null,
+        refusal: 'Too many requests (HTTP 429).',
+        kind: ZlibraryRefusalKind.rateLimited429,
+      );
+    }
+    if (_solver.looksLikeBlock(status, body)) {
+      _breaker.recordFailure(
+        MirrorService.zlibrary,
+        mirrorAuthorityForUrl(candidate),
+        reason: 'HTTP $status',
+      );
+      return (
+        url: null,
+        refusal: 'Current mirror triggered firewall protection ($status).',
+        kind: ZlibraryRefusalKind.firewallBlocked517,
+      );
+    }
     if (status == 302 || status == 301) {
       final location = response.headers.value('location');
       if (location != null && location.startsWith('http')) {
-        return (url: location, refusal: null);
+        return (url: location, refusal: null, kind: null);
       }
     }
     if (status == 200) {
-      final body = response.data.toString();
       if (_solver.looksLikeChallenge(200, body)) {
-        return (url: null, refusal: null);
+        return (url: null, refusal: null, kind: null);
       }
       if (!body.toLowerCase().contains('<html')) {
         // The CDN itself served the bytes.
-        return (url: candidate, refusal: null);
+        return (url: candidate, refusal: null, kind: null);
       }
-      return (url: null, refusal: _refusalFromPage(body));
+      final refusal = _refusalFromPage(body);
+      return (
+        url: null,
+        refusal: refusal,
+        kind: refusal != null ? classifyZlibraryRefusal(refusal) : null,
+      );
     }
-    return (url: null, refusal: null);
+    return (url: null, refusal: null, kind: null);
   }
 
   /// Reads the reason out of a Z-Library download page that withheld the
