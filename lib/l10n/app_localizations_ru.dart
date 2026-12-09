@@ -1315,4 +1315,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sortSizeSmallest => 'Размер (по возрастанию)';
+
+  @override
+  String get bookLanguageLabel => 'Язык';
+
+  @override
+  String get providerStatusChallenge => 'Проверка';
 }

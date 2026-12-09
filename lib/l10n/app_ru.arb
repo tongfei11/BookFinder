@@ -436,5 +436,7 @@
   "sortTitleZA": "Название (Я–А / Z–A)",
   "sortAuthorAZ": "Автор (А–Я / A–Z)",
   "sortSizeLargest": "Размер (по убыванию)",
-  "sortSizeSmallest": "Размер (по возрастанию)"
+  "sortSizeSmallest": "Размер (по возрастанию)",
+  "bookLanguageLabel": "Язык",
+  "providerStatusChallenge": "Проверка"
 }

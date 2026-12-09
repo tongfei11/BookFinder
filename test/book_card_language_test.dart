@@ -59,4 +59,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Chinese locale shows 语言 instead of 界面语言 on book cards',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        resultCoverProvider.overrideWith((ref, url) async => null),
+      ],
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: BookInfoCard(
+            title: '活着',
+            author: '余华',
+            publisher: '作家出版社',
+            thumbnail: null,
+            info: 'EPUB, 1.2 MB',
+            link: 'https://example.com/book',
+            source: 'Z-Library',
+            onClick: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('语言: 未知'), findsOneWidget);
+    expect(find.textContaining('界面语言'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

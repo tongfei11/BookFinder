@@ -1308,4 +1308,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sortSizeSmallest => 'Size (smallest)';
+
+  @override
+  String get bookLanguageLabel => 'Language';
+
+  @override
+  String get providerStatusChallenge => 'Verify';
 }

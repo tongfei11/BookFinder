@@ -166,7 +166,18 @@ class AnnasArchieve {
     // libgen/zlib mirrors 404 on AA paths and waste every retry slot.
     // The list comes from open-slum.org; down mirrors are already
     // filtered out and the easiest (least protected) mirror comes first.
-    final urls = await _instanceManager.enabledUrls(MirrorService.annasArchive);
+    final rawUrls =
+        await _instanceManager.enabledUrls(MirrorService.annasArchive);
+    // open-slum.org includes non-search utility hosts (e.g. GitLab on
+    // software.annas-archive.gl) on the Anna's page; never waste retry slots
+    // or clobber real challenge errors on them.
+    final urls = rawUrls
+        .where((u) => !(Uri.tryParse(u)
+                ?.host
+                .toLowerCase()
+                .startsWith('software.') ??
+            false))
+        .toList();
 
     if (urls.isEmpty) {
       _logger.error('No attemptable Anna\'s Archive mirror',
@@ -177,6 +188,7 @@ class AnnasArchieve {
     }
 
     Exception? lastException;
+    NetworkError? firstChallengeError;
     String? lastUsedHost;
 
     // Try each mirror - they are already ordered by open-slum.org data
@@ -224,6 +236,16 @@ class AnnasArchieve {
             );
           }
 
+          if (e is NetworkError &&
+              e.type == NetworkErrorType.cloudflareBlock &&
+              e.blockedUrl != null) {
+            firstChallengeError ??= e;
+            lastException = e;
+            _logger.debug('Instance blocked by browser challenge',
+                tag: 'AnnasArchive', metadata: {'mirror': baseUrl});
+            break;
+          }
+
           if (MirrorCircuitBreaker.isTripWorthyError(e)) {
             breaker.recordFailure(
               MirrorService.annasArchive,
@@ -249,8 +271,12 @@ class AnnasArchieve {
       }
     }
 
-    // All instances failed - throw with diagnostic info
+    // All instances failed - preserve any browser-solvable challenge error
+    // so a trailing timeout or non-archive host never hides WebView recovery.
     _logger.error('All instances failed', tag: 'AnnasArchive');
+    if (firstChallengeError != null) {
+      throw firstChallengeError;
+    }
 
     // Throw a diagnostic NetworkError instead of the raw exception
     throw await _handleErrorAsync(
@@ -436,7 +462,8 @@ class AnnasArchieve {
       String author = "",
       String publisher = "",
       bool enableFilters = true,
-      int page = 1}) async {
+      int page = 1,
+      bool allowVisibleFallback = true}) async {
     _logger.info('Searching books', tag: 'AnnasArchive', metadata: {
       'query': searchQuery,
       'content': content,
@@ -537,7 +564,9 @@ class AnnasArchieve {
             tag: 'AnnasArchive');
 
         final html = await WebviewChallengeSolver.fetchHtmlAfterChallenge(
-            networkErr.blockedUrl!);
+          networkErr.blockedUrl!,
+          allowVisibleFallback: allowVisibleFallback,
+        );
         if (WebviewChallengeSolver.isUsableHtml(html)) {
           _logger.info('Challenge solved, parsing results from webview HTML',
               tag: 'AnnasArchive');

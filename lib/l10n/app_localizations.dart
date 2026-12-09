@@ -2463,6 +2463,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Size (smallest)'**
   String get sortSizeSmallest;
+
+  /// Metadata field label for a book's language on book cards
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get bookLanguageLabel;
+
+  /// Search provider status badge when browser/captcha verification is required
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get providerStatusChallenge;
 }
 
 class _AppLocalizationsDelegate

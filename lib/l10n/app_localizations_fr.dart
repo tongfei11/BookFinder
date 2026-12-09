@@ -1326,4 +1326,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get sortSizeSmallest => 'Taille (croissante)';
+
+  @override
+  String get bookLanguageLabel => 'Langue';
+
+  @override
+  String get providerStatusChallenge => 'Vérifier';
 }

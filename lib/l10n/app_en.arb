@@ -1757,5 +1757,13 @@
   "sortSizeSmallest": "Size (smallest)",
   "@sortSizeSmallest": {
     "description": "Sort download history by smallest file size"
+  },
+  "bookLanguageLabel": "Language",
+  "@bookLanguageLabel": {
+    "description": "Metadata field label for a book's language on book cards"
+  },
+  "providerStatusChallenge": "Verify",
+  "@providerStatusChallenge": {
+    "description": "Search provider status badge when browser/captcha verification is required"
   }
 }

@@ -1323,4 +1323,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sortSizeSmallest => 'Tamaño (menor a mayor)';
+
+  @override
+  String get bookLanguageLabel => 'Idioma';
+
+  @override
+  String get providerStatusChallenge => 'Verificar';
 }

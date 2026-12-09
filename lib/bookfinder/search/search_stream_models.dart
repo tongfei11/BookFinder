@@ -8,6 +8,7 @@ enum ProviderSearchPhase {
   completed,
   failed,
   rateLimited,
+  challengeRequired,
 }
 
 /// Snapshot of a single provider's search progress/result.
@@ -19,6 +20,7 @@ class ProviderSearchStatus {
     this.resultCount = 0,
     this.error,
     this.retryAfter,
+    this.blockedUrl,
   });
 
   final String providerId;
@@ -27,11 +29,13 @@ class ProviderSearchStatus {
   final int resultCount;
   final Object? error;
   final Duration? retryAfter;
+  final String? blockedUrl;
 
   bool get isDone =>
       phase == ProviderSearchPhase.completed ||
       phase == ProviderSearchPhase.failed ||
-      phase == ProviderSearchPhase.rateLimited;
+      phase == ProviderSearchPhase.rateLimited ||
+      phase == ProviderSearchPhase.challengeRequired;
 }
 
 /// Incremental update emitted by `SearchManager.searchStream`.

@@ -18,6 +18,7 @@ import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/network_error.dart';
 import 'package:openlib/state/state.dart' as app_state;
 import 'package:openlib/ui/book_info_page.dart';
+import 'package:openlib/ui/challenge_solver_page.dart';
 import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
@@ -227,6 +228,35 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     _loadNextPage();
   }
 
+  void _resetSearchResults() {
+    setState(() {
+      _pageOneBooks.clear();
+      _extraPageBooks.clear();
+      _latestStreamUpdate = null;
+      _loadedPages = 0;
+      _einkPageIndex = 0;
+      _reachedEnd = false;
+      _paginationError = null;
+      _paginationErrorDismissed = false;
+    });
+  }
+
+  Future<void> _openManualChallenge(
+    String url,
+    app_state.SearchPageKey page1Key,
+  ) async {
+    final solved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChallengeSolverPage(url: url),
+      ),
+    );
+    if (solved == true && mounted) {
+      _resetSearchResults();
+      ref.invalidate(app_state.searchStreamProvider(page1Key));
+    }
+  }
+
   void _clearActiveFilters(app_state.SearchPageKey page1Key) {
     ref.read(app_state.selectedTypeState.notifier).state = 'All';
     ref.read(app_state.selectedSortState.notifier).state = 'Most Relevant';
@@ -240,16 +270,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     MyLibraryDb.instance.savePreference('filterFileType', 'All');
     MyLibraryDb.instance.savePreference('filterLanguage', 'All');
     MyLibraryDb.instance.savePreference('filterYear', 'All');
-    setState(() {
-      _pageOneBooks.clear();
-      _extraPageBooks.clear();
-      _latestStreamUpdate = null;
-      _loadedPages = 0;
-      _einkPageIndex = 0;
-      _reachedEnd = false;
-      _paginationError = null;
-      _paginationErrorDismissed = false;
-    });
+    _resetSearchResults();
     ref.invalidate(app_state.searchStreamProvider(page1Key));
   }
 
@@ -275,7 +296,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   Widget _buildProviderStatusChips(
     BuildContext context,
     AppLocalizations l10n,
-    SearchStreamUpdate? update, {
+    SearchStreamUpdate? update,
+    app_state.SearchPageKey page1Key, {
     bool einkMode = false,
   }) {
     if (update == null || update.providerStatuses.isEmpty) {
@@ -288,7 +310,13 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         runSpacing: 4,
         children: [
           for (final status in update.providerStatuses.values)
-            _providerChip(context, l10n, status, einkMode: einkMode),
+            _providerChip(
+              context,
+              l10n,
+              status,
+              page1Key,
+              einkMode: einkMode,
+            ),
         ],
       ),
     );
@@ -297,7 +325,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   Widget _providerChip(
     BuildContext context,
     AppLocalizations l10n,
-    ProviderSearchStatus status, {
+    ProviderSearchStatus status,
+    app_state.SearchPageKey page1Key, {
     bool einkMode = false,
   }) {
     final (IconData icon, Color color, String label) = switch (status.phase) {
@@ -321,13 +350,25 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
           einkMode ? Colors.black : Colors.amber.shade800,
           '${status.displayName} · ${l10n.providerStatusRateLimited(status.retryAfter?.inSeconds ?? 60)}',
         ),
+      ProviderSearchPhase.challengeRequired => (
+          Icons.verified_user_outlined,
+          einkMode ? Colors.black : Colors.deepOrange,
+          '${status.displayName} · ${l10n.providerStatusChallenge}',
+        ),
     };
 
-    return Container(
+    final radius = BorderRadius.circular(einkMode ? 4 : 12);
+    final blockedUrl = status.blockedUrl;
+    final canSolveManually =
+        status.phase == ProviderSearchPhase.challengeRequired &&
+            blockedUrl != null &&
+            blockedUrl.isNotEmpty;
+
+    final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: einkMode ? Colors.white : color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(einkMode ? 4 : 12),
+        borderRadius: radius,
         border: Border.all(
           color: einkMode ? Colors.black : color.withValues(alpha: 0.35),
           width: 1,
@@ -346,7 +387,21 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
               color: color,
             ),
           ),
+          if (canSolveManually) ...[
+            const SizedBox(width: 3),
+            Icon(Icons.open_in_new, size: 11, color: color),
+          ],
         ],
+      ),
+    );
+
+    if (!canSolveManually) return chip;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: () => _openManualChallenge(blockedUrl, page1Key),
+        child: chip,
       ),
     );
   }
@@ -491,7 +546,11 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                               ),
                             ),
                           _buildProviderStatusChips(
-                              context, l10n, _latestStreamUpdate ?? update),
+                            context,
+                            l10n,
+                            _latestStreamUpdate ?? update,
+                            page1Key,
+                          ),
                         ],
                       ),
                     ),
@@ -650,6 +709,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                     context,
                     l10n,
                     update,
+                    page1Key,
                     einkMode: einkMode,
                   ),
                 ],
@@ -662,16 +722,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             error: error,
             stackTrace: stackTrace,
             onRefresh: () {
-              setState(() {
-                _pageOneBooks.clear();
-                _extraPageBooks.clear();
-                _latestStreamUpdate = null;
-                _loadedPages = 0;
-                _einkPageIndex = 0;
-                _reachedEnd = false;
-                _paginationError = null;
-                _paginationErrorDismissed = false;
-              });
+              _resetSearchResults();
               // ignore: unused_result
               ref.refresh(app_state.searchStreamProvider(page1Key));
             },
@@ -771,6 +822,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 context,
                 l10n,
                 _latestStreamUpdate ?? update,
+                page1Key,
                 einkMode: true,
               ),
               const SizedBox(height: 8),
@@ -934,6 +986,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 context,
                 l10n,
                 update,
+                page1Key,
                 einkMode: einkMode,
               ),
             ],

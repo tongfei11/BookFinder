@@ -31,6 +31,7 @@ class WebviewChallengeSolver {
   WebviewChallengeSolver._();
 
   static final AppLogger _logger = AppLogger();
+  static Future<void> _solveQueue = Future<void>.value();
 
   /// Android uses flutter_inappwebview (and tests may override [_isMobile]).
   static bool get isSupported => _isMobile;
@@ -127,19 +128,47 @@ class WebviewChallengeSolver {
   static Future<String?> fetchHtmlAfterChallenge(
     String url, {
     Duration? timeout,
+    bool allowVisibleFallback = true,
   }) async {
     if (!isSupported) return null;
 
+    final previous = _solveQueue;
+    final turnDone = Completer<void>();
+    _solveQueue = turnDone.future;
+
+    try {
+      await previous;
+      return await _fetchHtmlAfterChallengeInternal(
+        url,
+        timeout: timeout,
+        allowVisibleFallback: allowVisibleFallback,
+      );
+    } finally {
+      if (!turnDone.isCompleted) turnDone.complete();
+    }
+  }
+
+  static Future<String?> _fetchHtmlAfterChallengeInternal(
+    String url, {
+    Duration? timeout,
+    bool allowVisibleFallback = true,
+  }) async {
+    final cached = ChallengeHtmlCache.get(url);
+    if (isUsableHtml(cached)) {
+      return cached;
+    }
+
     final effectiveTimeout = timeout ??
-        ((_isMobile && visibleSolverFallback != null)
-            ? const Duration(seconds: 12)
-            : const Duration(seconds: 60));
+        (_isMobile ? const Duration(seconds: 12) : const Duration(seconds: 60));
 
     final tryHeadless = guiEnabled && headlessEnabled && _isMobile;
     var html =
         tryHeadless ? await _solveHeadless(url, effectiveTimeout) : null;
 
-    if (html == null && _isMobile && visibleSolverFallback != null) {
+    if (html == null &&
+        allowVisibleFallback &&
+        _isMobile &&
+        visibleSolverFallback != null) {
       _logger.info('Headless solve failed, using visible fallback',
           tag: 'ChallengeSolver', metadata: {'url': url});
       html = await visibleSolverFallback!(url);
@@ -203,10 +232,9 @@ class WebviewChallengeSolver {
               return;
             }
             if (isChallengePage(title: title, bodySnippet: bodySnippet)) {
-              if (visibleSolverFallback != null &&
-                  hasInteractiveChallengeMarkers(bodySnippet)) {
+              if (hasInteractiveChallengeMarkers(bodySnippet)) {
                 _logger.info(
-                    'Interactive challenge detected in headless webview; escalating to visible solver',
+                    'Interactive challenge detected in headless webview; stopping headless attempt',
                     tag: 'ChallengeSolver',
                     metadata: {'url': url});
                 if (!completer.isCompleted) completer.complete(null);
@@ -252,10 +280,9 @@ class WebviewChallengeSolver {
               break;
             }
             if (isChallengePage(title: title, bodySnippet: bodySnippet)) {
-              if (visibleSolverFallback != null &&
-                  hasInteractiveChallengeMarkers(bodySnippet)) {
+              if (hasInteractiveChallengeMarkers(bodySnippet)) {
                 _logger.info(
-                    'Interactive challenge detected in headless webview; escalating to visible solver',
+                    'Interactive challenge detected in headless webview; stopping headless attempt',
                     tag: 'ChallengeSolver',
                     metadata: {'url': url});
                 if (!completer.isCompleted) completer.complete(null);

@@ -392,5 +392,7 @@
   "sortTitleZA": "书名（Z-A）",
   "sortAuthorAZ": "作者（A-Z）",
   "sortSizeLargest": "文件大小（从大到小）",
-  "sortSizeSmallest": "文件大小（从小到大）"
+  "sortSizeSmallest": "文件大小（从小到大）",
+  "bookLanguageLabel": "语言",
+  "providerStatusChallenge": "需验证"
 }

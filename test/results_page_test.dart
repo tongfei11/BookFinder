@@ -364,4 +364,70 @@ void main() {
     expect(find.text('Z-Library Stream Book'), findsOneWidget);
     expect(find.text('Anna Stream Book'), findsOneWidget);
   });
+
+  testWidgets('renders clickable challengeRequired chips instead of 0 results in Chinese locale',
+      (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        resultCoverProvider.overrideWith((ref, url) async => null),
+        searchProvider.overrideWith((ref, key) async => []),
+        searchStreamProvider.overrideWith((ref, key) => Stream.value(
+              SearchStreamUpdate(
+                books: [
+                  BookData(
+                    title: '活着',
+                    author: '余华',
+                    link: 'https://z.example/book/1',
+                    md5: '123',
+                    source: 'Z-Library',
+                  ),
+                ],
+                providerStatuses: const {
+                  'zlibrary': ProviderSearchStatus(
+                    providerId: 'zlibrary',
+                    displayName: 'Z-Library',
+                    phase: ProviderSearchPhase.completed,
+                    resultCount: 1,
+                  ),
+                  'welib': ProviderSearchStatus(
+                    providerId: 'welib',
+                    displayName: 'WeLib',
+                    phase: ProviderSearchPhase.challengeRequired,
+                    blockedUrl: 'https://welib.org/search?q=%E4%BD%99%E5%8D%8E',
+                  ),
+                  'annasArchive': ProviderSearchStatus(
+                    providerId: 'annasArchive',
+                    displayName: "Anna's Archive",
+                    phase: ProviderSearchPhase.challengeRequired,
+                    blockedUrl: 'https://annas-archive.gl/search?q=%E4%BD%99%E5%8D%8E',
+                  ),
+                },
+                failedProviders: const ['WeLib', "Anna's Archive"],
+                isComplete: true,
+                resultSource: 'Z-Library',
+              ),
+            )),
+      ],
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const ResultPage(searchQuery: '余华'),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('WeLib · 需验证'), findsOneWidget);
+    expect(find.text("Anna's Archive · 需验证"), findsOneWidget);
+    expect(find.text('WeLib · 0 条'), findsNothing);
+    expect(find.byIcon(Icons.verified_user_outlined), findsNWidgets(2));
+    expect(find.text('语言: 未知'), findsOneWidget);
+    final welibInkWell = find.ancestor(
+      of: find.text('WeLib · 需验证'),
+      matching: find.byType(InkWell),
+    );
+    expect(welibInkWell, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

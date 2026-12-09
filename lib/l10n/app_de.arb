@@ -442,5 +442,7 @@
   "sortTitleZA": "Titel (Z-A)",
   "sortAuthorAZ": "Autor (A-Z)",
   "sortSizeLargest": "Größe (absteigend)",
-  "sortSizeSmallest": "Größe (aufsteigend)"
+  "sortSizeSmallest": "Größe (aufsteigend)",
+  "bookLanguageLabel": "Sprache",
+  "providerStatusChallenge": "Prüfen"
 }

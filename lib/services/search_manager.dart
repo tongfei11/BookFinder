@@ -23,6 +23,7 @@ import 'package:openlib/services/database.dart';
 import 'package:openlib/services/diamwall_solver.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/logger.dart';
+import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
 
 export 'package:openlib/bookfinder/account/download_refusal.dart';
@@ -71,6 +72,10 @@ class SearchQuery {
   /// cleanly after the primary query succeeds without rate limiting.
   final bool syncTraditionalSimplified;
 
+  /// Controls whether blocked sources may escalate to a full-screen visible
+  /// WebView fallback during search.
+  final bool allowVisibleFallback;
+
   const SearchQuery({
     required this.text,
     this.content = '',
@@ -84,6 +89,7 @@ class SearchQuery {
     this.page = 1,
     this.source,
     this.syncTraditionalSimplified = false,
+    this.allowVisibleFallback = true,
   });
 
   SearchQuery copyWith({
@@ -91,6 +97,7 @@ class SearchQuery {
     int? page,
     SearchProviderId? source,
     bool? syncTraditionalSimplified,
+    bool? allowVisibleFallback,
   }) {
     return SearchQuery(
       text: text ?? this.text,
@@ -106,6 +113,8 @@ class SearchQuery {
       source: source ?? this.source,
       syncTraditionalSimplified:
           syncTraditionalSimplified ?? this.syncTraditionalSimplified,
+      allowVisibleFallback:
+          allowVisibleFallback ?? this.allowVisibleFallback,
     );
   }
 
@@ -145,6 +154,7 @@ class AnnasArchiveProvider implements SearchProvider {
       publisher: query.publisher,
       enableFilters: query.filtersEnabled,
       page: query.page,
+      allowVisibleFallback: query.allowVisibleFallback,
     );
   }
 }
@@ -174,6 +184,14 @@ class LibgenProvider implements SearchProvider {
   final List<String>? _mirrors;
   final MirrorCircuitBreaker _breaker;
   final AppLogger _logger = AppLogger();
+
+  /// Diagnostic flags from the most recent [search] call so callers like
+  /// [SearchManager] can distinguish a Cloudflare challenge or network
+  /// failure from a genuine 0-result query while keeping [search] itself
+  /// returning `[]`.
+  bool lastSearchBlocked = false;
+  bool lastSearchFailed = false;
+  String? lastBlockedUrl;
 
   @override
   SearchProviderId get id => SearchProviderId.libgen;
@@ -1529,6 +1547,14 @@ class WelibProvider implements SearchProvider {
   final MirrorCircuitBreaker _breaker;
   final AppLogger _logger = AppLogger();
 
+  /// Diagnostic flags from the most recent [search] call so callers like
+  /// [SearchManager] can distinguish a Cloudflare challenge or network
+  /// failure from a genuine 0-result query while keeping [search] itself
+  /// returning `[]`.
+  bool lastSearchBlocked = false;
+  bool lastSearchFailed = false;
+  String? lastBlockedUrl;
+
   @override
   SearchProviderId get id => SearchProviderId.welib;
 
@@ -1543,6 +1569,10 @@ class WelibProvider implements SearchProvider {
 
   @override
   Future<List<BookData>> search(SearchQuery query) async {
+    lastSearchBlocked = false;
+    lastSearchFailed = false;
+    lastBlockedUrl = null;
+
     if (_breaker.isProviderRateLimited(MirrorService.welib)) {
       throw ProviderRateLimitException(
         service: MirrorService.welib,
@@ -1554,18 +1584,24 @@ class WelibProvider implements SearchProvider {
 
     final mirrors = _mirrors ?? await _resolveMirrors();
     if (mirrors.isEmpty) {
+      lastSearchFailed = true;
       _logger.warning('No attemptable WeLib mirror; not searching',
           tag: 'WelibProvider');
       return const [];
     }
 
+    bool anySucceeded = false;
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       if (_breaker.isOpen(MirrorService.welib, hostKey)) {
         continue;
       }
       try {
-        final page = await _fetchPage('$mirror/search${_queryString(query)}');
+        final searchUrl = '$mirror/search${_queryString(query)}';
+        final page = await _fetchPage(
+          searchUrl,
+          allowVisibleFallback: query.allowVisibleFallback,
+        );
         if (page.status == 429) {
           throw ProviderRateLimitException(
             service: MirrorService.welib,
@@ -1574,8 +1610,14 @@ class WelibProvider implements SearchProvider {
             mirrorUrl: mirror,
           );
         }
+        if (page.challengeBlocked) {
+          lastSearchBlocked = true;
+          lastBlockedUrl ??= searchUrl;
+          continue;
+        }
         final html = page.html;
         if (html == null) continue;
+        anySucceeded = true;
         _breaker.recordSuccess(MirrorService.welib, hostKey);
         final books = parseResults(html, mirror);
         if (books.isNotEmpty) return books;
@@ -1592,6 +1634,9 @@ class WelibProvider implements SearchProvider {
         _logger.warning('WeLib mirror failed, trying next',
             tag: 'WelibProvider', error: e, metadata: {'mirror': mirror});
       }
+    }
+    if (!anySucceeded && !lastSearchBlocked) {
+      lastSearchFailed = true;
     }
     _logger.warning('All WeLib mirrors failed for this search',
         tag: 'WelibProvider');
@@ -1610,8 +1655,8 @@ class WelibProvider implements SearchProvider {
 
   /// [_fetchHtml] with the HTTP status kept, so a caller can tell a rate
   /// limit (429) apart from a page that simply carried no link.
-  Future<({String? html, int? status, String? retryAfter})> _fetchPage(
-      String url) async {
+  Future<({String? html, int? status, String? retryAfter, bool challengeBlocked})>
+      _fetchPage(String url, {bool allowVisibleFallback = true}) async {
     // A page the solver already captured in a real browser is the best
     // possible answer for exactly this URL - and skipping the request
     // avoids a fresh 403 round trip and another solve. (Same policy as
@@ -1620,7 +1665,12 @@ class WelibProvider implements SearchProvider {
     if (cached != null) {
       _logger.debug('Using cached challenge HTML',
           tag: 'WelibProvider', metadata: {'url': url});
-      return (html: cached, status: 200, retryAfter: null);
+      return (
+        html: cached,
+        status: 200,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
     }
 
     final acceptAnyStatus = Options(validateStatus: (_) => true);
@@ -1638,7 +1688,7 @@ class WelibProvider implements SearchProvider {
         );
       }
       _logger.warning('WeLib request failed', tag: 'WelibProvider', error: e);
-      return (html: null, status: null, retryAfter: null);
+      return (html: null, status: null, retryAfter: null, challengeBlocked: false);
     }
 
     final status = response.statusCode;
@@ -1649,7 +1699,12 @@ class WelibProvider implements SearchProvider {
         MirrorService.welib,
         retryAfterHeader: retryAfter,
       );
-      return (html: null, status: status, retryAfter: retryAfter);
+      return (
+        html: null,
+        status: status,
+        retryAfter: retryAfter,
+        challengeBlocked: false,
+      );
     }
     if (status == 517) {
       _breaker.recordFailure(
@@ -1657,23 +1712,38 @@ class WelibProvider implements SearchProvider {
         hostKey,
         reason: 'HTTP 517',
       );
-      return (html: null, status: status, retryAfter: null);
+      return (html: null, status: status, retryAfter: null, challengeBlocked: false);
     }
     if (!_isCloudflareChallenge(response, body)) {
       final ok = status != null && status >= 200 && status < 300;
-      return (html: ok ? body : null, status: status, retryAfter: null);
+      return (
+        html: ok ? body : null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
     }
 
     if (!WebviewChallengeSolver.isSupported) {
       _logger.warning('WeLib is Cloudflare-gated and no solver is available',
           tag: 'WelibProvider', metadata: {'url': url});
-      return (html: null, status: status, retryAfter: null);
+      return (
+        html: null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: true,
+      );
     }
-    final html = await WebviewChallengeSolver.fetchHtmlAfterChallenge(url);
+    final html = await WebviewChallengeSolver.fetchHtmlAfterChallenge(
+      url,
+      allowVisibleFallback: allowVisibleFallback,
+    );
+    final usable = WebviewChallengeSolver.isUsableHtml(html);
     return (
-      html: WebviewChallengeSolver.isUsableHtml(html) ? html : null,
+      html: usable ? html : null,
       status: status,
       retryAfter: null,
+      challengeBlocked: !usable,
     );
   }
 
@@ -2149,9 +2219,11 @@ class SearchManager {
       emit(isComplete: false);
 
       Object? explicitError;
+      final providerQuery =
+          query.source == null ? query.copyWith(allowVisibleFallback: false) : query;
 
       Future<void> runProvider(SearchProvider provider) async {
-        final primary = await _searchOne(provider, query, logger);
+        final primary = await _searchOne(provider, providerQuery, logger);
         if (primary.error != null) {
           final err = primary.error!;
           if (err is ProviderRateLimitException) {
@@ -2161,6 +2233,16 @@ class SearchManager {
               phase: ProviderSearchPhase.rateLimited,
               error: err,
               retryAfter: err.retryAfter,
+            );
+          } else if (err is NetworkError &&
+              err.type == NetworkErrorType.cloudflareBlock &&
+              err.blockedUrl != null) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.challengeRequired,
+              error: err,
+              blockedUrl: err.blockedUrl,
             );
           } else {
             statuses[provider.id.name] = ProviderSearchStatus(
@@ -2177,6 +2259,41 @@ class SearchManager {
           }
           emit(isComplete: false);
           return;
+        }
+
+        if (primary.books.isEmpty && provider is WelibProvider) {
+          if (provider.lastSearchBlocked) {
+            final err = NetworkError(
+              type: NetworkErrorType.cloudflareBlock,
+              userMessage: 'Access blocked by Cloudflare protection',
+              solution: 'Tap to verify in WebView.',
+              technicalDetails: 'WeLib Cloudflare challenge',
+              blockedUrl: provider.lastBlockedUrl,
+            );
+            failed.add(provider.displayName);
+            if (query.source != null) {
+              explicitError = err;
+              return;
+            }
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.challengeRequired,
+              error: err,
+              blockedUrl: provider.lastBlockedUrl,
+            );
+            emit(isComplete: false);
+            return;
+          } else if (provider.lastSearchFailed) {
+            failed.add(provider.displayName);
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.failed,
+            );
+            emit(isComplete: false);
+            return;
+          }
         }
 
         if (primary.books.isNotEmpty) {
@@ -2197,7 +2314,7 @@ class SearchManager {
         if (altQueryText != null && !_breaker.isProviderRateLimited(service)) {
           final altOutcome = await _searchOne(
             provider,
-            query.copyWith(text: altQueryText),
+            providerQuery.copyWith(text: altQueryText),
             logger,
           );
           if (altOutcome.error == null && altOutcome.books.isNotEmpty) {

@@ -271,7 +271,7 @@ class BookInfoCard extends ConsumerWidget {
                       ),
                       if (hideCovers) const SizedBox(height: 2),
                       Text(
-                        '${l10n.languageSetting}: ${language ?? l10n.unknown}',
+                        '${l10n.bookLanguageLabel}: ${language ?? l10n.unknown}',
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,

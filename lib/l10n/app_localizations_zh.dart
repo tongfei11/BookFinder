@@ -1267,4 +1267,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sortSizeSmallest => '文件大小（从小到大）';
+
+  @override
+  String get bookLanguageLabel => '语言';
+
+  @override
+  String get providerStatusChallenge => '需验证';
 }
