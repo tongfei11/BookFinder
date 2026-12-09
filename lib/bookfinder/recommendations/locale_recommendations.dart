@@ -105,6 +105,24 @@ const List<ChineseGenreItem> chineseCategories = [
     tag: 'douban:book_latest',
     icon: Icons.bookmarks_rounded,
   ),
+  ChineseGenreItem(
+    title: '番茄小说 · 男频热榜',
+    subtitle: '番茄小说男频高人气热门网文排行',
+    tag: 'fanqie:male_hot',
+    icon: Icons.whatshot_rounded,
+  ),
+  ChineseGenreItem(
+    title: '番茄小说 · 女频热榜',
+    subtitle: '番茄小说女频热门言情与口碑榜单',
+    tag: 'fanqie:female_hot',
+    icon: Icons.favorite_outline_rounded,
+  ),
+  ChineseGenreItem(
+    title: '番茄小说 · 完结热榜',
+    subtitle: '番茄小说已完结高人气作品，更易检索完整版',
+    tag: 'fanqie:finished_hot',
+    icon: Icons.task_alt_rounded,
+  ),
 ];
 
 /// Strips promotional parenthetical edition/adaptation notes from chart titles
@@ -380,39 +398,243 @@ Future<List<TrendingBookData>> fetchTrendingForLanguage(
   return merged;
 }
 
+const Duration _fanqieCacheTtl = Duration(minutes: 15);
+final Map<String, ({String title, String? author})> _fanqiePageMetaCache = {};
+final Map<String, ({DateTime fetchedAt, List<TrendingBookData> items})>
+    _fanqieCategoryCache = {};
+
+const Map<String, String> _fanqieSlugQueries = {
+  'male_hot':
+      'gender=1&category_id=-1&creation_status=-1&word_count=-1&book_type=-1&sort=0',
+  'female_hot':
+      'gender=0&category_id=-1&creation_status=-1&word_count=-1&book_type=-1&sort=0',
+  'finished_hot':
+      'gender=-1&category_id=-1&creation_status=0&word_count=-1&book_type=-1&sort=0',
+};
+
+String _decodeBasicHtmlEntities(String text) {
+  return text
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&apos;', "'")
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>');
+}
+
+bool _hasPuaChars(String text) => RegExp(r'[\uE000-\uF8FF]').hasMatch(text);
+
+/// Extracts `(bookId, cover)` pairs from Fanqie's library JSON endpoint.
+/// Note: `book_name` and `author` in that JSON carry PUA font obfuscation, so
+/// plaintext metadata is resolved separately from `/page/<bookId>`.
+List<({String bookId, String cover})> parseFanqieLibraryBookIds(
+    dynamic jsonPayload) {
+  final decoded = _decodeJsonObject(jsonPayload);
+  if (decoded == null) return const [];
+  final data = _decodeJsonObject(decoded['data']);
+  final rawBooks = data?['book_list'];
+  if (rawBooks is! List) return const [];
+
+  final items = <({String bookId, String cover})>[];
+  for (final raw in rawBooks) {
+    if (raw is! Map) continue;
+    final bookId = (raw['book_id'] ?? raw['bookId'])?.toString().trim() ?? '';
+    if (bookId.isEmpty) continue;
+    final cover =
+        _normalizeCoverUrl((raw['thumb_url'] ?? raw['thumbUrl'])?.toString());
+    items.add((bookId: bookId, cover: cover));
+  }
+  return items;
+}
+
+/// Extracts plaintext title and optional author from a Fanqie `/page/<bookId>`
+/// HTML page, rejecting obfuscated (PUA) or generic site titles.
+({String title, String? author})? parseFanqieBookPageMeta(String html) {
+  final titleMatch =
+      RegExp(r'<title>(.*?)</title>', caseSensitive: false, dotAll: true)
+          .firstMatch(html);
+  if (titleMatch == null) return null;
+
+  var title = _decodeBasicHtmlEntities(titleMatch.group(1) ?? '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  title = title
+      .replaceFirst(RegExp(r'完整版在线免费阅读.*$'), '')
+      .replaceFirst(RegExp(r'在线免费阅读.*$'), '')
+      .replaceFirst(RegExp(r'最新章节.*$'), '')
+      .replaceFirst(RegExp(r'_[^_]*番茄小说官网$'), '')
+      .replaceFirst(RegExp(r'_番茄小说官网$'), '')
+      .trim();
+
+  if (title.isEmpty ||
+      title == '番茄小说官网' ||
+      title == '小说排行榜' ||
+      _hasPuaChars(title)) {
+    return null;
+  }
+
+  String? author;
+  final authorMatch = RegExp(
+    r'<span[^>]*class="[^"]*author-name-text[^"]*"[^>]*>([^<]+)<',
+    caseSensitive: false,
+  ).firstMatch(html);
+  if (authorMatch != null) {
+    final cleanedAuthor = _decodeBasicHtmlEntities(authorMatch.group(1) ?? '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleanedAuthor.isNotEmpty && !_hasPuaChars(cleanedAuthor)) {
+      author = cleanedAuthor;
+    }
+  }
+
+  return (title: title, author: author);
+}
+
+Future<({String title, String? author})?> _fetchFanqieBookMeta(
+  Dio client,
+  String bookId, {
+  required bool useCache,
+}) async {
+  if (useCache) {
+    final cached = _fanqiePageMetaCache[bookId];
+    if (cached != null) return cached;
+  }
+  try {
+    final response = await client.get<dynamic>(
+      'https://fanqienovel.com/page/$bookId',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (response.statusCode != 200 || response.data == null) {
+      return null;
+    }
+    final meta = parseFanqieBookPageMeta(response.data.toString());
+    if (meta != null && useCache) {
+      _fanqiePageMetaCache[bookId] = meta;
+    }
+    return meta;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Fetches a Fanqie Novel chart (`male_hot`, `female_hot`, `finished_hot`),
+/// resolving plaintext metadata from `/page/<bookId>` in bounded concurrency.
+Future<List<TrendingBookData>> fetchFanqieRanking(
+  String slug, {
+  int count = 18,
+  Dio? dio,
+  bool bypassCache = false,
+}) async {
+  final cleanSlug = slug.trim();
+  final query = _fanqieSlugQueries[cleanSlug];
+  if (query == null) return const [];
+
+  final useCache = dio == null && !bypassCache;
+  if (useCache) {
+    final cached = _fanqieCategoryCache[cleanSlug];
+    if (cached != null &&
+        DateTime.now().difference(cached.fetchedAt) < _fanqieCacheTtl) {
+      return cached.items;
+    }
+  }
+
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final listResp = await client.get<dynamic>(
+      'https://fanqienovel.com/api/author/library/book_list/v0/?page_count=$count&page_index=0&$query',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (listResp.statusCode != 200 || listResp.data == null) {
+      return const [];
+    }
+
+    final entries = parseFanqieLibraryBookIds(listResp.data);
+    if (entries.isEmpty) return const [];
+
+    const chunkSize = 4;
+    final metas =
+        List<({String title, String? author})?>.filled(entries.length, null);
+    for (var start = 0; start < entries.length; start += chunkSize) {
+      final end = (start + chunkSize > entries.length)
+          ? entries.length
+          : start + chunkSize;
+      await Future.wait([
+        for (var i = start; i < end; i++)
+          () async {
+            metas[i] = await _fetchFanqieBookMeta(
+              client,
+              entries[i].bookId,
+              useCache: useCache,
+            );
+          }(),
+      ]);
+    }
+
+    final results = <TrendingBookData>[];
+    for (var i = 0; i < entries.length; i++) {
+      final meta = metas[i];
+      if (meta == null) continue;
+      results.add(TrendingBookData(
+        title: meta.title,
+        thumbnail: entries[i].cover,
+        author: meta.author,
+        searchQuery: cleanBookSearchTitle(meta.title),
+        coverHeaders: _browserHeaders,
+      ));
+    }
+
+    if (useCache && results.isNotEmpty) {
+      _fanqieCategoryCache[cleanSlug] =
+          (fetchedAt: DateTime.now(), items: results);
+    }
+    return results;
+  } catch (e) {
+    AppLogger().warning(
+      'Fanqie recommendation fetch failed',
+      tag: 'Recommendations',
+      metadata: {'slug': cleanSlug, 'error': '$e'},
+    );
+    return const [];
+  }
+}
+
+List<CategoryBookData> _toCategoryBooks(List<TrendingBookData> items) {
+  return [
+    for (final b in items)
+      CategoryBookData(
+        title: b.title,
+        thumbnail: b.thumbnail,
+        link: '',
+        author: b.author,
+        searchQuery: b.searchQuery,
+        coverHeaders: b.coverHeaders,
+      ),
+  ];
+}
+
 Future<List<CategoryBookData>> fetchCategoryForTag(
   String tag, {
   Dio? dio,
 }) async {
   if (tag.startsWith('weread:')) {
     final slug = tag.substring('weread:'.length);
-    final items = await fetchWeReadCategory(slug, dio: dio);
-    return [
-      for (final b in items)
-        CategoryBookData(
-          title: b.title,
-          thumbnail: b.thumbnail,
-          link: '',
-          author: b.author,
-          searchQuery: b.searchQuery,
-          coverHeaders: b.coverHeaders,
-        ),
-    ];
+    return _toCategoryBooks(await fetchWeReadCategory(slug, dio: dio));
   }
   if (tag.startsWith('douban:')) {
     final slug = tag.substring('douban:'.length);
-    final items = await fetchDoubanCollection(slug, count: 30, dio: dio);
-    return [
-      for (final b in items)
-        CategoryBookData(
-          title: b.title,
-          thumbnail: b.thumbnail,
-          link: '',
-          author: b.author,
-          searchQuery: b.searchQuery,
-          coverHeaders: b.coverHeaders,
-        ),
-    ];
+    return _toCategoryBooks(
+      await fetchDoubanCollection(slug, count: 30, dio: dio),
+    );
+  }
+  if (tag.startsWith('fanqie:')) {
+    final slug = tag.substring('fanqie:'.length);
+    return _toCategoryBooks(await fetchFanqieRanking(slug, dio: dio));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
 }

@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
@@ -440,6 +441,201 @@ void main() {
       expect(
         await manager.enabledUrls(MirrorService.zlibrary),
         [fwUrl, slowUrl],
+      );
+    });
+  });
+
+  group('Fanqie Novel categories', () {
+    test('chineseCategories exposes male, female, and finished Fanqie charts',
+        () {
+      final tags = chineseCategories.map((c) => c.tag).toList();
+      expect(tags, containsAll([
+        'fanqie:male_hot',
+        'fanqie:female_hot',
+        'fanqie:finished_hot',
+      ]));
+    });
+
+    test('parseFanqieLibraryBookIds upgrades http covers and extracts ids', () {
+      final entries = parseFanqieLibraryBookIds({
+        'code': 0,
+        'data': {
+          'book_list': [
+            {
+              'book_id': '7665193065501445145',
+              'book_name': '\uE522\uE42B\uE4C4',
+              'thumb_url': 'http://p3-reading-sign.fqnovelpic.com/a.jpg',
+            },
+            {
+              'bookId': '7617740782291651646',
+              'thumbUrl': 'https://p3-reading-sign.fqnovelpic.com/b.jpg',
+            },
+          ],
+        },
+      });
+      expect(entries, hasLength(2));
+      expect(entries[0].bookId, '7665193065501445145');
+      expect(entries[0].cover, 'https://p3-reading-sign.fqnovelpic.com/a.jpg');
+      expect(entries[1].bookId, '7617740782291651646');
+      expect(entries[1].cover, 'https://p3-reading-sign.fqnovelpic.com/b.jpg');
+    });
+
+    test(
+        'parseFanqieBookPageMeta strips suffixes cleanly and rejects PUA/generic titles',
+        () {
+      const normalHtml = '''
+<html><head>
+<title>星际_重燃完整版在线免费阅读_星际_重燃小说_番茄小说官网</title>
+</head><body>
+<span class="author-name-text">天蚕土豆</span>
+</body></html>
+''';
+      final normal = parseFanqieBookPageMeta(normalHtml);
+      expect(normal, isNotNull);
+      expect(normal!.title, '星际_重燃');
+      expect(normal.author, '天蚕土豆');
+
+      const genericHtml =
+          '<html><head><title>番茄小说官网</title></head><body></body></html>';
+      expect(parseFanqieBookPageMeta(genericHtml), isNull);
+
+      const rankHtml =
+          '<html><head><title>小说排行榜_番茄小说官网</title></head><body></body></html>';
+      expect(parseFanqieBookPageMeta(rankHtml), isNull);
+
+      const puaHtml = '''
+<html><head>
+<title>伪\uE4C2完整版在线免费阅读_番茄小说官网</title>
+</head><body></body></html>
+''';
+      expect(parseFanqieBookPageMeta(puaHtml), isNull);
+    });
+
+    test(
+        'fetchCategoryForTag resolves fanqie:male_hot preserving order & skipping failed pages while fetchTrendingForLanguage avoids fanqienovel.com',
+        () async {
+      final requestedUris = <Uri>[];
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requestedUris.add(options.uri);
+              final u = options.uri.toString();
+              if (u.contains('/api/author/library/book_list/v0/')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'code': 0,
+                    'data': {
+                      'book_list': [
+                        {
+                          'book_id': '101',
+                          'book_name': '\uE001',
+                          'thumb_url': 'http://img.fqnovel.com/101.jpg',
+                        },
+                        {
+                          'book_id': '102',
+                          'book_name': '\uE002',
+                          'thumb_url': 'http://img.fqnovel.com/102.jpg',
+                        },
+                        {
+                          'book_id': '103',
+                          'book_name': '\uE003',
+                          'thumb_url': 'https://img.fqnovel.com/103.jpg',
+                        },
+                      ],
+                    },
+                  }),
+                ));
+                return;
+              }
+              if (u.endsWith('/page/101')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data:
+                      '<title>神通者完整版在线免费阅读_神通者小说_番茄小说官网</title><span class="author-name-text">天蚕土豆</span>',
+                ));
+                return;
+              }
+              if (u.endsWith('/page/102')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 500,
+                  data: 'error',
+                ));
+                return;
+              }
+              if (u.endsWith('/page/103')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data:
+                      '<title>深空彼岸（精校版）完整版在线免费阅读_番茄小说官网</title><span class="author-name-text">辰东</span>',
+                ));
+                return;
+              }
+              if (u.contains('weread.qq.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'books': [
+                      {
+                        'bookInfo': {
+                          'title': '三体',
+                          'author': '刘慈欣',
+                          'cover': 'https://cdn.weread.qq.com/santi.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              if (u.contains('m.douban.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'subject_collection_items': [
+                      {
+                        'title': '活着',
+                        'info': '余华 / 作家出版社',
+                        'cover': {
+                          'url': 'https://img9.doubanio.com/s1.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 404,
+                data: '',
+              ));
+            },
+          ),
+        );
+
+      final books = await fetchCategoryForTag('fanqie:male_hot', dio: fakeDio);
+      expect(books, hasLength(2));
+      expect(books[0].title, '神通者');
+      expect(books[0].author, '天蚕土豆');
+      expect(books[0].thumbnail, 'https://img.fqnovel.com/101.jpg');
+      expect(books[0].coverHeaders?['User-Agent'], contains('Mozilla/'));
+      expect(books[1].title, '深空彼岸（精校版）');
+      expect(books[1].searchQuery, '深空彼岸');
+
+      requestedUris.clear();
+      final trending = await fetchTrendingForLanguage('zh', dio: fakeDio);
+      expect(trending, isNotEmpty);
+      expect(
+        requestedUris.any((u) => u.host.contains('fanqienovel.com')),
+        isFalse,
       );
     });
   });
