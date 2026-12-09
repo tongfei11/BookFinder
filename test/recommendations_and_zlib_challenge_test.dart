@@ -281,20 +281,24 @@ void main() {
       expect(weread.single.title, '三体全集（全三册）');
       expect(weread.single.searchQuery, '三体全集');
       expect(weread.single.author, '刘慈欣');
+      expect(weread.single.coverHeaders?['User-Agent'], contains('Mozilla/'));
 
       final douban = parseDoubanCollection({
         'subject_collection_items': [
           {
             'title': '活着',
             'info': '余华 / 作家出版社 / 2012-8',
-            'cover': {'url': 'https://img9.doubanio.com/view/subject/l/public/s1.jpg'},
+            'cover': {'url': 'http://img9.doubanio.com/view/subject/l/public/s1.jpg'},
           },
         ],
       });
       expect(douban, hasLength(1));
       expect(douban.single.title, '活着');
       expect(douban.single.author, '余华');
+      expect(douban.single.thumbnail,
+          'https://img9.doubanio.com/view/subject/l/public/s1.jpg');
       expect(douban.single.coverHeaders?['Referer'], 'https://book.douban.com/');
+      expect(douban.single.coverHeaders?['User-Agent'], contains('Mozilla/'));
 
       final ol = parseOpenLibraryTrendingJson({
         'works': [

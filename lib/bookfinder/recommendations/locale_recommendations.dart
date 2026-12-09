@@ -18,14 +18,27 @@ import 'package:openlib/services/goodreads.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/open_library.dart';
 
+const String _browserUserAgent =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/125.0 Safari/537.36';
+
 const Map<String, String> _doubanCoverHeaders = {
   'Referer': 'https://book.douban.com/',
+  'User-Agent': _browserUserAgent,
 };
 
 const Map<String, String> _browserHeaders = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+  'User-Agent': _browserUserAgent,
 };
+
+String _normalizeCoverUrl(String? raw) {
+  final trimmed = raw?.trim() ?? '';
+  if (trimmed.isEmpty) return '';
+  if (trimmed.startsWith('http://')) {
+    return 'https://${trimmed.substring('http://'.length)}';
+  }
+  return trimmed;
+}
 
 /// Descriptive category item for Chinese (`zh*`) home genre listings.
 @immutable
@@ -142,12 +155,13 @@ List<TrendingBookData> parseWeReadBookList(dynamic jsonPayload) {
     final title = info['title']?.toString().trim() ?? '';
     if (title.isEmpty) continue;
     final author = info['author']?.toString().trim();
-    final cover = info['cover']?.toString().trim() ?? '';
+    final cover = _normalizeCoverUrl(info['cover']?.toString());
     results.add(TrendingBookData(
       title: title,
       thumbnail: cover,
       author: (author == null || author.isEmpty) ? null : author,
       searchQuery: cleanBookSearchTitle(title),
+      coverHeaders: _browserHeaders,
     ));
   }
   return results;
@@ -165,8 +179,9 @@ List<TrendingBookData> parseDoubanCollection(dynamic jsonPayload) {
     final title = item['title']?.toString().trim() ?? '';
     if (title.isEmpty) continue;
     final coverMap = item['cover'];
-    final coverUrl =
-        coverMap is Map ? (coverMap['url']?.toString().trim() ?? '') : '';
+    final coverUrl = coverMap is Map
+        ? _normalizeCoverUrl(coverMap['url']?.toString())
+        : '';
     final infoStr = item['info']?.toString().trim() ?? '';
     final author = infoStr.isNotEmpty
         ? infoStr.split('/').first.trim()
@@ -380,6 +395,7 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
           link: '',
           author: b.author,
           searchQuery: b.searchQuery,
+          coverHeaders: b.coverHeaders,
         ),
     ];
   }
