@@ -802,10 +802,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mirrorZlibSubtitle => 'Зеркала DiamWall решаются в фоне';
 
   @override
-  String get mirrorWelibSubtitle =>
-      'Поиск за Cloudflare, открытые страницы книг';
-
-  @override
   String get mirrorAnnasSubtitle => 'Чтение, описания и загрузки';
 
   @override
@@ -1329,4 +1325,32 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get providerKgbookSubtitle =>
       'Современные китайские книги без входа (прямые EPUB/PDF)';
+
+  @override
+  String downloadWaitingQueueSeconds(int seconds) {
+    return 'Ожидание в очереди ($seconds с)...';
+  }
+
+  @override
+  String get waitInBackground => 'Ждать в фоне';
+
+  @override
+  String waitInBackgroundBanner(int seconds) {
+    return 'Проверено · Ожидание (~$seconds с). Можно продолжить в фоне.';
+  }
+
+  @override
+  String get waitInBackgroundBannerUnknown =>
+      'Проверено · Ожидание ссылки. Можно продолжить в фоне.';
+
+  @override
+  String get backgroundWaitResumed => 'Ожидание продолжено в фоне';
+
+  @override
+  String downloadQueueWaiting(int seconds) {
+    return 'Waiting ${seconds}s — you can keep browsing';
+  }
+
+  @override
+  String get downloadWaitInBackground => 'Wait in background';
 }

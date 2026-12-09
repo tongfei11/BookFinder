@@ -808,10 +808,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'DiamWall-Spiegel werden im Hintergrund gelöst';
 
   @override
-  String get mirrorWelibSubtitle =>
-      'Cloudflare-geschützte Suche, offene Buchseiten';
-
-  @override
   String get mirrorAnnasSubtitle => 'Lesen, Details und Downloads';
 
   @override
@@ -1341,4 +1337,32 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get providerKgbookSubtitle =>
       'Moderne chinesische Bücher ohne Login (EPUB/PDF direkt)';
+
+  @override
+  String downloadWaitingQueueSeconds(int seconds) {
+    return 'Warteschlange (${seconds}s)...';
+  }
+
+  @override
+  String get waitInBackground => 'Im Hintergrund warten';
+
+  @override
+  String waitInBackgroundBanner(int seconds) {
+    return 'Verifiziert · Warteschlange (~${seconds}s). Sie können im Hintergrund warten.';
+  }
+
+  @override
+  String get waitInBackgroundBannerUnknown =>
+      'Verifiziert · Warte auf Download-Link. Sie können im Hintergrund warten.';
+
+  @override
+  String get backgroundWaitResumed => 'Wartezeit läuft im Hintergrund weiter';
+
+  @override
+  String downloadQueueWaiting(int seconds) {
+    return 'Waiting ${seconds}s — you can keep browsing';
+  }
+
+  @override
+  String get downloadWaitInBackground => 'Wait in background';
 }

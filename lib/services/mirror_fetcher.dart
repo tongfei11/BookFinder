@@ -1,114 +1,154 @@
-// Dart imports:
 import 'dart:async';
+import 'dart:convert';
 
-// Package imports:
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-
-// Project imports:
-import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/platform_utils.dart';
 
-/// Service to fetch mirror links in the background without showing UI
+/// A missing link during Anna's queue is a pending result, not a failure.
+class MirrorPageState {
+  const MirrorPageState(this.links, this.seconds, this.challenge);
+  final List<String> links;
+  final int? seconds;
+  final bool challenge;
+
+  factory MirrorPageState.decode(dynamic value) {
+    final data = value is String ? jsonDecode(value) : value;
+    if (data is! Map) return const MirrorPageState([], null, false);
+    final links =
+        (data['links'] as List? ?? []).whereType<String>().where((link) {
+      final uri = Uri.tryParse(link);
+      return uri != null &&
+          uri.host.isNotEmpty &&
+          (uri.scheme == 'https' || uri.scheme == 'http');
+    }).toList();
+    final text = data['text'] as String? ?? '';
+    final match = RegExp(r'(\d+)\s*(?:seconds?|秒)', caseSensitive: false)
+        .firstMatch(text);
+    return MirrorPageState(
+        links,
+        match == null ? null : int.tryParse(match.group(1)!),
+        data['challenge'] == true);
+  }
+}
+
+/// Keeps the queue page alive while the user browses the app. It never opens UI.
 class MirrorFetcherService {
-  static final MirrorFetcherService _instance = MirrorFetcherService._internal();
+  static final MirrorFetcherService _instance =
+      MirrorFetcherService._internal();
   factory MirrorFetcherService() => _instance;
   MirrorFetcherService._internal();
 
-  final AppLogger _logger = AppLogger();
-
-  /// Fetch mirror links from the given URL in the background
-  /// Returns a list of mirror download links
-  Future<List<String>> fetchMirrors(String url) async {
-    _logger.info('Starting background mirror fetch', tag: 'MirrorFetcher', metadata: {'url': url});
-    
-    // On Linux, WebView is not supported - return empty to trigger manual download flow
-    if (PlatformUtils.isLinux) {
-      _logger.warning('WebView not supported on Linux, returning empty mirrors', tag: 'MirrorFetcher');
-      return [];
+  Future<List<String>> fetchMirrors(
+    String url, {
+    Future<dynamic>? cancelled,
+    InAppWebViewKeepAlive? session,
+    void Function(int seconds)? onWaiting,
+  }) async {
+    if (PlatformUtils.isLinux) return [];
+    final result = Completer<List<String>>();
+    HeadlessInAppWebView? view;
+    InAppWebViewController? controller;
+    Future<MirrorPageState> inspect() async {
+      if (controller == null) return const MirrorPageState([], null, false);
+      final value = await controller!.evaluateJavascript(source: r'''
+          (() => {
+            const slow = location.pathname.includes('/slow_download/');
+            const anchors = slow
+              ? document.querySelectorAll('p.mb-4.text-xl.font-bold a[href]')
+              : document.querySelectorAll('ul > li > a[href]');
+            return JSON.stringify({
+              links: Array.from(anchors, a => a.href),
+              text: document.body?.innerText || '',
+              challenge: !!document.querySelector('iframe[src*="challenges.cloudflare.com"], .cf-turnstile, .g-recaptcha')
+            });
+          })();
+        ''');
+      return MirrorPageState.decode(value);
     }
-    
-    final Completer<List<String>> completer = Completer<List<String>>();
-    final List<String> bookDownloadLinks = [];
 
     try {
-      // Create a headless webview to load the page
-      final headlessWebView = HeadlessInAppWebView(
-        initialUrlRequest: URLRequest(url: WebUri(url)),
-        onLoadStop: (controller, url) async {
-          if (url == null) {
-            _logger.warning('URL is null in onLoadStop', tag: 'MirrorFetcher');
-            if (!completer.isCompleted) {
-              completer.complete([]);
-            }
-            return;
-          }
-          
-          _logger.debug('Page loaded successfully', tag: 'MirrorFetcher', metadata: {'url': url.toString()});
-          
-          try {
-            if (url.toString().contains("slow_download")) {
-              // For slow_download pages, extract the direct link
-              String query =
-                  """var paragraphTag=document.querySelector('p[class="mb-4 text-xl font-bold"]');var anchorTagHref=paragraphTag.querySelector('a').href;var url=()=>{return anchorTagHref};url();""";
-              String? mirrorLink = await controller.evaluateJavascript(source: query);
-              if (mirrorLink != null) {
-                bookDownloadLinks.add(mirrorLink);
-                _logger.info('Extracted slow_download link', tag: 'MirrorFetcher');
-              }
-            } else {
-              // For other mirror pages, extract all IPFS/mirror links
-              String query =
-                  """var ipfsLinkTags=document.querySelectorAll('ul>li>a');var ipfsLinks=[];var getIpfsLinks=()=>{ipfsLinkTags.forEach(e=>{ipfsLinks.push(e.href)});return ipfsLinks};getIpfsLinks();""";
-              List<dynamic> mirrorLinks =
-                  await controller.evaluateJavascript(source: query);
-              bookDownloadLinks.addAll(mirrorLinks.cast<String>());
-              _logger.info('Extracted mirror links', tag: 'MirrorFetcher', metadata: {'count': bookDownloadLinks.length});
-            }
-            
-            // Complete the future with the extracted links
-            if (!completer.isCompleted) {
-              completer.complete(bookDownloadLinks);
-            }
-          } catch (e) {
-            _logger.error('JavaScript evaluation error', tag: 'MirrorFetcher', error: e);
-            // Evaluation error, complete with empty list
-            if (!completer.isCompleted) {
-              completer.complete([]);
-            }
-          }
+      view = HeadlessInAppWebView(
+        keepAlive: session,
+        initialUrlRequest:
+            session == null ? URLRequest(url: WebUri(url)) : null,
+        onWebViewCreated: (value) => controller = value,
+        onLoadStop: (value, _) async {
+          controller = value;
         },
-        onReceivedError: (controller, request, error) {
-          _logger.error('WebView load error', tag: 'MirrorFetcher', error: error.description);
-          // Load error, complete with empty list
-          if (!completer.isCompleted) {
-            completer.complete([]);
+        onReceivedError: (_, request, error) {
+          if (request.isForMainFrame == true && !result.isCompleted) {
+            result.complete([]);
           }
         },
       );
-
-      // Run the headless webview
-      await headlessWebView.run();
-      _logger.debug('Headless webview started', tag: 'MirrorFetcher');
-
-      // Wait for the page to load and links to be extracted
-      // Maximum wait time of 15 seconds
-      final result = await completer.future.timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          _logger.warning('Mirror fetch timed out after 15 seconds', tag: 'MirrorFetcher');
-          return [];
-        },
+      if (cancelled != null) {
+        cancelled.then((_) {
+          if (!result.isCompleted) result.complete([]);
+        });
+      }
+      if (result.isCompleted) return [];
+      await view.run();
+      return await waitForMirrorLinks(
+        read: inspect,
+        cancelled: result.future,
+        onWaiting: onWaiting,
       );
-
-      // Dispose the headless webview
-      await headlessWebView.dispose();
-      _logger.debug('Headless webview disposed', tag: 'MirrorFetcher', metadata: {'mirrors_found': result.length});
-
-      return result;
-    } catch (e, stackTrace) {
-      _logger.error('Failed to fetch mirrors', tag: 'MirrorFetcher', error: e, stackTrace: stackTrace);
-      // Return empty list on error
+    } catch (_) {
       return [];
+    } finally {
+      if (!result.isCompleted) result.complete([]);
+      await view?.dispose();
+      if (session != null) {
+        await InAppWebViewController.disposeKeepAlive(session);
+      }
     }
+  }
+}
+
+/// Polls the live page, keeping empty queue results pending until ready.
+Future<List<String>> waitForMirrorLinks({
+  required Future<MirrorPageState> Function() read,
+  Future<dynamic>? cancelled,
+  void Function(int)? onWaiting,
+  Duration interval = const Duration(seconds: 3),
+  Duration timeout = const Duration(seconds: 120),
+}) async {
+  final result = Completer<List<String>>();
+  var reading = false;
+  int? lastSeconds;
+  void finish(List<String> links) {
+    if (!result.isCompleted) result.complete(links);
+  }
+
+  Future<void> poll() async {
+    if (reading || result.isCompleted) return;
+    reading = true;
+    try {
+      final state = await read();
+      if (result.isCompleted) return;
+      if (state.links.isNotEmpty) {
+        finish(state.links);
+      } else if (state.challenge) {
+        finish([]);
+      } else if (state.seconds != null && state.seconds != lastSeconds) {
+        lastSeconds = state.seconds;
+        onWaiting?.call(state.seconds!);
+      }
+    } catch (_) {
+      // Navigation can temporarily invalidate JavaScript; retry next tick.
+    } finally {
+      reading = false;
+    }
+  }
+
+  cancelled?.then((_) => finish([]));
+  final timer = Timer.periodic(interval, (_) => unawaited(poll()));
+  final deadline = Timer(timeout, () => finish([]));
+  try {
+    unawaited(poll());
+    return await result.future;
+  } finally {
+    timer.cancel();
+    deadline.cancel();
   }
 }

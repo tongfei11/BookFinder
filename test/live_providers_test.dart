@@ -170,28 +170,6 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 3)), skip: 'live network');
   });
 
-  group('welib end to end', () {
-    test('book page either parses or is reported as Cloudflare-gated',
-        () async {
-      final mirrors =
-          await InstanceManager().enabledUrls(MirrorService.welib, force: true);
-      expect(mirrors, isNotEmpty);
-
-      // Cloudflare fronts welib and fingerprints clients: a plain HTTP
-      // request from Dart is challenged even though the same URL passes
-      // in a browser. Two outcomes are therefore valid - the page parsed
-      // (a solver cleared it) or the provider reports null instead of
-      // fabricating data. Anything else is a bug.
-      final data = await WelibProvider()
-          .bookInfo('https://welib.org/md5/00f8a97a0e03ac203235b306e249aa76');
-
-      if (data != null) {
-        expect(data.title, isNotEmpty);
-        expect(data.format, isNotEmpty);
-      }
-    }, timeout: const Timeout(Duration(minutes: 2)), skip: 'live network');
-  });
-
   group('combined manager search', () {
     test('all enabled providers run with per-provider failures contained',
         () async {

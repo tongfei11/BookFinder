@@ -1540,12 +1540,6 @@ abstract class AppLocalizations {
   /// **'DiamWall mirrors solve headlessly'**
   String get mirrorZlibSubtitle;
 
-  /// Subtitle for WeLib section on mirrors page
-  ///
-  /// In en, this message translates to:
-  /// **'Cloudflare-gated search, open book pages'**
-  String get mirrorWelibSubtitle;
-
   /// Subtitle for Annas Archive section on mirrors page
   ///
   /// In en, this message translates to:
@@ -2487,6 +2481,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Modern Simplified Chinese books (no login, direct EPUB/PDF)'**
   String get providerKgbookSubtitle;
+
+  /// Status and button label when waiting in slow-download queue countdown
+  ///
+  /// In en, this message translates to:
+  /// **'Queueing ({seconds}s)...'**
+  String downloadWaitingQueueSeconds(int seconds);
+
+  /// Button to move Anna's Archive waitlist countdown back into background
+  ///
+  /// In en, this message translates to:
+  /// **'Wait in Background'**
+  String get waitInBackground;
+
+  /// Banner shown above WebView once CAPTCHA passes and countdown is known
+  ///
+  /// In en, this message translates to:
+  /// **'Verified · Queueing (~{seconds}s left). You can wait in background.'**
+  String waitInBackgroundBanner(int seconds);
+
+  /// Banner shown above WebView once waitlist page is detected without explicit seconds
+  ///
+  /// In en, this message translates to:
+  /// **'Verified · Waiting for download link. You can wait in background.'**
+  String get waitInBackgroundBannerUnknown;
+
+  /// Snackbar shown after handing a slow-download waitlist back to background
+  ///
+  /// In en, this message translates to:
+  /// **'Continuing waitlist in background'**
+  String get backgroundWaitResumed;
+
+  /// Queue countdown shown while download link is being prepared
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting {seconds}s — you can keep browsing'**
+  String downloadQueueWaiting(int seconds);
+
+  /// Continue the same download queue WebView session in the background
+  ///
+  /// In en, this message translates to:
+  /// **'Wait in background'**
+  String get downloadWaitInBackground;
 }
 
 class _AppLocalizationsDelegate

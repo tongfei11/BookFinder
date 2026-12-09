@@ -497,13 +497,11 @@ final searchProviderToggles = FutureProvider<Set<SearchProviderId>>(
 // Provider for Book Info Details
 //
 // Routes by URL through routeBookDetail: libgen detail pages
-// (ads.php?md5=), Z-Library /book/ pages, WeLib /md5/ pages, everything
-// else to Anna's Archive. The route comes from the open-slum.org
-// catalogue (which mirror belongs to which service), so it keeps working
-// when SLUM lists a mirror this build never shipped - a hardcoded host
-// list made every Z-Library result on a new mirror fail. Routing also
-// matters because handing a provider's URL to Anna's used to swap its
-// host for an AA mirror that does not carry the book (404 city).
+// Book detail routing sends LibGen URLs to LibgenService (ads.php?md5=),
+// Z-Library /book/ pages to ZlibraryProvider, Haodoo/KGbook to their
+// respective providers, and everything else to Anna's Archive. The route comes
+// from the open-slum.org catalogue (which mirror belongs to which service), so
+// it keeps working when SLUM lists a mirror this build never shipped.
 final bookInfoProvider =
     FutureProvider.family<BookInfoData, String>((ref, url) async {
   final route = await routeBookDetail(url);
@@ -518,12 +516,6 @@ final bookInfoProvider =
       final data = await ZlibraryProvider().bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this Z-Library book page');
-      }
-      return data;
-    case BookDetailRoute.welib:
-      final data = await WelibProvider().bookInfo(url);
-      if (data == null) {
-        throw Exception('Could not read this WeLib book page');
       }
       return data;
     case BookDetailRoute.haodoo:
@@ -636,8 +628,12 @@ final checkIdExists =
 /// cache tied to what is on screen.
 final resultCoverProvider =
     FutureProvider.family.autoDispose<String?, String>((ref, url) async {
-  if (!url.contains('ads.php?md5=')) return null;
-  return LibgenService().fetchCover(url);
+  final uri = Uri.tryParse(url);
+  if (uri != null && (uri.host == 'haodoo.net' || uri.host.endsWith('.haodoo.net'))) {
+    return (await HaodooProvider().bookInfo(url))?.thumbnail;
+  }
+  if (url.contains('ads.php?md5=')) return LibgenService().fetchCover(url);
+  return null;
 });
 
 final getBookByIdProvider =

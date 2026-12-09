@@ -48,14 +48,12 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   static const _serviceOrder = [
     MirrorService.libgen,
     MirrorService.zlibrary,
-    MirrorService.welib,
     MirrorService.annasArchive,
   ];
 
   static const _serviceTitles = {
     MirrorService.libgen: 'Library Genesis',
     MirrorService.zlibrary: 'Z-Library',
-    MirrorService.welib: 'WeLib',
     MirrorService.annasArchive: "Anna's Archive",
   };
 
@@ -65,8 +63,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         return l10n.mirrorLibgenSubtitle;
       case MirrorService.zlibrary:
         return l10n.mirrorZlibSubtitle;
-      case MirrorService.welib:
-        return l10n.mirrorWelibSubtitle;
       case MirrorService.annasArchive:
         return l10n.mirrorAnnasSubtitle;
     }

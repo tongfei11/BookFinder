@@ -1049,10 +1049,6 @@
   "@mirrorZlibSubtitle": {
     "description": "Subtitle for Z-Library section on mirrors page"
   },
-  "mirrorWelibSubtitle": "Cloudflare-gated search, open book pages",
-  "@mirrorWelibSubtitle": {
-    "description": "Subtitle for WeLib section on mirrors page"
-  },
   "mirrorAnnasSubtitle": "Reading, details and downloads",
   "@mirrorAnnasSubtitle": {
     "description": "Subtitle for Annas Archive section on mirrors page"
@@ -1773,5 +1769,48 @@
   "providerKgbookSubtitle": "Modern Simplified Chinese books (no login, direct EPUB/PDF)",
   "@providerKgbookSubtitle": {
     "description": "Subtitle for KGbook search provider toggle"
+  },
+  "downloadWaitingQueueSeconds": "Queueing ({seconds}s)...",
+  "@downloadWaitingQueueSeconds": {
+    "description": "Status and button label when waiting in slow-download queue countdown",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "waitInBackground": "Wait in Background",
+  "@waitInBackground": {
+    "description": "Button to move Anna's Archive waitlist countdown back into background"
+  },
+  "waitInBackgroundBanner": "Verified · Queueing (~{seconds}s left). You can wait in background.",
+  "@waitInBackgroundBanner": {
+    "description": "Banner shown above WebView once CAPTCHA passes and countdown is known",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "waitInBackgroundBannerUnknown": "Verified · Waiting for download link. You can wait in background.",
+  "@waitInBackgroundBannerUnknown": {
+    "description": "Banner shown above WebView once waitlist page is detected without explicit seconds"
+  },
+  "backgroundWaitResumed": "Continuing waitlist in background",
+  "@backgroundWaitResumed": {
+    "description": "Snackbar shown after handing a slow-download waitlist back to background"
+  },
+  "downloadQueueWaiting": "Waiting {seconds}s — you can keep browsing",
+  "@downloadQueueWaiting": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    },
+    "description": "Queue countdown shown while download link is being prepared"
+  },
+  "downloadWaitInBackground": "Wait in background",
+  "@downloadWaitInBackground": {
+    "description": "Continue the same download queue WebView session in the background"
   }
 }

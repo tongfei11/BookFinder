@@ -28,7 +28,6 @@ Future<HttpServer> _slumServer() async {
     '/annas.html': 'slum_annas.html',
     '/libgen.html': 'slum_libgen.html',
     '/zlibrary.html': 'slum_zlibrary.html',
-    '/other.html': 'slum_other.html',
   };
 
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -83,14 +82,6 @@ void main() {
         'https://go-to-library.sk',
         'https://library-access.sk',
       ]));
-      expect(views.map((v) => v.host), isNot(contains('welib.org')),
-          reason: 'welib is its own service');
-    });
-
-    test('welib mirrors come from the "other" page', () async {
-      final urls = await manager.enabledUrls(MirrorService.welib,
-          force: true);
-      expect(urls, ['https://welib.org']);
     });
   });
 

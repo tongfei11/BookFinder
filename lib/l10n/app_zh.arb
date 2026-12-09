@@ -239,7 +239,6 @@
   "manualMirrorOrderSubtitle": "手动排序：点击上下箭头自定义节点优先级",
   "mirrorLibgenSubtitle": "直连免验证，镜像可用时下载速度最快",
   "mirrorZlibSubtitle": "支持后台防爬求解，中文书目丰富",
-  "mirrorWelibSubtitle": "搜索需人机校验，书籍详情页直连",
   "mirrorAnnasSubtitle": "馆藏全面，支持详情与多线路下载",
   "mirrorListUpToDate": "镜像列表已是最新",
   "mirrorListUpdatedCount": "镜像列表已更新：{count} 项变更",
@@ -396,5 +395,23 @@
   "bookLanguageLabel": "语言",
   "providerStatusChallenge": "需验证",
   "providerHaodooSubtitle": "免费繁体中文经典与武侠（免登录、EPUB/MOBI 直链下载）",
-  "providerKgbookSubtitle": "现代简体中文书库（免登录、EPUB/PDF/AZW3 直链下载）"
+  "providerKgbookSubtitle": "现代简体中文书库（免登录、EPUB/PDF/AZW3 直链下载）",
+  "downloadWaitingQueueSeconds": "排队等待中（约 {seconds} 秒）",
+  "waitInBackground": "切到后台等待",
+  "waitInBackgroundBanner": "验证已通过 · 排队约剩 {seconds} 秒，可切到后台等待",
+  "waitInBackgroundBannerUnknown": "验证已通过 · 正在等待下载链接，可切到后台等待",
+  "backgroundWaitResumed": "已切到后台继续等待下载",
+  "downloadQueueWaiting": "排队等待 {seconds} 秒，可继续浏览",
+  "@downloadQueueWaiting": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    },
+    "description": "Queue countdown shown while download link is being prepared"
+  },
+  "downloadWaitInBackground": "后台等待",
+  "@downloadWaitInBackground": {
+    "description": "Continue the same download queue WebView session in the background"
+  }
 }

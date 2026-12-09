@@ -217,35 +217,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         }
       }
 
-      // WeLib's public-server page carries the partner
-      // file link, but with the class on a <div> where the
-      // Anna's Archive scraper looks for a <p>. That is
-      // why the old path hung on "detecting the download
-      // link"; resolve it with WeLib's own parser instead.
-      final isWelib = isWelibUrl(downloadUrl);
-      // The signed file URL expires within hours, so keep
-      // the public-server page around: the download
-      // manager re-resolves a fresh URL from it when the
-      // stored one dies, exactly like z-lib's /dl/ hop.
-      final welibPageUrl = isWelib ? downloadUrl : null;
-      String? welibRefusal;
-      if (welibPageUrl != null && !isDirectLink) {
-        try {
-          final resolved =
-              await WelibProvider().resolveDownload(welibPageUrl);
-          if (resolved.url != null) {
-            downloadUrl = resolved.url;
-            isDirectLink = true;
-            isFastDownload = true;
-          } else {
-            welibRefusal = resolved.refusal ??
-                'WeLib did not offer a download link for this book.';
-          }
-        } catch (e) {
-          welibRefusal = 'Could not read the WeLib download page.';
-        }
-      }
-
       // Try to fetch fast download link if key is present and not already fast
       final donationKey = isDirectLink ? '' : ref.read(donationKeyProvider);
       var donationFastLink = false;
@@ -272,7 +243,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       final target = chooseDownloadTarget(
         url: downloadUrl,
         fast: isDirectLink || donationFastLink,
-        refusal: zlibRefusal ?? welibRefusal,
+        refusal: zlibRefusal,
       );
       downloadUrl = target.url;
 
@@ -349,11 +320,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             linkRefresher: isZlib
                 ? (pageUrl) async =>
                     (await ZlibraryProvider().resolveBookDownload(pageUrl)).url
-                : welibPageUrl != null
-                    ? (_) async =>
-                        (await WelibProvider().resolveDownload(welibPageUrl))
-                            .url
-                    : null,
+                : null,
           );
 
           final started = await downloadManager.addDownloadWithMirrorUrl(

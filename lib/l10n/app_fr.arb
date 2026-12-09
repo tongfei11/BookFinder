@@ -289,7 +289,6 @@
   "manualMirrorOrderSubtitle": "Manuel : utilisez les flèches pour définir votre ordre.",
   "mirrorLibgenSubtitle": "Téléchargements rapides sans vérification lorsqu’un miroir est actif",
   "mirrorZlibSubtitle": "Les miroirs DiamWall sont résolus automatiquement",
-  "mirrorWelibSubtitle": "Recherche protégée par Cloudflare, fiches accessibles",
   "mirrorAnnasSubtitle": "Lecture, détails et téléchargements",
   "mirrorListUpToDate": "La liste des miroirs est à jour",
   "mirrorListUpdatedCount": "Liste mise à jour : {count} changement(s)",
@@ -446,5 +445,23 @@
   "bookLanguageLabel": "Langue",
   "providerStatusChallenge": "Vérifier",
   "providerHaodooSubtitle": "Classiques chinois gratuits sans connexion (EPUB direct)",
-  "providerKgbookSubtitle": "Livres chinois modernes sans connexion (EPUB/PDF direct)"
+  "providerKgbookSubtitle": "Livres chinois modernes sans connexion (EPUB/PDF direct)",
+  "downloadWaitingQueueSeconds": "En file d'attente ({seconds}s)...",
+  "waitInBackground": "Attendre en arrière-plan",
+  "waitInBackgroundBanner": "Vérifié · File d'attente (~{seconds}s). Vous pouvez attendre en arrière-plan.",
+  "waitInBackgroundBannerUnknown": "Vérifié · En attente du lien. Vous pouvez attendre en arrière-plan.",
+  "backgroundWaitResumed": "Attente poursuivie en arrière-plan",
+  "downloadQueueWaiting": "Waiting {seconds}s — you can keep browsing",
+  "@downloadQueueWaiting": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    },
+    "description": "Queue countdown shown while download link is being prepared"
+  },
+  "downloadWaitInBackground": "Wait in background",
+  "@downloadWaitInBackground": {
+    "description": "Continue the same download queue WebView session in the background"
+  }
 }

@@ -4,14 +4,13 @@
 import 'package:openlib/services/instance_manager.dart';
 
 /// The provider that can serve a book-detail URL.
-enum BookDetailRoute { libgen, zlibrary, welib, annasArchive, haodoo, kgbook }
+enum BookDetailRoute { libgen, zlibrary, annasArchive, haodoo, kgbook }
 
 /// Book-detail services in matching order. A host belongs to exactly one
 /// of them, so the first match wins.
 const _routes = [
   (MirrorService.libgen, BookDetailRoute.libgen),
   (MirrorService.zlibrary, BookDetailRoute.zlibrary),
-  (MirrorService.welib, BookDetailRoute.welib),
   (MirrorService.annasArchive, BookDetailRoute.annasArchive),
 ];
 
@@ -28,9 +27,8 @@ const _routes = [
 ///
 /// When no listed mirror matches (cold catalogue, unknown or bare host)
 /// the URL's shape decides: libgen's `ads.php?md5=`, Z-Library's
-/// `/book/...` (no other service serves that path), and everything else -
-/// Anna's Archive and WeLib both use `/md5/...` - falls back to Anna's
-/// Archive, the catch-all.
+/// `/book/...` (no other service serves that path), and everything else
+/// (`/md5/...`) falls back to Anna's Archive, the catch-all.
 Future<BookDetailRoute> routeBookDetail(String url,
     {InstanceManager? manager}) async {
   if (url.contains('ads.php?md5=')) return BookDetailRoute.libgen;

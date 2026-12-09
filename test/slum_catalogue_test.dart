@@ -107,17 +107,6 @@ void main() {
     });
   });
 
-  group('other page (welib)', () {
-    test('keeps only WeLib hosts', () {
-      final sites = catalogue.parsePage(
-          _fixture('slum_other.html'), MirrorService.welib);
-
-      expect(sites, hasLength(1));
-      expect(sites.single.host, 'welib.org');
-      expect(sites.single.service, MirrorService.welib);
-    });
-  });
-
   group('auto ordering', () {
     SlumSite site(String host, Protection protection, SlumStatus status,
             {int? latency}) =>
@@ -177,7 +166,6 @@ void main() {
           reason: 'z-library mirrors are listed on zlibrary.html');
       expect(all[MirrorService.libgen]!.length, greaterThanOrEqualTo(3));
       expect(all[MirrorService.annasArchive]!.length, greaterThanOrEqualTo(3));
-      expect(all[MirrorService.welib]!.single.host, 'welib.org');
     }, skip: 'live network - run with --run-skipped');
 
     test('every mirror it reports resolves to a usable URL', () async {

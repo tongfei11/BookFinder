@@ -1,3 +1,4 @@
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 // Flutter imports:
 import 'package:flutter/material.dart';
 import 'package:openlib/l10n/app_localizations.dart';
@@ -45,12 +46,16 @@ class ActiveDownloadsWidget extends ConsumerWidget {
         return Container(
           margin: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
           decoration: BoxDecoration(
-            color: einkMode ? Colors.white : Theme.of(context).colorScheme.surface,
+            color:
+                einkMode ? Colors.white : Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(einkMode ? 4 : 12),
             border: Border.all(
               color: einkMode
                   ? Colors.black
-                  : Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
+                  : Theme.of(context)
+                      .colorScheme
+                      .outline
+                      .withValues(alpha: 0.2),
               width: 1.5,
             ),
             boxShadow: einkMode
@@ -160,7 +165,8 @@ class ActiveDownloadsWidget extends ConsumerWidget {
                       key: ValueKey(task.id),
                       task: task,
                       bytesToFileSize: _bytesToFileSize,
-                      getStatusText: (status) => _getStatusText(context, status),
+                      getStatusText: (status) =>
+                          _getStatusText(context, status),
                     );
                     if (task.status != DownloadStatus.failed) return item;
                     return Dismissible(
@@ -201,8 +207,6 @@ class _DownloadItem extends ConsumerStatefulWidget {
 }
 
 class _DownloadItemState extends ConsumerState<_DownloadItem> {
-  // Track if auto-verification has been triggered
-  bool _autoVerificationTriggered = false;
   bool _isVerifying = false;
 
   /// Short source name for the mirror currently serving this download.
@@ -212,40 +216,6 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
         : widget.task.mirrorUrl;
     if (url == null || url.isEmpty) return null;
     return mirrorSourceLabel(url);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    // Auto-trigger verification if manual verification is required
-    _checkAndTriggerAutoVerification();
-  }
-
-  @override
-  void didUpdateWidget(_DownloadItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Check again if task status changed
-    if (oldWidget.task.status != widget.task.status) {
-      _checkAndTriggerAutoVerification();
-    }
-  }
-
-  // Automatically trigger verification when manual verification is required
-  void _checkAndTriggerAutoVerification() {
-    if (_autoVerificationTriggered || _isVerifying) return;
-
-    final task = widget.task;
-    if (task.status == DownloadStatus.failed &&
-        task.errorMessage?.contains('Manual verification required') == true &&
-        task.mirrorUrl != null) {
-      _autoVerificationTriggered = true;
-      // Use post-frame callback to ensure context is ready
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _triggerVerification();
-        }
-      });
-    }
   }
 
   // Open webview for manual verification with visible countdown/CAPTCHA
@@ -261,16 +231,25 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
 
     final downloadManager = ref.read(downloadManagerProvider);
 
-    final List<String>? mirrors = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (BuildContext context) => Webview(
-          url: task.mirrorUrl!,
-          showOverlay: false, // Show full page for CAPTCHA interaction
-        ),
+    final session = InAppWebViewKeepAlive();
+    var backgroundRequested = false;
+    final route = MaterialPageRoute<List<String>>(
+      builder: (BuildContext context) => Webview(
+        url: task.mirrorUrl!,
+        keepAlive: session,
+        onBackgroundWaiting: () => backgroundRequested = true,
+        showOverlay: false,
       ),
     );
+    final mirrors = await Navigator.push(context, route);
+    // The native view must detach before it can be reused headlessly.
+    await route.completed;
 
+    if (backgroundRequested) {
+      await downloadManager.continueMirrorWaiting(task.id, session);
+    } else {
+      await InAppWebViewController.disposeKeepAlive(session);
+    }
     if (mirrors != null && mirrors.isNotEmpty && mounted) {
       await downloadManager.restartDownloadWithMirrors(task.id, mirrors);
     }
@@ -289,7 +268,8 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final noMotion = einkMode || reduceAnimations;
     final task = widget.task;
-    final statusColor = _getStatusColor(task.status, context, einkMode: einkMode);
+    final statusColor =
+        _getStatusColor(task.status, context, einkMode: einkMode);
     final primaryTextColor =
         einkMode ? Colors.black : Theme.of(context).colorScheme.tertiary;
     final mutedTextColor = einkMode
@@ -423,8 +403,7 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                   },
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  tooltip:
-                      AppLocalizations.of(context).pauseDownload,
+                  tooltip: AppLocalizations.of(context).pauseDownload,
                 ),
                 const SizedBox(width: 8),
               ],
@@ -440,8 +419,7 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                   },
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  tooltip:
-                      AppLocalizations.of(context).resumeDownload,
+                  tooltip: AppLocalizations.of(context).resumeDownload,
                 ),
                 const SizedBox(width: 8),
               ],
@@ -465,17 +443,21 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                   },
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  tooltip:
-                      AppLocalizations.of(context).cancelDownload,
+                  tooltip: AppLocalizations.of(context).cancelDownload,
                 ),
             ],
           ),
+          if (task.status == DownloadStatus.fetchingMirrors &&
+              task.waitingSeconds != null)
+            Text(AppLocalizations.of(context)
+                .downloadQueueWaiting(task.waitingSeconds!)),
           const SizedBox(height: 10),
           if (task.status == DownloadStatus.downloading ||
               task.status == DownloadStatus.paused) ...[
             Container(
               decoration: einkMode
-                  ? BoxDecoration(border: Border.all(color: Colors.black, width: 1))
+                  ? BoxDecoration(
+                      border: Border.all(color: Colors.black, width: 1))
                   : null,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(einkMode ? 0 : 6),
@@ -524,8 +506,7 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
             if (noMotion)
               Container(
                 width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
                   color: einkMode ? Colors.white : null,
                   border: einkMode

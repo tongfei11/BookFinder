@@ -21,13 +21,12 @@ export 'package:openlib/bookfinder/mirrors/mirror_sources.dart';
 /// Reads mirror lists and their status from open-slum.org.
 ///
 /// This is the **only** place mirror URLs come from: nothing else in
-/// the app hardcodes a libgen/zlib/AA/welib host. SLUM publishes one
+/// the app hardcodes a libgen/zlib/AA host. SLUM publishes one
 /// static HTML page per service:
 ///
 ///   annas.html     -> Anna's Archive mirrors
 ///   libgen.html    -> Library Genesis mirrors
 ///   zlibrary.html  -> Z-Library mirrors
-///   other.html     -> WeLib and friends
 ///
 /// Each page lists `<div class="card" id="service.host">` blocks with a
 /// `card-title` link (the URL), a `status-badge <status>` and - for
@@ -80,20 +79,11 @@ class SlumCatalogue {
   /// Kept as `baseUrl` for callers that only ever read it.
   static const String baseUrl = defaultBaseUrl;
 
-  /// Page per service. `welib` lives on SLUM's "other" page.
+  /// Page per service.
   static const Map<MirrorService, String> pages = {
     MirrorService.annasArchive: 'annas.html',
     MirrorService.libgen: 'libgen.html',
     MirrorService.zlibrary: 'zlibrary.html',
-    MirrorService.welib: 'other.html',
-  };
-
-  /// Hosts on the "other" page that are not WeLib. Kept explicit so a
-  /// new entrant on that page does not silently become a provider.
-  static const Set<String> _otherPageSkipHosts = {
-    'libstc.nexus',
-    'liber3.eth.limo',
-    'library.memoryoftheworld.org',
   };
 
   /// How long a fetched catalogue stays fresh.
@@ -260,8 +250,7 @@ class SlumCatalogue {
   /// cache) can feed captured HTML without network.
   @visibleForTesting
   List<SlumSite> parsePage(String html, MirrorService service) {
-    return parseSlumPage(html,
-        service: service, skipHosts: _otherPageSkipHosts);
+    return parseSlumPage(html, service: service);
   }
 
   /// Auto order: never-down mirrors first by protection difficulty

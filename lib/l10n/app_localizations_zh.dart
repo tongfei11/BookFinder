@@ -767,9 +767,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mirrorZlibSubtitle => '支持后台防爬求解，中文书目丰富';
 
   @override
-  String get mirrorWelibSubtitle => '搜索需人机校验，书籍详情页直连';
-
-  @override
   String get mirrorAnnasSubtitle => '馆藏全面，支持详情与多线路下载';
 
   @override
@@ -1279,4 +1276,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get providerKgbookSubtitle => '现代简体中文书库（免登录、EPUB/PDF/AZW3 直链下载）';
+
+  @override
+  String downloadWaitingQueueSeconds(int seconds) {
+    return '排队等待中（约 $seconds 秒）';
+  }
+
+  @override
+  String get waitInBackground => '切到后台等待';
+
+  @override
+  String waitInBackgroundBanner(int seconds) {
+    return '验证已通过 · 排队约剩 $seconds 秒，可切到后台等待';
+  }
+
+  @override
+  String get waitInBackgroundBannerUnknown => '验证已通过 · 正在等待下载链接，可切到后台等待';
+
+  @override
+  String get backgroundWaitResumed => '已切到后台继续等待下载';
+
+  @override
+  String downloadQueueWaiting(int seconds) {
+    return '排队等待 $seconds 秒，可继续浏览';
+  }
+
+  @override
+  String get downloadWaitInBackground => '后台等待';
 }

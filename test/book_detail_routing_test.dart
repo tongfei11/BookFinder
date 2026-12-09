@@ -54,7 +54,6 @@ void main() {
         final body = switch (request.uri.path) {
           '/zlibrary.html' =>
             _slumPage(['https://go-to-library.sk', 'https://library-access.sk']),
-          '/other.html' => _slumPage(['https://welib.org']),
           '/annas.html' => _slumPage(['https://annas-archive.gl']),
           '/libgen.html' => _slumPage(['https://libgen.la']),
           _ => '<!doctype html><html><body></body></html>',
@@ -93,14 +92,6 @@ void main() {
             'https://library-access.sk/book/xyz789/another.html',
             manager: managerFor(catalogue)),
         BookDetailRoute.zlibrary,
-      );
-    });
-
-    test('a WeLib mirror routes to WeLib', () async {
-      expect(
-        await routeBookDetail('https://welib.org/md5/$md5',
-            manager: managerFor(catalogue)),
-        BookDetailRoute.welib,
       );
     });
 

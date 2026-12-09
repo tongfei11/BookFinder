@@ -461,8 +461,6 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 const DropdownMenuItem(
                     value: SearchProviderId.kgbook,
                     child: Text('苦瓜书盘')),
-                const DropdownMenuItem(
-                    value: SearchProviderId.welib, child: Text('WeLib')),
               ],
               onChanged: widget.onSourceChanged,
             ),

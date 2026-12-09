@@ -825,11 +825,6 @@ class _SearchProvidersWidget extends ConsumerWidget {
                 '苦瓜书盘 (KGbook)',
                 l10n.providerKgbookSubtitle
               ),
-              (
-                SearchProviderId.welib,
-                'WeLib',
-                'Cloudflare-gated search and open book pages'
-              ),
             ])
               _SettingsSwitchTile(
                 title: provider.$2,

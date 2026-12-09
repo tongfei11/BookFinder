@@ -299,10 +299,10 @@ void main() {
 
   group('SearchManager streaming challenge statuses', () {
     test(
-        'marks Cloudflare/DDoS-gated providers as challengeRequired in auto mode without visible popup',
+        'marks DDoS/Cloudflare-gated providers as challengeRequired in auto mode without visible popup',
         () async {
       final db = MyLibraryDb.instance;
-      await db.savePreference('searchProviders', 'libgen,welib,annasArchive');
+      await db.savePreference('searchProviders', 'libgen,zlibrary,annasArchive');
 
       final ddgHtml =
           File('test/fixtures/ddosguard_interstitial.html').readAsStringSync();
@@ -310,10 +310,10 @@ void main() {
           File('test/fixtures/cloudflare_interstitial.html').readAsStringSync();
 
       final aaServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final welibServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final zlibServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final slumServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(aaServer.close);
-      addTearDown(welibServer.close);
+      addTearDown(zlibServer.close);
       addTearDown(slumServer.close);
 
       aaServer.listen((req) async {
@@ -323,7 +323,7 @@ void main() {
           ..write(ddgHtml);
         await req.response.close();
       });
-      welibServer.listen((req) async {
+      zlibServer.listen((req) async {
         req.response
           ..statusCode = 403
           ..headers.set('cf-mitigated', 'challenge')
@@ -373,8 +373,6 @@ void main() {
         store: MemoryPreferenceStore(),
       );
 
-      final welibProvider =
-          WelibProvider(mirrors: ['http://127.0.0.1:${welibServer.port}']);
       final manager = SearchManager(
         database: db,
         providers: [
@@ -386,7 +384,9 @@ void main() {
               md5: '1234',
             ),
           ]),
-          welibProvider,
+          _FakeZlibChallengeProvider(
+            blockedUrl: 'http://127.0.0.1:${zlibServer.port}/s/%E4%BD%99%E5%8D%8E',
+          ),
           AnnasArchiveProvider(
             api: AnnasArchieve(
               dio: Dio(BaseOptions(
@@ -408,10 +408,10 @@ void main() {
       expect(finalUpdate.isComplete, isTrue);
       expect(finalUpdate.books.map((b) => b.title), ['活着']);
 
-      final welibStatus = finalUpdate.providerStatuses['welib'];
-      expect(welibStatus?.phase, ProviderSearchPhase.challengeRequired);
-      expect(welibStatus?.blockedUrl,
-          contains('127.0.0.1:${welibServer.port}/search?q='));
+      final zlibStatus = finalUpdate.providerStatuses['zlibrary'];
+      expect(zlibStatus?.phase, ProviderSearchPhase.challengeRequired);
+      expect(zlibStatus?.blockedUrl,
+          contains('127.0.0.1:${zlibServer.port}/s/'));
 
       final aaStatus = finalUpdate.providerStatuses['annasArchive'];
       expect(aaStatus?.phase, ProviderSearchPhase.challengeRequired);
@@ -419,32 +419,60 @@ void main() {
           aaStatus?.blockedUrl, contains('127.0.0.1:${aaServer.port}/search?'));
     });
 
-    test(
-        'distinguishes genuine 0 results on WeLib from Cloudflare block',
+    test('reports completed with 0 results when a provider finds no match',
         () async {
       final db = MyLibraryDb.instance;
-      await db.savePreference('searchProviders', 'welib');
+      await db.savePreference('searchProviders', 'libgen');
 
-      final welibServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(welibServer.close);
-      welibServer.listen((req) async {
-        req.response
-          ..statusCode = 200
-          ..headers.contentType = ContentType.html
-          ..write('<html><body><div>No books matched</div></body></html>');
-        await req.response.close();
-      });
-
-      final welibProvider =
-          WelibProvider(mirrors: ['http://127.0.0.1:${welibServer.port}']);
-      final manager = SearchManager(database: db, providers: [welibProvider]);
+      final manager = SearchManager(
+        database: db,
+        providers: [_FakeLibgenProvider(const [])],
+      );
       final updates = await manager
           .searchStream(const SearchQuery(text: 'nonexistent'))
           .toList();
 
-      final welibStatus = updates.last.providerStatuses['welib'];
-      expect(welibStatus?.phase, ProviderSearchPhase.completed);
-      expect(welibStatus?.resultCount, 0);
+      final libgenStatus = updates.last.providerStatuses['libgen'];
+      expect(libgenStatus?.phase, ProviderSearchPhase.completed);
+      expect(libgenStatus?.resultCount, 0);
+    });
+
+    test('legacy welib stored preference falls back safely without empty search',
+        () async {
+      final db = MyLibraryDb.instance;
+      await db.savePreference('searchProviders', 'welib');
+      final manager = SearchManager(database: db);
+      final enabled = await manager.enabledProviders();
+      expect(enabled, equals(SearchProviderId.values.toSet()));
+
+      await db.savePreference('searchProviders', 'libgen,welib');
+      final partial = await manager.enabledProviders();
+      expect(partial, equals({SearchProviderId.libgen}));
+
+      await db.savePreference('searchProviders', '');
+      expect(await manager.enabledProviders(), isEmpty);
     });
   });
+}
+
+class _FakeZlibChallengeProvider implements SearchProvider {
+  _FakeZlibChallengeProvider({required this.blockedUrl});
+  final String blockedUrl;
+
+  @override
+  SearchProviderId get id => SearchProviderId.zlibrary;
+
+  @override
+  String get displayName => 'Z-Library';
+
+  @override
+  Future<List<BookData>> search(SearchQuery query) async {
+    throw NetworkError(
+      type: NetworkErrorType.cloudflareBlock,
+      userMessage: 'Cloudflare blocked',
+      solution: 'Verify',
+      technicalDetails: 'cf',
+      blockedUrl: blockedUrl,
+    );
+  }
 }

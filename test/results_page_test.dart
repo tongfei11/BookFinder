@@ -386,14 +386,8 @@ void main() {
                   'zlibrary': ProviderSearchStatus(
                     providerId: 'zlibrary',
                     displayName: 'Z-Library',
-                    phase: ProviderSearchPhase.completed,
-                    resultCount: 1,
-                  ),
-                  'welib': ProviderSearchStatus(
-                    providerId: 'welib',
-                    displayName: 'WeLib',
                     phase: ProviderSearchPhase.challengeRequired,
-                    blockedUrl: 'https://welib.org/search?q=%E4%BD%99%E5%8D%8E',
+                    blockedUrl: 'https://z-lib.gd/s/%E4%BD%99%E5%8D%8E',
                   ),
                   'annasArchive': ProviderSearchStatus(
                     providerId: 'annasArchive',
@@ -402,9 +396,9 @@ void main() {
                     blockedUrl: 'https://annas-archive.gl/search?q=%E4%BD%99%E5%8D%8E',
                   ),
                 },
-                failedProviders: const ['WeLib', "Anna's Archive"],
+                failedProviders: const ['Z-Library', "Anna's Archive"],
                 isComplete: true,
-                resultSource: 'Z-Library',
+                resultSource: 'Library Genesis',
               ),
             )),
       ],
@@ -418,16 +412,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('WeLib · 需验证'), findsOneWidget);
+    expect(find.text('Z-Library · 需验证'), findsOneWidget);
     expect(find.text("Anna's Archive · 需验证"), findsOneWidget);
-    expect(find.text('WeLib · 0 条'), findsNothing);
+    expect(find.text('Z-Library · 0 条'), findsNothing);
     expect(find.byIcon(Icons.verified_user_outlined), findsNWidgets(2));
     expect(find.text('语言: 未知'), findsOneWidget);
-    final welibInkWell = find.ancestor(
-      of: find.text('WeLib · 需验证'),
+    final zlibInkWell = find.ancestor(
+      of: find.text('Z-Library · 需验证'),
       matching: find.byType(InkWell),
     );
-    expect(welibInkWell, findsOneWidget);
+    expect(zlibInkWell, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

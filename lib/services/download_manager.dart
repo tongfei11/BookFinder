@@ -4,6 +4,7 @@ import 'dart:io';
 
 // Package imports:
 import 'package:dio/dio.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:crypto/crypto.dart';
 
 // Flutter imports:
@@ -43,11 +44,15 @@ enum DownloadStatus {
 String mirrorSourceLabel(String url) {
   final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
   if (host.isEmpty) return url;
-  if (host.contains('libgen') || host.contains('lgli') || host.contains('libgen')) {
+  if (host.contains('libgen') ||
+      host.contains('lgli') ||
+      host.contains('libgen')) {
     return 'LibGen';
   }
-  if (host.contains('z-lib') || host.contains('zlibrary') ||
-      host.contains('1lib') || host.contains('artificial')) {
+  if (host.contains('z-lib') ||
+      host.contains('zlibrary') ||
+      host.contains('1lib') ||
+      host.contains('artificial')) {
     return 'Z-Library';
   }
   if (host.contains('ipfs')) return 'IPFS';
@@ -83,6 +88,7 @@ class DownloadTask {
   int downloadedBytes;
   int totalBytes;
   String? errorMessage;
+  int? waitingSeconds;
   CancelToken? cancelToken;
 
   DownloadTask({
@@ -105,6 +111,7 @@ class DownloadTask {
     this.downloadedBytes = 0,
     this.totalBytes = 0,
     this.errorMessage,
+    this.waitingSeconds,
     this.cancelToken,
   });
 
@@ -114,6 +121,7 @@ class DownloadTask {
     int? downloadedBytes,
     int? totalBytes,
     String? errorMessage,
+    int? waitingSeconds,
     CancelToken? cancelToken,
     List<String>? mirrors,
     String? mirrorUrl,
@@ -140,6 +148,7 @@ class DownloadTask {
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
       errorMessage: errorMessage ?? this.errorMessage,
+      waitingSeconds: waitingSeconds ?? this.waitingSeconds,
       cancelToken: cancelToken ?? this.cancelToken,
     );
   }
@@ -213,9 +222,11 @@ class DownloadManager {
 
   Future<String> _getFilePath(String fileName, {String? taskId}) async {
     final bookStorageDirectory =
-        (await _database.getPreference('bookStorageDirectory'))?.toString() ?? '';
+        (await _database.getPreference('bookStorageDirectory'))?.toString() ??
+            '';
     if (bookStorageDirectory.startsWith('content://')) {
-      final safeTask = (taskId ?? 'dl').replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final safeTask =
+          (taskId ?? 'dl').replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
       return '${Directory.systemTemp.path}/bf_${safeTask}_$fileName';
     }
     return '$bookStorageDirectory/$fileName';
@@ -225,7 +236,8 @@ class DownloadManager {
   /// the preference at a removable drive). Returns the directory path.
   Future<String> _ensureStorageDirectory() async {
     final bookStorageDirectory =
-        (await _database.getPreference('bookStorageDirectory'))?.toString() ?? '';
+        (await _database.getPreference('bookStorageDirectory'))?.toString() ??
+            '';
     if (bookStorageDirectory.startsWith('content://')) {
       return Directory.systemTemp.path;
     }
@@ -581,8 +593,21 @@ class DownloadManager {
     await _executeDownloadLoop(task.id, orderedMirrors, path, bookFileName);
   }
 
-  Future<void> _startDownloadWithMirrorUrl(
-      DownloadTask task, String mirrorUrl) async {
+  Future<void> continueMirrorWaiting(
+      String taskId, InAppWebViewKeepAlive session) async {
+    final task = _activeDownloads[taskId];
+    if (task == null || task.mirrorUrl == null) {
+      await InAppWebViewController.disposeKeepAlive(session);
+      return;
+    }
+    final resumed = task.copyWith(cancelToken: CancelToken());
+    _activeDownloads[taskId] = resumed;
+    unawaited(_startDownloadWithMirrorUrl(resumed, task.mirrorUrl!,
+        session: session));
+  }
+
+  Future<void> _startDownloadWithMirrorUrl(DownloadTask task, String mirrorUrl,
+      {InAppWebViewKeepAlive? session}) async {
     try {
       _logger.info('Starting download with mirror URL for: ${task.title}',
           tag: 'DownloadManager');
@@ -611,7 +636,28 @@ class DownloadManager {
         fetchedMirrors = [mirrorUrl];
       } else {
         try {
-          fetchedMirrors = await mirrorFetcher.fetchMirrors(mirrorUrl);
+          fetchedMirrors = await mirrorFetcher.fetchMirrors(
+            mirrorUrl,
+            session: session,
+            cancelled: task.cancelToken?.whenCancel,
+            onWaiting: (seconds) {
+              final current = _activeDownloads[task.id];
+              if (current == null ||
+                  current.status != DownloadStatus.fetchingMirrors) {
+                return;
+              }
+              if (current.waitingSeconds == seconds) return;
+              _activeDownloads[task.id] =
+                  current.copyWith(waitingSeconds: seconds);
+              _notifyListeners();
+              unawaited(_notificationService.showDownloadNotification(
+                id: task.id.hashCode,
+                title: task.title,
+                body: 'Waiting ${seconds}s',
+                progress: 0,
+              ));
+            },
+          );
         } catch (e) {
           _logger.error('Mirror fetching threw error: $e',
               tag: 'DownloadManager');
@@ -1047,7 +1093,8 @@ class DownloadManager {
     if (!storedDir.startsWith('content://') &&
         effectiveFileName != activeFileName) {
       final parentDir = File(activeFilePath).parent.path;
-      final targetPath = '$parentDir${Platform.pathSeparator}$effectiveFileName';
+      final targetPath =
+          '$parentDir${Platform.pathSeparator}$effectiveFileName';
       try {
         final renamed = await File(activeFilePath).rename(targetPath);
         activeFilePath = renamed.path;
@@ -1055,7 +1102,11 @@ class DownloadManager {
       } catch (e) {
         _logger.warning('Failed to rename file with detected extension',
             tag: 'DownloadManager',
-            metadata: {'from': activeFilePath, 'to': targetPath, 'error': '$e'});
+            metadata: {
+              'from': activeFilePath,
+              'to': targetPath,
+              'error': '$e'
+            });
       }
     }
 
@@ -1163,8 +1214,8 @@ class DownloadManager {
     final lastPercent = _lastUiProgressPercent[taskId];
     final lastEmitAt = _lastUiProgressEmitAt[taskId];
     final now = _clock();
-    final intervalElapsed =
-        lastEmitAt == null || now.difference(lastEmitAt) >= einkProgressInterval;
+    final intervalElapsed = lastEmitAt == null ||
+        now.difference(lastEmitAt) >= einkProgressInterval;
     final changed = lastPercent == null || percent != lastPercent;
     if (changed && (intervalElapsed || percent >= 100)) {
       _lastUiProgressPercent[taskId] = percent;

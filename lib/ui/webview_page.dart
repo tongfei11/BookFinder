@@ -19,9 +19,13 @@ class Webview extends ConsumerStatefulWidget {
     super.key,
     required this.url,
     this.showOverlay = true,
+    this.keepAlive,
+    this.onBackgroundWaiting,
   });
 
   final String url;
+  final InAppWebViewKeepAlive? keepAlive;
+  final VoidCallback? onBackgroundWaiting;
   // When false, shows the full page for manual verification with CAPTCHA
   final bool showOverlay;
 
@@ -36,6 +40,7 @@ class _WebviewState extends ConsumerState<Webview> {
 
   InAppWebViewController? webViewController;
   bool _linksFound = false;
+  bool _queueReady = false;
   final List<String> _capturedDownloadLinks = [];
   Timer? _overlayTimeout;
 
@@ -90,12 +95,23 @@ class _WebviewState extends ConsumerState<Webview> {
       appBar: AppBar(
         automaticallyImplyLeading: true,
         title: Text(AppLocalizations.of(context).verifyingAccess),
+        actions: [
+          if (_queueReady && widget.onBackgroundWaiting != null)
+            TextButton(
+                onPressed: () {
+                  widget.onBackgroundWaiting!();
+                  Navigator.pop(context, const <String>[]);
+                },
+                child: Text(
+                    AppLocalizations.of(context).downloadWaitInBackground)),
+        ],
       ),
       body: SafeArea(
         child: Stack(
           children: [
             InAppWebView(
               key: webViewKey,
+              keepAlive: widget.keepAlive,
               initialUrlRequest: URLRequest(url: WebUri(widget.url)),
               onWebViewCreated: (controller) {
                 webViewController = controller;
@@ -148,10 +164,18 @@ class _WebviewState extends ConsumerState<Webview> {
                 // have returned while the cookies were being read.
                 if (!mounted || _linksFound) return;
 
+                final text = await controller.evaluateJavascript(
+                    source: "document.body?.innerText || ''");
+                if (mounted &&
+                    url.toString().contains('/slow_download/') &&
+                    RegExp(r'\d+\s*(seconds?|秒)', caseSensitive: false)
+                        .hasMatch('$text')) {
+                  setState(() => _queueReady = true);
+                }
                 List<String> bookDownloadLinks = [];
                 if (url.toString().contains("slow_download")) {
                   String query =
-                      """var paragraphTag=document.querySelector('p[class="mb-4 text-xl font-bold"]');var anchorTagHref=paragraphTag.querySelector('a').href;var url=()=>{return anchorTagHref};url();""";
+                      """var paragraphTag=document.querySelector('p[class="mb-4 text-xl font-bold"]');var anchorTagHref=paragraphTag?.querySelector('a')?.href;var url=()=>{return anchorTagHref};url();""";
                   String? mirrorLink = await webViewController
                       ?.evaluateJavascript(source: query);
                   if (mirrorLink != null) {

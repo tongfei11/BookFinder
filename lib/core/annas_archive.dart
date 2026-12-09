@@ -194,8 +194,17 @@ class ArchiveParsing {
     return '$url$pageParam';
   }
 
-  /// Parses a search results page, including the `/md5/` link fallback used
-  /// when Anna's Archive changes the container markup.
+  /// Resolves lazy and relative cover URLs without accepting inline images.
+  static String? coverUrl(dom.Element? image, String baseUrl) {
+    final raw = image?.attributes['data-src'] ?? image?.attributes['src'];
+    if (raw == null || raw.isEmpty || raw.startsWith('data:')) return null;
+    final uri = Uri.tryParse(baseUrl)?.resolve(raw);
+    return uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
+        ? uri.toString()
+        : null;
+  }
+
+  /// Parses search results including the `/md5/` link fallback.
   static List<ArchiveBook> parseSearchResults(
     String html, {
     required String baseUrl,
@@ -226,14 +235,15 @@ class ArchiveParsing {
           container.querySelector('a.line-clamp-\\[3\\].js-vim-focus');
       final md5Link = container.querySelector('a[href*="/md5/"]');
       final linkElement = mainLink ?? md5Link;
-      final thumbnailElement = container.querySelector('a[href*="/md5/"] img');
+      final thumbnailElement =
+          container.querySelector('img[data-src], img[src]');
 
       final href = linkElement?.attributes['href'];
       if (href == null) continue;
 
       final title = cleanText(linkElement!.text.trim());
       final md5 = md5FromLink(href);
-      final thumbnail = thumbnailElement?.attributes['src'];
+      final thumbnail = coverUrl(thumbnailElement, baseUrl);
 
       // Author and publisher are the two `/search?q=` links after the title
       // link, in document order.
@@ -323,7 +333,7 @@ class ArchiveParsing {
     return ArchiveBookDetails(
       title: title,
       author: author,
-      thumbnail: thumbnailElement?.attributes['src'],
+      thumbnail: coverUrl(thumbnailElement, baseUrl),
       publisher: publisher,
       info: info,
       link: url,

@@ -15,10 +15,6 @@ enum MirrorService {
   annasArchive,
   libgen,
   zlibrary,
-
-  /// WeLib (open-slum.org's "other" page). Its search sits behind
-  /// Cloudflare, so it is the last-resort source.
-  welib,
 }
 
 /// What open-slum.org last saw for a mirror.
@@ -135,12 +131,6 @@ List<SlumSite> parseSlumPage(
     final uri = Uri.tryParse(href);
     final host = uri?.host;
     if (host == null || host.isEmpty) continue;
-
-    // The "other" page mixes WeLib with unrelated libraries; only the
-    // service's own hosts become mirrors.
-    if (service == MirrorService.welib) {
-      if (!host.contains('welib') || skipHosts.contains(host)) continue;
-    }
 
     final status = _parseStatus(card);
     final protection = _parseProtection(card, status);

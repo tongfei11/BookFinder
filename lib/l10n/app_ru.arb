@@ -283,7 +283,6 @@
   "manualMirrorOrderSubtitle": "Вручную: используйте стрелки для настройки порядка.",
   "mirrorLibgenSubtitle": "Быстрые загрузки без проверки при рабочем зеркале",
   "mirrorZlibSubtitle": "Зеркала DiamWall решаются в фоне",
-  "mirrorWelibSubtitle": "Поиск за Cloudflare, открытые страницы книг",
   "mirrorAnnasSubtitle": "Чтение, описания и загрузки",
   "mirrorListUpToDate": "Список зеркал актуален",
   "mirrorListUpdatedCount": "Список зеркал обновлён: {count} изм.",
@@ -440,5 +439,23 @@
   "bookLanguageLabel": "Язык",
   "providerStatusChallenge": "Проверка",
   "providerHaodooSubtitle": "Бесплатная китайская классика без входа (прямые EPUB)",
-  "providerKgbookSubtitle": "Современные китайские книги без входа (прямые EPUB/PDF)"
+  "providerKgbookSubtitle": "Современные китайские книги без входа (прямые EPUB/PDF)",
+  "downloadWaitingQueueSeconds": "Ожидание в очереди ({seconds} с)...",
+  "waitInBackground": "Ждать в фоне",
+  "waitInBackgroundBanner": "Проверено · Ожидание (~{seconds} с). Можно продолжить в фоне.",
+  "waitInBackgroundBannerUnknown": "Проверено · Ожидание ссылки. Можно продолжить в фоне.",
+  "backgroundWaitResumed": "Ожидание продолжено в фоне",
+  "downloadQueueWaiting": "Waiting {seconds}s — you can keep browsing",
+  "@downloadQueueWaiting": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    },
+    "description": "Queue countdown shown while download link is being prepared"
+  },
+  "downloadWaitInBackground": "Wait in background",
+  "@downloadWaitInBackground": {
+    "description": "Continue the same download queue WebView session in the background"
+  }
 }
