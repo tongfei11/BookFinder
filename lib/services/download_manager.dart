@@ -14,7 +14,14 @@ import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb, MyBook;
 import 'package:openlib/services/download_notification.dart';
 import 'package:openlib/services/files.dart'
-    show generateBookFileName, mimeTypeForFormat;
+    show
+        generateBookFileName,
+        inferFormatFromContentDisposition,
+        inferFormatFromFilenameOrUrl,
+        inferFormatFromMimeType,
+        mimeTypeForFormat,
+        normalizeBookFormat,
+        sniffFormatFromFile;
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/mirror_fetcher.dart';
 
@@ -309,8 +316,8 @@ class DownloadManager {
     return true;
   }
 
-  Future<void> addDownload(DownloadTask task) async {
-    if (!await _canAdd(task, task.title)) return;
+  Future<bool> addDownload(DownloadTask task) async {
+    if (!await _canAdd(task, task.title)) return false;
 
     _logger.info('Adding download: ${task.title} (${task.format})',
         tag: 'DownloadManager');
@@ -325,11 +332,12 @@ class DownloadManager {
 
     // Start download in background (fire-and-forget)
     _startDownload(task);
+    return true;
   }
 
-  Future<void> addDownloadWithMirrorUrl(
+  Future<bool> addDownloadWithMirrorUrl(
       DownloadTask task, String mirrorUrl) async {
-    if (!await _canAdd(task, task.title)) return;
+    if (!await _canAdd(task, task.title)) return false;
 
     _logger.info(
         'Adding download with mirror URL: ${task.title} (${task.format})',
@@ -348,6 +356,7 @@ class DownloadManager {
 
     // Start download in background (fire-and-forget)
     _startDownloadWithMirrorUrl(taskWithMirrorUrl, mirrorUrl);
+    return true;
   }
 
   Future<void> pauseDownload(String taskId) async {
@@ -696,6 +705,7 @@ class DownloadManager {
     final sortedMirrors = List<String>.from(mirrors);
 
     bool downloadSuccessful = false;
+    String? detectedFormat;
     int mirrorIndex = 0;
     // Mirrors regularly return 500/502/504 under load; a short backoff retry
     // on the same mirror usually succeeds and resumes the partial file.
@@ -736,15 +746,16 @@ class DownloadManager {
           progress: (task.progress * 100).toInt(),
         );
 
-        bool completed = await _downloadFileWithResume(
+        final outcome = await _downloadFileWithResume(
           url: currentMirror,
           savePath: filePath,
           taskId: taskId,
           cancelToken: task.cancelToken!,
         );
 
-        if (completed) {
+        if (outcome.completed) {
           downloadSuccessful = true;
+          detectedFormat = outcome.detectedFormat;
         }
       } catch (e) {
         if (e is DioException && e.type == DioExceptionType.cancel) {
@@ -778,7 +789,12 @@ class DownloadManager {
     }
 
     if (downloadSuccessful) {
-      await _finalizeDownload(taskId, filePath, fileName);
+      await _finalizeDownload(
+        taskId,
+        filePath,
+        fileName,
+        detectedFormat: detectedFormat,
+      );
       return;
     }
 
@@ -824,7 +840,7 @@ class DownloadManager {
     }
   }
 
-  Future<bool> _downloadFileWithResume({
+  Future<({bool completed, String? detectedFormat})> _downloadFileWithResume({
     required String url,
     required String savePath,
     required String taskId,
@@ -871,9 +887,27 @@ class DownloadManager {
           _logger.warning(
               'Received 416 (Range Not Satisfiable). Assuming download is complete.',
               tag: 'DownloadManager');
-          return true; // Proceed to verification
+          final fallbackFmt = inferFormatFromFilenameOrUrl(url);
+          return (
+            completed: true,
+            detectedFormat: fallbackFmt.isEmpty ? null : fallbackFmt,
+          ); // Proceed to verification
         }
         rethrow;
+      }
+
+      String? detectedFormat;
+      for (final candidate in [
+        inferFormatFromContentDisposition(
+            response.headers.value('content-disposition')),
+        inferFormatFromFilenameOrUrl(response.realUri.toString()),
+        inferFormatFromFilenameOrUrl(url),
+        inferFormatFromMimeType(response.headers.value('content-type')),
+      ]) {
+        if (candidate.isNotEmpty) {
+          detectedFormat = candidate;
+          break;
+        }
       }
 
       int contentLength = 0;
@@ -942,7 +976,7 @@ class DownloadManager {
             reason: 'Incomplete body: got $received of $total bytes');
       }
 
-      return true;
+      return (completed: true, detectedFormat: detectedFormat);
     } catch (e) {
       if (e is DioException && e.type == DioExceptionType.cancel) {
         rethrow;
@@ -970,7 +1004,11 @@ class DownloadManager {
   }
 
   Future<void> _finalizeDownload(
-      String taskId, String filePath, String fileName) async {
+    String taskId,
+    String filePath,
+    String fileName, {
+    String? detectedFormat,
+  }) async {
     DownloadTask? task = _activeDownloads[taskId];
     if (task == null) return;
 
@@ -982,11 +1020,48 @@ class DownloadManager {
       progress: 100,
     );
 
+    var effectiveFormat = normalizeBookFormat(task.format);
+    if (effectiveFormat.isEmpty) {
+      effectiveFormat = normalizeBookFormat(detectedFormat);
+    }
+    if (effectiveFormat.isEmpty) {
+      effectiveFormat = await sniffFormatFromFile(filePath);
+    }
+
+    final effectiveFileName = generateBookFileName(
+      title: task.title,
+      author: task.author,
+      info: task.info,
+      format: effectiveFormat,
+      md5: task.md5,
+    );
+
+    var activeFilePath = filePath;
+    var activeFileName = fileName;
+    final storedDir =
+        (await _database.getPreference('bookStorageDirectory'))?.toString() ??
+            '';
+
+    if (!storedDir.startsWith('content://') &&
+        effectiveFileName != activeFileName) {
+      final parentDir = File(activeFilePath).parent.path;
+      final targetPath = '$parentDir${Platform.pathSeparator}$effectiveFileName';
+      try {
+        final renamed = await File(activeFilePath).rename(targetPath);
+        activeFilePath = renamed.path;
+        activeFileName = effectiveFileName;
+      } catch (e) {
+        _logger.warning('Failed to rename file with detected extension',
+            tag: 'DownloadManager',
+            metadata: {'from': activeFilePath, 'to': targetPath, 'error': '$e'});
+      }
+    }
+
     bool checkSumValid;
     try {
       checkSumValid = await _verifyFileCheckSum(
         md5Hash: task.md5,
-        filePath: filePath,
+        filePath: activeFilePath,
       );
     } catch (e, st) {
       _logger.error('Checksum verification failed',
@@ -994,25 +1069,22 @@ class DownloadManager {
       checkSumValid = false;
     }
 
-    var savedFileRef = fileName;
-    final storedDir =
-        (await _database.getPreference('bookStorageDirectory'))?.toString() ??
-            '';
+    var savedFileRef = activeFileName;
     if (storedDir.startsWith('content://')) {
       final safDocUri = await AndroidPlatformBridge.copyFileToSaf(
         treeUri: storedDir,
-        fileName: fileName,
-        mimeType: mimeTypeForFormat(task.format),
-        sourcePath: filePath,
+        fileName: effectiveFileName,
+        mimeType: mimeTypeForFormat(effectiveFormat),
+        sourcePath: activeFilePath,
       );
       if (safDocUri == null || safDocUri.isEmpty) {
-        _handleDownloadFailure(
+        await _handleDownloadFailure(
             task.id, 'Failed to save file to selected storage folder');
         return;
       }
       savedFileRef = safDocUri;
       try {
-        await File(filePath).delete();
+        await File(activeFilePath).delete();
       } catch (_) {
         // Best-effort staging cleanup.
       }
@@ -1027,7 +1099,7 @@ class DownloadManager {
         link: task.link,
         publisher: task.publisher,
         info: task.info,
-        format: task.format,
+        format: effectiveFormat,
         description: task.description,
         fileName: savedFileRef,
       ));
@@ -1035,7 +1107,7 @@ class DownloadManager {
       // A database failure must never strand the task in 'verifying'.
       _logger.error('Failed to save book to library',
           tag: 'DownloadManager', error: e, stackTrace: st);
-      _handleDownloadFailure(task.id, 'Could not save to library: $e');
+      await _handleDownloadFailure(task.id, 'Could not save to library: $e');
       return;
     }
 

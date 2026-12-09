@@ -217,7 +217,7 @@ abstract class AppLocalizations {
   /// Bottom navigation label
   ///
   /// In en, this message translates to:
-  /// **'My Library'**
+  /// **'Download History'**
   String get navMyLibrary;
 
   /// Bottom navigation label
@@ -277,7 +277,7 @@ abstract class AppLocalizations {
   /// Hint text of the library metadata search box
   ///
   /// In en, this message translates to:
-  /// **'Search library (title, author, publisher, year)'**
+  /// **'Search downloads (title, author, format)'**
   String get searchLibraryHint;
 
   /// Button that opens the tag creation dialog
@@ -1123,7 +1123,7 @@ abstract class AppLocalizations {
   /// Button saving the book to the library
   ///
   /// In en, this message translates to:
-  /// **'Add To My Library'**
+  /// **'Download'**
   String get addToMyLibrary;
 
   /// Snackbar when a download begins
@@ -2361,6 +2361,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Verification completed; mirror promoted to top priority.'**
   String get manualVerifySuccess;
+
+  /// Immediate snackbar shown when tapping Download before link resolution finishes
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing download link, please wait...'**
+  String get downloadPreparing;
+
+  /// Download button label while resolving mirror links
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing...'**
+  String get downloadPreparingButton;
+
+  /// Download button label showing live progress percentage
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {percent}%'**
+  String downloadInProgressPercent(int percent);
+
+  /// Snackbar shown when user tries to start a duplicate download
+  ///
+  /// In en, this message translates to:
+  /// **'This book is already downloading'**
+  String get downloadAlreadyInProgress;
+
+  /// Snackbar when a fast/direct download starts in background
+  ///
+  /// In en, this message translates to:
+  /// **'Fast download started in background'**
+  String get fastDownloadStartedBackground;
+
+  /// Button label for opening WebView manual download page
+  ///
+  /// In en, this message translates to:
+  /// **'Manual Download'**
+  String get manualDownload;
+
+  /// Empty state message on Downloads History page
+  ///
+  /// In en, this message translates to:
+  /// **'No downloaded books yet'**
+  String get emptyDownloadHistory;
+
+  /// Message when download history search returns no items
+  ///
+  /// In en, this message translates to:
+  /// **'No downloads match your search'**
+  String get noMatchingDownloads;
+
+  /// Menu item to open a downloaded book with an external reader app
+  ///
+  /// In en, this message translates to:
+  /// **'Open with reader'**
+  String get openWithReader;
+
+  /// Menu item to open the stored book details page
+  ///
+  /// In en, this message translates to:
+  /// **'View details'**
+  String get viewDetails;
+
+  /// Sort download history by newest first
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get sortDateNewest;
+
+  /// Sort download history by oldest first
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first'**
+  String get sortDateOldest;
+
+  /// Sort download history alphabetically by title ascending
+  ///
+  /// In en, this message translates to:
+  /// **'Title (A-Z)'**
+  String get sortTitleAZ;
+
+  /// Sort download history alphabetically by title descending
+  ///
+  /// In en, this message translates to:
+  /// **'Title (Z-A)'**
+  String get sortTitleZA;
+
+  /// Sort download history alphabetically by author
+  ///
+  /// In en, this message translates to:
+  /// **'Author (A-Z)'**
+  String get sortAuthorAZ;
+
+  /// Sort download history by largest file size
+  ///
+  /// In en, this message translates to:
+  /// **'Size (largest)'**
+  String get sortSizeLargest;
+
+  /// Sort download history by smallest file size
+  ///
+  /// In en, this message translates to:
+  /// **'Size (smallest)'**
+  String get sortSizeSmallest;
 }
 
 class _AppLocalizationsDelegate

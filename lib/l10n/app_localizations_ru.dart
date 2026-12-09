@@ -69,7 +69,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get navSearch => 'Поиск';
 
   @override
-  String get navMyLibrary => 'Моя библиотека';
+  String get navMyLibrary => 'Загрузки';
 
   @override
   String get navSettings => 'Настройки';
@@ -100,7 +100,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get searchLibraryHint =>
-      'Поиск по библиотеке (название, автор, издатель, год)';
+      'Поиск по загрузкам (название, автор, формат)';
 
   @override
   String get newCollection => 'Новая коллекция';
@@ -568,7 +568,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось получить ссылки для скачивания. Повторите попытку или выберите другой источник.';
 
   @override
-  String get addToMyLibrary => 'Добавить в мою библиотеку';
+  String get addToMyLibrary => 'Скачать';
 
   @override
   String get downloadStartedBackground => 'Загрузка началась в фоне';
@@ -1261,4 +1261,58 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get manualVerifySuccess =>
       'Проверка пройдена; зеркало отмечено как доступное.';
+
+  @override
+  String get downloadPreparing => 'Подготовка ссылки на скачивание, подождите…';
+
+  @override
+  String get downloadPreparingButton => 'Подготовка…';
+
+  @override
+  String downloadInProgressPercent(int percent) {
+    return 'Скачивание $percent%';
+  }
+
+  @override
+  String get downloadAlreadyInProgress => 'Эта книга уже скачивается';
+
+  @override
+  String get fastDownloadStartedBackground =>
+      'Быстрая загрузка началась в фоне';
+
+  @override
+  String get manualDownload => 'Скачать вручную';
+
+  @override
+  String get emptyDownloadHistory => 'Загруженных книг пока нет';
+
+  @override
+  String get noMatchingDownloads => 'Нет загрузок, соответствующих запросу';
+
+  @override
+  String get openWithReader => 'Открыть в читалке';
+
+  @override
+  String get viewDetails => 'Подробнее';
+
+  @override
+  String get sortDateNewest => 'Сначала новые';
+
+  @override
+  String get sortDateOldest => 'Сначала старые';
+
+  @override
+  String get sortTitleAZ => 'Название (А–Я / A–Z)';
+
+  @override
+  String get sortTitleZA => 'Название (Я–А / Z–A)';
+
+  @override
+  String get sortAuthorAZ => 'Автор (А–Я / A–Z)';
+
+  @override
+  String get sortSizeLargest => 'Размер (по убыванию)';
+
+  @override
+  String get sortSizeSmallest => 'Размер (по возрастанию)';
 }

@@ -39,12 +39,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
-    final titleY = tester.getTopLeft(find.text('My Library')).dy;
+    final titleY = tester.getTopLeft(find.text('Download History')).dy;
     // Start beside the downloads' nested list so the page owns the gesture.
     await tester.dragFrom(const Offset(5, 240), const Offset(0, -150));
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
-    expect(tester.getTopLeft(find.text('My Library')).dy, titleY);
+    expect(tester.getTopLeft(find.text('Download History')).dy, titleY);
     final pageScroll = tester.state<ScrollableState>(find
         .descendant(
             of: find.byType(SingleChildScrollView).first,

@@ -69,7 +69,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get navSearch => 'Buscar';
 
   @override
-  String get navMyLibrary => 'Mi biblioteca';
+  String get navMyLibrary => 'Descargas';
 
   @override
   String get navSettings => 'Ajustes';
@@ -100,7 +100,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get searchLibraryHint =>
-      'Buscar en la biblioteca (título, autor, editorial, año)';
+      'Buscar en descargas (título, autor, formato)';
 
   @override
   String get newCollection => 'Nueva colección';
@@ -570,7 +570,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudieron obtener los enlaces de descarga. Inténtalo de nuevo o elige otra fuente.';
 
   @override
-  String get addToMyLibrary => 'Añadir a mi biblioteca';
+  String get addToMyLibrary => 'Descargar';
 
   @override
   String get downloadStartedBackground => 'Descarga iniciada en segundo plano';
@@ -1268,4 +1268,59 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get manualVerifySuccess =>
       'Verificación completada; el espejo se ha marcado como prioritario.';
+
+  @override
+  String get downloadPreparing =>
+      'Preparando enlace de descarga, espera un momento…';
+
+  @override
+  String get downloadPreparingButton => 'Preparando…';
+
+  @override
+  String downloadInProgressPercent(int percent) {
+    return 'Descargando $percent%';
+  }
+
+  @override
+  String get downloadAlreadyInProgress => 'Este libro ya se está descargando';
+
+  @override
+  String get fastDownloadStartedBackground =>
+      'Descarga rápida iniciada en segundo plano';
+
+  @override
+  String get manualDownload => 'Descarga manual';
+
+  @override
+  String get emptyDownloadHistory => 'Aún no hay libros descargados';
+
+  @override
+  String get noMatchingDownloads => 'Ninguna descarga coincide con tu búsqueda';
+
+  @override
+  String get openWithReader => 'Abrir con lector';
+
+  @override
+  String get viewDetails => 'Ver detalles';
+
+  @override
+  String get sortDateNewest => 'Más recientes primero';
+
+  @override
+  String get sortDateOldest => 'Más antiguos primero';
+
+  @override
+  String get sortTitleAZ => 'Título (A-Z)';
+
+  @override
+  String get sortTitleZA => 'Título (Z-A)';
+
+  @override
+  String get sortAuthorAZ => 'Autor (A-Z)';
+
+  @override
+  String get sortSizeLargest => 'Tamaño (mayor a menor)';
+
+  @override
+  String get sortSizeSmallest => 'Tamaño (menor a mayor)';
 }

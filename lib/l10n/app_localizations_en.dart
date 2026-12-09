@@ -66,7 +66,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navSearch => 'Search';
 
   @override
-  String get navMyLibrary => 'My Library';
+  String get navMyLibrary => 'Download History';
 
   @override
   String get navSettings => 'Settings';
@@ -96,8 +96,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get publisher => 'Publisher';
 
   @override
-  String get searchLibraryHint =>
-      'Search library (title, author, publisher, year)';
+  String get searchLibraryHint => 'Search downloads (title, author, format)';
 
   @override
   String get newCollection => 'New collection';
@@ -559,7 +558,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not fetch download links. Try again or pick another source.';
 
   @override
-  String get addToMyLibrary => 'Add To My Library';
+  String get addToMyLibrary => 'Download';
 
   @override
   String get downloadStartedBackground => 'Download started in background';
@@ -1255,4 +1254,58 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get manualVerifySuccess =>
       'Verification completed; mirror promoted to top priority.';
+
+  @override
+  String get downloadPreparing => 'Preparing download link, please wait...';
+
+  @override
+  String get downloadPreparingButton => 'Preparing...';
+
+  @override
+  String downloadInProgressPercent(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get downloadAlreadyInProgress => 'This book is already downloading';
+
+  @override
+  String get fastDownloadStartedBackground =>
+      'Fast download started in background';
+
+  @override
+  String get manualDownload => 'Manual Download';
+
+  @override
+  String get emptyDownloadHistory => 'No downloaded books yet';
+
+  @override
+  String get noMatchingDownloads => 'No downloads match your search';
+
+  @override
+  String get openWithReader => 'Open with reader';
+
+  @override
+  String get viewDetails => 'View details';
+
+  @override
+  String get sortDateNewest => 'Newest first';
+
+  @override
+  String get sortDateOldest => 'Oldest first';
+
+  @override
+  String get sortTitleAZ => 'Title (A-Z)';
+
+  @override
+  String get sortTitleZA => 'Title (Z-A)';
+
+  @override
+  String get sortAuthorAZ => 'Author (A-Z)';
+
+  @override
+  String get sortSizeLargest => 'Size (largest)';
+
+  @override
+  String get sortSizeSmallest => 'Size (smallest)';
 }

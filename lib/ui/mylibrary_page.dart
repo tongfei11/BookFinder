@@ -4,18 +4,24 @@ import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 // Project imports:
-import 'package:openlib/services/files.dart' show syncLibraryWithDisk;
+import 'package:openlib/services/download_manager.dart';
+import 'package:openlib/services/files.dart'
+    show
+        formatStorageDirectoryLabel,
+        inferFormatFromFilenameOrUrl,
+        normalizeBookFormat,
+        syncLibraryWithDisk;
 import 'package:openlib/services/library_organization.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/components/active_downloads_widget.dart';
-import 'package:openlib/ui/components/book_card_widget.dart';
+import 'package:openlib/ui/components/delete_dialog_widget.dart';
 import 'package:openlib/ui/components/error_widget.dart';
+import 'package:openlib/ui/components/file_buttons_widget.dart'
+    show openBookExternally;
 import 'package:openlib/ui/components/page_title_widget.dart';
-import 'package:openlib/ui/extensions.dart';
 import 'package:openlib/ui/mybook_page.dart';
 
 class MyLibraryPage extends ConsumerStatefulWidget {
@@ -33,23 +39,34 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
 
   static const _sortPrefKey = 'librarySortMode';
 
+  static const List<LibrarySortMode> _historySortModes = [
+    LibrarySortMode.dateAddedDesc,
+    LibrarySortMode.dateAddedAsc,
+    LibrarySortMode.titleAsc,
+    LibrarySortMode.titleDesc,
+    LibrarySortMode.authorAsc,
+    LibrarySortMode.fileSizeDesc,
+    LibrarySortMode.fileSizeAsc,
+  ];
+
   @override
   void initState() {
     super.initState();
     _restoreSortMode();
-    // On desktop, listen for scroll to bottom to trigger refresh
     if (PlatformUtils.isDesktop) {
       _scrollController.addListener(_onScroll);
     }
   }
 
-  /// Loads the persisted sort mode; unknown values fall back to the default.
   Future<void> _restoreSortMode() async {
     try {
       final stored = await dataBase.getPreference(_sortPrefKey);
       if (stored is String) {
+        final mode = LibrarySortMode.fromKey(stored);
         ref.read(librarySortModeProvider.notifier).state =
-            LibrarySortMode.fromKey(stored);
+            mode == LibrarySortMode.readingStatus
+                ? LibrarySortMode.dateAddedDesc
+                : mode;
       }
     } catch (_) {
       // Not saved yet: default is already in place.
@@ -69,7 +86,6 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
   }
 
   void _onScroll() {
-    // Trigger refresh when scrolled to bottom on desktop
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 50) {
       if (!_hasTriggeredRefresh && !_isRefreshing) {
@@ -89,12 +105,9 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     });
 
     try {
-      // Sync library with disk (remove missing files, add new ones)
       await syncLibraryWithDisk();
-      // Invalidate the provider to force UI refresh
       ref.invalidate(myLibraryProvider);
       ref.invalidate(libraryBooksProvider);
-      ref.invalidate(libraryTagsProvider);
       await Future.delayed(const Duration(milliseconds: 300));
     } finally {
       if (mounted) {
@@ -105,39 +118,60 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     }
   }
 
-  // Builds the title row with sort button and optional refresh for desktop
-  Widget _buildTitleWithRefresh(BuildContext context) {
+  String _localizedSortLabel(AppLocalizations l10n, LibrarySortMode mode) {
+    switch (mode) {
+      case LibrarySortMode.dateAddedDesc:
+        return l10n.sortDateNewest;
+      case LibrarySortMode.dateAddedAsc:
+        return l10n.sortDateOldest;
+      case LibrarySortMode.titleAsc:
+        return l10n.sortTitleAZ;
+      case LibrarySortMode.titleDesc:
+        return l10n.sortTitleZA;
+      case LibrarySortMode.authorAsc:
+        return l10n.sortAuthorAZ;
+      case LibrarySortMode.fileSizeDesc:
+        return l10n.sortSizeLargest;
+      case LibrarySortMode.fileSizeAsc:
+        return l10n.sortSizeSmallest;
+      case LibrarySortMode.authorDesc:
+      case LibrarySortMode.readingStatus:
+        return mode.label;
+    }
+  }
+
+  Widget _buildTitleWithSort(BuildContext context, bool noMotion) {
+    final l10n = AppLocalizations.of(context);
     final sortMode = ref.watch(librarySortModeProvider);
+    final einkMode = ref.watch(einkModeProvider);
+    final iconColor =
+        einkMode ? Colors.black : Theme.of(context).colorScheme.secondary;
+
     return Padding(
       padding: const EdgeInsets.only(left: 5, right: 5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          TitleText(AppLocalizations.of(context).navMyLibrary),
+          TitleText(l10n.navMyLibrary),
           Row(
             children: [
               PopupMenuButton<LibrarySortMode>(
-                tooltip: AppLocalizations.of(context).sortLibrary,
-                icon: Icon(
-                  Icons.sort,
-                  color: Theme.of(context).colorScheme.secondary,
-                ),
+                tooltip: l10n.sortLibrary,
+                icon: Icon(Icons.sort, color: iconColor),
                 initialValue: sortMode,
                 onSelected: _persistSortMode,
                 itemBuilder: (BuildContext context) => [
-                  for (final mode in LibrarySortMode.values)
+                  for (final mode in _historySortModes)
                     PopupMenuItem(
                       value: mode,
                       child: Row(
                         children: [
                           if (mode == sortMode)
-                            Icon(Icons.check,
-                                size: 18,
-                                color: Theme.of(context).colorScheme.secondary)
+                            Icon(Icons.check, size: 18, color: iconColor)
                           else
                             const SizedBox(width: 18),
                           const SizedBox(width: 8),
-                          Text(mode.label),
+                          Text(_localizedSortLabel(l10n, mode)),
                         ],
                       ),
                     ),
@@ -146,20 +180,17 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
               if (PlatformUtils.isDesktop)
                 IconButton(
                   onPressed: _isRefreshing ? null : _refreshLibrary,
-                  tooltip: "Sync library with storage folder",
-                  icon: _isRefreshing
+                  tooltip: l10n.reloadHealthData,
+                  icon: (_isRefreshing && !noMotion)
                       ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Theme.of(context).colorScheme.secondary,
+                            color: iconColor,
                           ),
                         )
-                      : Icon(
-                          Icons.sync,
-                          color: Theme.of(context).colorScheme.secondary,
-                        ),
+                      : Icon(Icons.sync, color: iconColor),
                 ),
             ],
           ),
@@ -168,35 +199,59 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     );
   }
 
-  /// Metadata search box: filters the library by title, author,
-  /// publisher or the info line (year, language) as you type.
   Widget _buildSearchField(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final einkMode = ref.watch(einkModeProvider);
+    final query = ref.watch(librarySearchQueryProvider);
+
     return Padding(
-      padding: const EdgeInsets.only(left: 5, right: 5, top: 4),
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
       child: TextField(
         controller: _searchController,
         showCursor: true,
-        cursorColor: Theme.of(context).colorScheme.secondary,
+        cursorColor:
+            einkMode ? Colors.black : Theme.of(context).colorScheme.secondary,
         decoration: InputDecoration(
           isDense: true,
-          hintText: AppLocalizations.of(context).searchLibraryHint,
-          hintStyle: const TextStyle(
-              color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 11),
-          prefixIcon: const Icon(Icons.search, size: 20),
-          enabledBorder: const OutlineInputBorder(
-            borderSide: BorderSide(color: Colors.grey, width: 1.5),
-            borderRadius: BorderRadius.all(Radius.circular(50)),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          hintText: l10n.searchLibraryHint,
+          hintStyle: TextStyle(
+            color: einkMode ? Colors.black54 : Colors.grey,
+            fontSize: 12,
+          ),
+          prefixIcon: const Icon(Icons.search, size: 18),
+          suffixIcon: query.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close, size: 18),
+                  tooltip: l10n.close,
+                  onPressed: () {
+                    _searchController.clear();
+                    ref.read(librarySearchQueryProvider.notifier).state = '';
+                  },
+                )
+              : null,
+          enabledBorder: OutlineInputBorder(
+            borderSide: BorderSide(
+              color: einkMode ? Colors.black : Colors.grey,
+              width: 1.2,
+            ),
+            borderRadius: BorderRadius.all(Radius.circular(einkMode ? 4 : 10)),
           ),
           focusedBorder: OutlineInputBorder(
             borderSide: BorderSide(
-                color: Theme.of(context).colorScheme.tertiary, width: 2),
-            borderRadius: const BorderRadius.all(Radius.circular(50)),
+              color: einkMode
+                  ? Colors.black
+                  : Theme.of(context).colorScheme.tertiary,
+              width: 1.8,
+            ),
+            borderRadius: BorderRadius.all(Radius.circular(einkMode ? 4 : 10)),
           ),
         ),
         style: TextStyle(
-          color: Theme.of(context).colorScheme.tertiary,
-          fontWeight: FontWeight.bold,
-          fontSize: 12,
+          color:
+              einkMode ? Colors.black : Theme.of(context).colorScheme.tertiary,
+          fontSize: 13,
         ),
         onChanged: (value) =>
             ref.read(librarySearchQueryProvider.notifier).state = value,
@@ -204,172 +259,143 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     );
   }
 
-  /// The horizontal filter row: reading-status chips followed by tag chips.
-  Widget _buildFilterChips(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final tagFilter = ref.watch(libraryTagFilterProvider);
-    final statusFilter = ref.watch(libraryStatusFilterProvider);
-    final allTags =
-        ref.watch(libraryTagsProvider).valueOrNull ?? const <String>{};
-
-    Widget statusChip(String label, ReadingStatus? value) {
-      final selected = statusFilter == value;
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: FilterChip(
-          label: Text(label, style: const TextStyle(fontSize: 11)),
-          selected: selected,
-          showCheckmark: false,
-          onSelected: (_) {
-            ref.read(libraryStatusFilterProvider.notifier).state =
-                selected ? null : value;
-          },
-        ),
-      );
-    }
-
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          statusChip(l10n.statusUnread, ReadingStatus.unread),
-          statusChip(l10n.statusInProgress, ReadingStatus.inProgress),
-          statusChip(l10n.statusCompleted, ReadingStatus.completed),
-          for (final tag in allTags)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: FilterChip(
-                label: Text(tag, style: const TextStyle(fontSize: 11)),
-                avatar: const Icon(Icons.label, size: 13),
-                selected: tagFilter.contains(tag),
-                showCheckmark: false,
-                onSelected: (selected) {
-                  final next = Set<String>.of(tagFilter);
-                  selected ? next.add(tag) : next.remove(tag);
-                  ref.read(libraryTagFilterProvider.notifier).state = next;
-                },
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  void _openTagEditor(LibraryBook item) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (BuildContext sheetContext) {
-        return _TagEditorSheet(bookId: item.id, title: item.title);
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final noMotion = einkMode || reduceAnimations;
     final libraryBooks = ref.watch(libraryBooksProvider);
+
+    ref.listen<AsyncValue<Map<String, DownloadTask>>>(
+      activeDownloadsProvider,
+      (prev, next) {
+        final nextMap = next.valueOrNull;
+        if (nextMap == null) return;
+        final prevMap = prev?.valueOrNull;
+        for (final task in nextMap.values) {
+          if (task.status == DownloadStatus.completed &&
+              prevMap?[task.id]?.status != DownloadStatus.completed) {
+            ref.invalidate(myLibraryProvider);
+            ref.invalidate(libraryBooksProvider);
+            break;
+          }
+        }
+      },
+    );
+
     return Column(
       children: [
         const SizedBox(height: 8),
-        _buildTitleWithRefresh(context),
+        _buildTitleWithSort(context, noMotion),
         Expanded(
-            child: libraryBooks.when(
-          data: (data) {
-            final organized = ref.watch(organizedLibraryProvider);
-            final anyFilterActive =
-                ref.watch(libraryTagFilterProvider).isNotEmpty ||
-                    ref.watch(libraryStatusFilterProvider) != null ||
-                    ref.watch(librarySearchQueryProvider).trim().isNotEmpty;
-            if (data.isNotEmpty) {
-              return RefreshIndicator(
-                onRefresh: () => _refreshLibrary(),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 5, right: 5, top: 10),
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: <Widget>[
-                      const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
-                      SliverToBoxAdapter(
-                        child: _buildSearchField(context),
-                      ),
-                      if (data.length > 1 || anyFilterActive)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 5, right: 5),
-                            child: _buildFilterChips(context),
+          child: libraryBooks.when(
+            data: (data) {
+              final organized = ref.watch(organizedLibraryProvider);
+              final searchQuery = ref.watch(librarySearchQueryProvider).trim();
+              final anyFilterActive = searchQuery.isNotEmpty ||
+                  ref.watch(libraryTagFilterProvider).isNotEmpty ||
+                  ref.watch(libraryStatusFilterProvider) != null;
+
+              if (data.isNotEmpty) {
+                return RefreshIndicator(
+                  onRefresh: _refreshLibrary,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 5, right: 5, top: 6),
+                    child: CustomScrollView(
+                      controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: <Widget>[
+                        const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
+                        if (data.length > 3 || searchQuery.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: _buildSearchField(context),
                           ),
-                        ),
-                      if (organized.isEmpty && anyFilterActive)
-                        const SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Center(
-                              child: Text(
-                                "No books match the current filters",
-                                style:
-                                    TextStyle(color: Colors.grey, fontSize: 13),
+                        if (organized.isEmpty && anyFilterActive)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Center(
+                                child: Text(
+                                  l10n.noMatchingDownloads,
+                                  style: TextStyle(
+                                    color:
+                                        einkMode ? Colors.black : Colors.grey,
+                                    fontSize: 13,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding:
-                              const EdgeInsets.only(left: 5, right: 5, top: 10),
-                          sliver: SliverList(
-                            delegate: SliverChildListDelegate(organized
-                                .map((i) => BookInfoCard(
-                                    title: i.title,
-                                    author: i.author,
-                                    publisher: i.book.publisher ?? "",
-                                    thumbnail: i.book.thumbnail,
-                                    info: i.book.info,
-                                    link: i.book.link,
-                                    onClick: () {
-                                      Navigator.push(context, MaterialPageRoute(
-                                          builder: (BuildContext context) {
-                                        return BookPage(id: i.id);
-                                      }));
-                                    },
-                                    onLongPress: () => _openTagEditor(i)))
-                                .toList()),
-                          ),
-                        ),
-                      // Add scroll-to-refresh hint for desktop
-                      if (PlatformUtils.isDesktop)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Center(
-                              child: _isRefreshing
-                                  ? SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondary,
+                          )
+                        else
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                final item = organized[index];
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _DownloadHistoryRow(
+                                      item: item,
+                                      einkMode: einkMode,
+                                      onOpen: (fmt) => openBookExternally(
+                                        fileName: item.book.getFileName(),
+                                        format: fmt,
+                                        context: context,
+                                        ref: ref,
                                       ),
-                                    )
-                                  : Text(
-                                      "Scroll down to sync library",
-                                      style: TextStyle(
-                                        color: Colors.grey[500],
-                                        fontSize: 12,
-                                      ),
+                                      onDetails: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                BookPage(id: item.id),
+                                          ),
+                                        );
+                                      },
+                                      onDelete: (fmt) {
+                                        showDialog<void>(
+                                          context: context,
+                                          barrierDismissible: false,
+                                          builder: (_) => ShowDeleteDialog(
+                                            id: item.id,
+                                            format: fmt,
+                                            fileName: item.book.fileName,
+                                            onDelete: () {
+                                              ref.invalidate(myLibraryProvider);
+                                              ref.invalidate(
+                                                  libraryBooksProvider);
+                                            },
+                                          ),
+                                        );
+                                      },
                                     ),
+                                    Divider(
+                                      height: 1,
+                                      thickness: einkMode ? 1 : 0.5,
+                                      indent: 12,
+                                      endIndent: 12,
+                                      color: einkMode
+                                          ? Colors.black
+                                          : Theme.of(context)
+                                              .dividerColor
+                                              .withValues(alpha: 0.4),
+                                    ),
+                                  ],
+                                );
+                              },
+                              childCount: organized.length,
                             ),
                           ),
-                        ),
-                    ],
+                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            } else {
+                );
+              }
+
               return RefreshIndicator(
-                onRefresh: () => _refreshLibrary(),
+                onRefresh: _refreshLibrary,
                 child: SingleChildScrollView(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -382,211 +408,231 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const ActiveDownloadsWidget(),
-                        // Add refresh button for desktop when library is empty
-                        if (PlatformUtils.isDesktop)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 20),
-                            child: Center(
-                              child: IconButton(
-                                onPressed:
-                                    _isRefreshing ? null : _refreshLibrary,
-                                icon: _isRefreshing
-                                    ? SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .secondary,
-                                        ),
-                                      )
-                                    : Icon(
-                                        Icons.refresh,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondary,
-                                      ),
-                              ),
-                            ),
-                          ),
-                        SizedBox(
-                          width: 200,
-                          child: SvgPicture.asset(
-                            'assets/empty_mylib.svg',
-                            width: 200,
-                          ),
+                        const SizedBox(height: 24),
+                        Icon(
+                          Icons.download_done_outlined,
+                          size: 56,
+                          color: einkMode
+                              ? Colors.black
+                              : Theme.of(context)
+                                  .colorScheme
+                                  .tertiary
+                                  .withValues(alpha: 0.45),
                         ),
-                        const SizedBox(
-                          height: 30,
-                        ),
+                        const SizedBox(height: 16),
                         Text(
-                          "My Library Is Empty!",
+                          l10n.emptyDownloadHistory,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: "#4D4D4D".toColor(),
-                            overflow: TextOverflow.ellipsis,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: einkMode
+                                ? Colors.black
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .tertiary
+                                    .withValues(alpha: 0.7),
                           ),
-                        )
+                        ),
                       ],
                     ),
                   ),
                 ),
               );
-            }
-          },
-          error: (error, _) {
-            return CustomErrorWidget(
-                error: error, stackTrace: StackTrace.empty);
-          },
-          loading: () {
-            return Center(
-                child: SizedBox(
-              width: 25,
-              height: 25,
-              child: CircularProgressIndicator(
-                color: Theme.of(context).colorScheme.secondary,
-              ),
-            ));
-          },
-        )),
+            },
+            error: (error, _) {
+              return CustomErrorWidget(
+                error: error,
+                stackTrace: StackTrace.empty,
+              );
+            },
+            loading: () {
+              return Center(
+                child: noMotion
+                    ? Text(
+                        l10n.loading,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: einkMode ? Colors.black : null,
+                        ),
+                      )
+                    : SizedBox(
+                        width: 25,
+                        height: 25,
+                        child: CircularProgressIndicator(
+                          color: Theme.of(context).colorScheme.secondary,
+                        ),
+                      ),
+              );
+            },
+          ),
+        ),
       ],
     );
   }
 }
 
-/// Bottom sheet to manage one book's tags: toggle existing tags, create
-/// new ones inline, and see the book's current set at a glance.
-class _TagEditorSheet extends ConsumerStatefulWidget {
-  const _TagEditorSheet({required this.bookId, required this.title});
+class _DownloadHistoryRow extends StatelessWidget {
+  const _DownloadHistoryRow({
+    required this.item,
+    required this.einkMode,
+    required this.onOpen,
+    required this.onDetails,
+    required this.onDelete,
+  });
 
-  final String bookId;
-  final String title;
+  final LibraryBook item;
+  final bool einkMode;
+  final ValueChanged<String> onOpen;
+  final VoidCallback onDetails;
+  final ValueChanged<String> onDelete;
 
-  @override
-  ConsumerState<_TagEditorSheet> createState() => _TagEditorSheetState();
-}
-
-class _TagEditorSheetState extends ConsumerState<_TagEditorSheet> {
-  late Future<Set<String>> _bookTags;
-
-  @override
-  void initState() {
-    super.initState();
-    _bookTags = dataBase.getTags(widget.bookId);
+  String _resolvedFormat() {
+    final direct = normalizeBookFormat(item.book.format);
+    if (direct.isNotEmpty) return direct;
+    return inferFormatFromFilenameOrUrl(item.book.getFileName());
   }
 
-  void _reload() {
-    setState(() {
-      _bookTags = dataBase.getTags(widget.bookId);
-    });
-    ref.invalidate(myLibraryProvider);
-    ref.invalidate(libraryBooksProvider);
-    ref.invalidate(libraryTagsProvider);
-  }
-
-  Future<void> _addTag(String rawTag) async {
-    final tag = rawTag.trim();
-    if (tag.isEmpty) return;
-    await dataBase.addTag(widget.bookId, tag);
-    _reload();
-  }
-
-  Future<void> _removeTag(String tag) async {
-    await dataBase.removeTag(widget.bookId, tag);
-    // Drop the tag from active filters if it just vanished everywhere.
-    final remaining = await dataBase.getAllTags();
-    if (!remaining.contains(tag)) {
-      final filter = Set<String>.of(ref.read(libraryTagFilterProvider));
-      filter.remove(tag);
-      ref.read(libraryTagFilterProvider.notifier).state = filter;
+  String _formatBytes(int? bytes, String? info) {
+    if (bytes != null && bytes > 0) {
+      if (bytes < 1024) return '$bytes B';
+      if (bytes < 1024 * 1024) {
+        return '${(bytes / 1024).toStringAsFixed(0)} KB';
+      }
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     }
-    _reload();
+    if (info != null && info.isNotEmpty) {
+      final match = RegExp(r'\b(\d+(?:\.\d+)?\s*(?:KB|MB|GB|B))\b',
+              caseSensitive: false)
+          .firstMatch(info);
+      if (match != null) return match.group(1)!;
+    }
+    return '';
   }
 
-  Future<void> _createTag() async {
-    final controller = TextEditingController();
-    final dialogL10n = AppLocalizations.of(context);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(dialogL10n.newCollection),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: dialogL10n.collectionNameHint),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(dialogL10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: Text(dialogL10n.add),
-          ),
-        ],
-      ),
-    );
-    if (name != null && name.trim().isNotEmpty) {
-      await _addTag(name);
+  String _displayFileName() {
+    final raw = item.book.getFileName();
+    if (raw.isEmpty) return '';
+    final formatted = formatStorageDirectoryLabel(raw);
+    if (formatted.contains('/')) {
+      return formatted.split('/').last;
     }
+    return formatted;
   }
 
   @override
   Widget build(BuildContext context) {
-    final allTags =
-        ref.watch(libraryTagsProvider).valueOrNull ?? const <String>{};
-    return FutureBuilder<Set<String>>(
-      future: _bookTags,
-      builder: (context, snapshot) {
-        final bookTags = snapshot.data ?? const <String>{};
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold),
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final fmt = _resolvedFormat();
+    final badge = fmt.isEmpty ? 'FILE' : fmt.toUpperCase();
+    final author = (item.book.author ?? '').trim();
+    final sizeText = _formatBytes(item.fileSizeBytes, item.book.info);
+    final fileName = _displayFileName();
+
+    final metaParts = <String>[
+      if (author.isNotEmpty && author.toLowerCase() != 'unknown') author,
+      if (sizeText.isNotEmpty) sizeText,
+      if (fileName.isNotEmpty) fileName,
+    ];
+
+    final primaryColor = einkMode ? Colors.black : theme.colorScheme.tertiary;
+    final mutedColor = einkMode
+        ? Colors.black87
+        : theme.colorScheme.tertiary.withValues(alpha: 0.65);
+
+    return InkWell(
+      splashFactory: einkMode ? NoSplash.splashFactory : null,
+      onTap: () => onOpen(fmt),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 46),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              decoration: BoxDecoration(
+                color: einkMode
+                    ? Colors.white
+                    : theme.colorScheme.secondary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(einkMode ? 2 : 6),
+                border: Border.all(
+                  color: einkMode
+                      ? Colors.black
+                      : theme.colorScheme.secondary.withValues(alpha: 0.4),
+                  width: 1,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  AppLocalizations.of(context).manageCollectionsHint,
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+              child: Text(
+                badge,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: einkMode ? Colors.black : theme.colorScheme.secondary,
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final tag in allTags)
-                      FilterChip(
-                        label: Text(tag, style: const TextStyle(fontSize: 12)),
-                        selected: bookTags.contains(tag),
-                        onSelected: (selected) =>
-                            selected ? _addTag(tag) : _removeTag(tag),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: primaryColor,
+                    ),
+                  ),
+                  if (metaParts.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      metaParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: mutedColor,
                       ),
-                    ActionChip(
-                      label: Text(AppLocalizations.of(context).newCollection,
-                          style: const TextStyle(fontSize: 12)),
-                      avatar: const Icon(Icons.add, size: 15),
-                      onPressed: _createTag,
                     ),
                   ],
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              icon: Icon(Icons.more_vert, size: 20, color: mutedColor),
+              onSelected: (value) {
+                if (value == 'open') {
+                  onOpen(fmt);
+                } else if (value == 'details') {
+                  onDetails();
+                } else if (value == 'delete') {
+                  onDelete(fmt);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'open',
+                  child: Text(l10n.openWithReader),
+                ),
+                PopupMenuItem(
+                  value: 'details',
+                  child: Text(l10n.viewDetails),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(l10n.delete),
                 ),
               ],
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }

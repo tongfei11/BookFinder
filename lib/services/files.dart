@@ -1,4 +1,5 @@
 // Dart imports:
+import 'dart:convert' show latin1, utf8;
 import 'dart:io';
 
 // Flutter imports:
@@ -17,6 +18,234 @@ import 'package:openlib/state/state.dart'
 
 MyLibraryDb dataBase = MyLibraryDb.instance;
 
+const Set<String> kKnownBookExtensions = {
+  'epub',
+  'pdf',
+  'mobi',
+  'azw',
+  'azw3',
+  'fb2',
+  'djvu',
+  'txt',
+  'cbz',
+  'cbr',
+  'rtf',
+  'doc',
+  'docx',
+  'lit',
+  'lrf',
+  'pdb',
+};
+
+const Set<String> _kLibraryFileExtensions = {
+  'epub',
+  'pdf',
+  'mobi',
+  'azw',
+  'azw3',
+  'fb2',
+  'djvu',
+  'cbr',
+  'cbz',
+};
+
+/// Normalizes a book format string into a clean lowercase extension without a
+/// leading dot (or `''` if empty/invalid).
+String normalizeBookFormat(String? raw) {
+  if (raw == null) return '';
+  var cleaned = raw.trim();
+  if (cleaned.isEmpty) return '';
+  while (cleaned.startsWith('.')) {
+    cleaned = cleaned.substring(1).trim();
+  }
+  final match = RegExp(r'^([A-Za-z0-9]{2,8})\b').firstMatch(cleaned);
+  if (match == null) return '';
+  final token = match.group(1)!.toLowerCase();
+  if (RegExp(r'^\d+$').hasMatch(token)) return '';
+  return token;
+}
+
+String _extensionFromPathString(String rawPath) {
+  var decoded = rawPath;
+  try {
+    decoded = Uri.decodeFull(rawPath);
+  } catch (_) {
+    // Preserve raw value if percent-encoding is malformed.
+  }
+  final cleanPath = decoded.split('?').first.split('#').first;
+  final base = cleanPath.split('/').last.split('\\').last.trim();
+  final dot = base.lastIndexOf('.');
+  if (dot <= 0 || dot == base.length - 1) return '';
+  final ext = normalizeBookFormat(base.substring(dot + 1));
+  return kKnownBookExtensions.contains(ext) ? ext : '';
+}
+
+/// Extracts a known book extension from a filename or URL path/query params.
+String inferFormatFromFilenameOrUrl(String? value) {
+  if (value == null) return '';
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return '';
+  final parsed = Uri.tryParse(trimmed);
+  if (parsed != null) {
+    final pathExt = _extensionFromPathString(parsed.path);
+    if (pathExt.isNotEmpty) return pathExt;
+
+    final paramFilename =
+        parsed.queryParameters['filename'] ?? parsed.queryParameters['file'];
+    if (paramFilename != null && paramFilename.isNotEmpty) {
+      final paramFileExt = _extensionFromPathString(paramFilename);
+      if (paramFileExt.isNotEmpty) return paramFileExt;
+    }
+
+    final qExt = normalizeBookFormat(
+      parsed.queryParameters['extension'] ??
+          parsed.queryParameters['ext'] ??
+          parsed.queryParameters['format'],
+    );
+    if (kKnownBookExtensions.contains(qExt)) return qExt;
+  }
+  return _extensionFromPathString(trimmed);
+}
+
+/// Extracts a known book extension from an HTTP `Content-Disposition` header.
+String inferFormatFromContentDisposition(String? header) {
+  if (header == null || header.trim().isEmpty) return '';
+  final starMatch = RegExp(
+    r"""filename\*\s*=\s*(?:[^']*')?[^']*'?([^;\r\n"]+)""",
+    caseSensitive: false,
+  ).firstMatch(header);
+  if (starMatch != null) {
+    final fromStar = inferFormatFromFilenameOrUrl(starMatch.group(1)?.trim());
+    if (fromStar.isNotEmpty) return fromStar;
+  }
+  final quotedMatch = RegExp(
+    r'''filename\s*=\s*"([^"]+)"''',
+    caseSensitive: false,
+  ).firstMatch(header);
+  if (quotedMatch != null) {
+    final fromQuoted =
+        inferFormatFromFilenameOrUrl(quotedMatch.group(1)?.trim());
+    if (fromQuoted.isNotEmpty) return fromQuoted;
+  }
+  final unquotedMatch = RegExp(
+    r'''filename\s*=\s*([^;\r\n"]+)''',
+    caseSensitive: false,
+  ).firstMatch(header);
+  if (unquotedMatch != null) {
+    return inferFormatFromFilenameOrUrl(unquotedMatch.group(1)?.trim());
+  }
+  return '';
+}
+
+/// Maps an HTTP `Content-Type` header value to a canonical book format.
+String inferFormatFromMimeType(String? contentType) {
+  if (contentType == null) return '';
+  final mime = contentType.split(';').first.trim().toLowerCase();
+  switch (mime) {
+    case 'application/epub+zip':
+      return 'epub';
+    case 'application/pdf':
+      return 'pdf';
+    case 'application/x-mobipocket-ebook':
+    case 'application/vnd.amazon.mobi8-ebook':
+      return 'mobi';
+    case 'application/vnd.comicbook+zip':
+    case 'application/x-cbz':
+      return 'cbz';
+    case 'application/vnd.comicbook-rar':
+    case 'application/x-cbr':
+      return 'cbr';
+    case 'application/x-fictionbook+xml':
+    case 'application/x-fictionbook':
+      return 'fb2';
+    case 'image/vnd.djvu':
+    case 'image/x-djvu':
+      return 'djvu';
+    case 'text/plain':
+      return 'txt';
+    case 'application/rtf':
+    case 'text/rtf':
+      return 'rtf';
+    default:
+      return '';
+  }
+}
+
+/// Inspects file header magic bytes to identify an e-book format.
+String sniffFormatFromBytes(List<int> bytes) {
+  if (bytes.length < 4) return '';
+  // PDF: %PDF-
+  if (bytes.length >= 5 &&
+      bytes[0] == 0x25 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x44 &&
+      bytes[3] == 0x46 &&
+      bytes[4] == 0x2D) {
+    return 'pdf';
+  }
+  // CBR (RAR): Rar!
+  if (bytes[0] == 0x52 &&
+      bytes[1] == 0x61 &&
+      bytes[2] == 0x72 &&
+      bytes[3] == 0x21) {
+    return 'cbr';
+  }
+  // DjVu: AT&TFORM
+  if (bytes.length >= 8 &&
+      latin1.decode(bytes.sublist(0, 8), allowInvalid: true) == 'AT&TFORM') {
+    return 'djvu';
+  }
+  // MOBI / PalmDOC at offset 60..68
+  if (bytes.length >= 68) {
+    final marker = latin1.decode(bytes.sublist(60, 68), allowInvalid: true);
+    if (marker == 'BOOKMOBI' || marker == 'TEXtREAd') {
+      return 'mobi';
+    }
+  }
+  // EPUB (ZIP archive containing application/epub+zip or META-INF/container.xml)
+  if (bytes[0] == 0x50 &&
+      bytes[1] == 0x4B &&
+      bytes[2] == 0x03 &&
+      bytes[3] == 0x04) {
+    final sample = latin1.decode(
+      bytes.length > 4096 ? bytes.sublist(0, 4096) : bytes,
+      allowInvalid: true,
+    );
+    if (sample.contains('application/epub+zip') ||
+        sample.contains('META-INF/container.xml')) {
+      return 'epub';
+    }
+  }
+  // FB2 XML document
+  final textSample = utf8
+      .decode(
+        bytes.length > 1024 ? bytes.sublist(0, 1024) : bytes,
+        allowMalformed: true,
+      )
+      .toLowerCase();
+  if (textSample.contains('<fictionbook')) {
+    return 'fb2';
+  }
+  return '';
+}
+
+/// Reads up to 4096 bytes of [filePath] and sniffs its e-book format.
+Future<String> sniffFormatFromFile(String filePath) async {
+  try {
+    final file = File(filePath);
+    if (!await file.exists()) return '';
+    final raf = await file.open();
+    try {
+      final bytes = await raf.read(4096);
+      return sniffFormatFromBytes(bytes);
+    } finally {
+      await raf.close();
+    }
+  } catch (_) {
+    return '';
+  }
+}
+
 // Generate a safe filename: Title.extension
 String generateBookFileName({
   required String title,
@@ -25,6 +254,8 @@ String generateBookFileName({
   required String format,
   required String md5,
 }) {
+  final ext = normalizeBookFormat(format);
+
   // Remove emojis/pictographs/symbols while preserving Unicode/CJK letters.
   String stripEmojis(String text) {
     return text
@@ -49,7 +280,7 @@ String generateBookFileName({
     if (safeUnicode.isEmpty) {
       safeUnicode = md5.length >= 8 ? md5.substring(0, 8) : md5;
     }
-    return '$safeUnicode.$format';
+    return ext.isEmpty ? safeUnicode : '$safeUnicode.$ext';
   }
 
   // ASCII path: keep PascalCase naming for backwards compatibility.
@@ -135,11 +366,11 @@ String generateBookFileName({
     baseName = md5.length >= 8 ? md5.substring(0, 8) : md5;
   }
 
-  return "$baseName.$format";
+  return ext.isEmpty ? baseName : "$baseName.$ext";
 }
 
 String mimeTypeForFormat(String format) {
-  switch (format.toLowerCase()) {
+  switch (normalizeBookFormat(format)) {
     case 'epub':
       return 'application/epub+zip';
     case 'pdf':
@@ -149,7 +380,17 @@ String mimeTypeForFormat(String format) {
     case 'cbz':
       return 'application/vnd.comicbook+zip';
     case 'mobi':
+    case 'azw':
+    case 'azw3':
       return 'application/x-mobipocket-ebook';
+    case 'fb2':
+      return 'application/x-fictionbook+xml';
+    case 'djvu':
+      return 'image/vnd.djvu';
+    case 'txt':
+      return 'text/plain';
+    case 'rtf':
+      return 'application/rtf';
     default:
       return 'application/octet-stream';
   }
@@ -263,7 +504,9 @@ Future<void> moveLibraryFiles(String sourcePath, String destinationPath) async {
   if (!await source.exists()) return;
 
   // Allowed extensions for books
-  final allowedExtensions = ['.pdf', '.epub', '.cbr', '.cbz'];
+  final allowedExtensions = [
+    for (final ext in _kLibraryFileExtensions) '.$ext',
+  ];
 
   await for (final entity in source.list(recursive: false)) {
     if (entity is File) {
@@ -397,10 +640,7 @@ Future<int> syncLibraryWithDisk() async {
       if (entity is File) {
         final fileName = entity.path.split('/').last;
         final extension = fileName.split('.').last.toLowerCase();
-        if (extension == 'epub' ||
-            extension == 'pdf' ||
-            extension == 'cbr' ||
-            extension == 'cbz') {
+        if (_kLibraryFileExtensions.contains(extension)) {
           filesOnDisk.add(fileName);
         }
       }

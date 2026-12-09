@@ -100,7 +100,7 @@ class _BookPageState extends ConsumerState<BookPage> {
                       data: _refreshedBook ?? snapshot.data,
                       child: FileOpenAndDeleteButtons(
                         id: snapshot.data!.id,
-                        format: snapshot.data!.format!,
+                        format: snapshot.data!.format ?? '',
                         fileName: snapshot.data!.fileName,
                         onDelete: () {
                           Navigator.of(context).pop();

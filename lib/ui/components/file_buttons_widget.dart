@@ -7,7 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_file/open_file.dart';
 
 // Project imports:
-import 'package:openlib/services/files.dart' show getFilePath, isFileExists;
+import 'package:openlib/services/files.dart'
+    show
+        getFilePath,
+        inferFormatFromFilenameOrUrl,
+        isFileExists,
+        normalizeBookFormat;
 import 'package:openlib/state/state.dart'
     show readerAppsProvider, readerPreferencesProvider;
 import 'package:openlib/ui/components/delete_dialog_widget.dart';
@@ -124,7 +129,10 @@ Future<void> openBookExternally({
   required WidgetRef ref,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final normalizedFormat = format.trim().toLowerCase();
+  var resolvedFormat = normalizeBookFormat(format);
+  if (resolvedFormat.isEmpty) {
+    resolvedFormat = inferFormatFromFilenameOrUrl(fileName);
+  }
   try {
     final path = await getFilePath(fileName);
     if (!await isFileExists(path)) {
@@ -134,13 +142,17 @@ Future<void> openBookExternally({
       return;
     }
 
-    if (_externalReaderFormats.contains(normalizedFormat) ||
+    if (resolvedFormat.isEmpty) {
+      resolvedFormat = inferFormatFromFilenameOrUrl(path);
+    }
+
+    if (_externalReaderFormats.contains(resolvedFormat) ||
         path.startsWith('content://')) {
       final reader =
-          await ref.read(readerPreferencesProvider).read(normalizedFormat);
+          await ref.read(readerPreferencesProvider).read(resolvedFormat);
       await ref.read(readerAppsProvider).openBook(
             path: path,
-            format: normalizedFormat,
+            format: resolvedFormat,
             reader: reader,
           );
     } else {

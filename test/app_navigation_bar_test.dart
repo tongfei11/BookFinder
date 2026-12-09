@@ -59,7 +59,7 @@ void main() {
       (tester) async {
     await pumpBar(tester, []);
     expect(labelOpacity(tester, 'Home'), 1);
-    for (final label in ['Search', 'My Library', 'Settings']) {
+    for (final label in ['Search', 'Download History', 'Settings']) {
       expect(labelOpacity(tester, label), 0,
           reason: 'inactive labels stay hidden in the original design');
     }

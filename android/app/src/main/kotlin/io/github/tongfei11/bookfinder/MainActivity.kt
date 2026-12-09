@@ -13,6 +13,7 @@ import android.provider.DocumentsContract
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -33,7 +34,9 @@ class MainActivity : FlutterActivity() {
         private const val KEY_ALIAS = "bookfinder_creds_v1"
         private const val PREFS_NAME = "bookfinder_secure_prefs"
         private const val AES_GCM = "AES/GCM/NoPadding"
-        private val BOOK_EXTENSIONS = setOf("epub", "pdf", "cbr", "cbz")
+        private val BOOK_EXTENSIONS = setOf(
+            "epub", "pdf", "mobi", "azw", "azw3", "fb2", "djvu", "cbr", "cbz"
+        )
     }
 
     private var pendingSafResult: MethodChannel.Result? = null
@@ -51,29 +54,7 @@ class MainActivity : FlutterActivity() {
                         "open" -> {
                             val rawPath = call.argument<String>("path") ?: ""
                             val reader = call.argument<String>("reader") ?: "ask"
-                            val uri: Uri = if (rawPath.startsWith("content://")) {
-                                Uri.parse(rawPath)
-                            } else {
-                                val file = File(rawPath)
-                                require(file.isFile) { "The book file could not be found." }
-                                // The app already declares this FileProvider with
-                                // the same roots, so do not depend on the private
-                                // authority owned by the open_file plugin.
-                                FileProvider.getUriForFile(
-                                    this,
-                                    "$packageName.fileprovider",
-                                    file
-                                )
-                            }
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, mime)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                clipData = ClipData.newRawUri("Book", uri)
-                                if (reader != "ask") setPackage(reader)
-                            }
-                            startActivity(
-                                if (reader == "ask") Intent.createChooser(intent, null) else intent
-                            )
+                            openExternalReader(rawPath, mime, reader)
                             result.success(null)
                         }
                         else -> result.notImplemented()
@@ -315,6 +296,105 @@ class MainActivity : FlutterActivity() {
         return String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
     }
 
+    private fun queryDisplayName(uri: Uri): String? {
+        if (uri.scheme != "content") {
+            return uri.lastPathSegment
+        }
+        return try {
+            contentResolver.query(
+                uri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun mimeForBookExtension(ext: String): String? = when (ext.lowercase()) {
+        "epub" -> "application/epub+zip"
+        "pdf" -> "application/pdf"
+        "mobi", "azw", "azw3" -> "application/x-mobipocket-ebook"
+        "fb2" -> "application/x-fictionbook+xml"
+        "djvu" -> "image/vnd.djvu"
+        "txt" -> "text/plain"
+        "cbz" -> "application/vnd.comicbook+zip"
+        "cbr" -> "application/vnd.comicbook-rar"
+        else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openExternalReader(rawPath: String, requestedMime: String, reader: String) {
+        val uri: Uri = if (rawPath.startsWith("content://")) {
+            Uri.parse(rawPath)
+        } else {
+            val file = File(rawPath)
+            require(file.isFile) { "The book file could not be found." }
+            // The app already declares this FileProvider with
+            // the same roots, so do not depend on the private
+            // authority owned by the open_file plugin.
+            FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file
+            )
+        }
+
+        var effectiveMime = requestedMime
+        if (effectiveMime.isBlank() ||
+            effectiveMime == "*/*" ||
+            effectiveMime == "application/octet-stream"
+        ) {
+            val resolvedType = runCatching { contentResolver.getType(uri) }.getOrNull()
+            if (!resolvedType.isNullOrBlank() &&
+                resolvedType != "*/*" &&
+                resolvedType != "application/octet-stream" &&
+                resolvedType != "application/x-bookfinder-ebook"
+            ) {
+                effectiveMime = resolvedType
+            } else {
+                val displayName = queryDisplayName(uri) ?: rawPath
+                val ext = displayName.substringAfterLast('.', "").lowercase()
+                val inferred = if (ext.isNotEmpty()) mimeForBookExtension(ext) else null
+                effectiveMime = if (!inferred.isNullOrBlank()) inferred else "*/*"
+            }
+        }
+
+        fun buildViewIntent(targetMime: String, targetPackage: String?): Intent {
+            return Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, targetMime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newRawUri("Book", uri)
+                if (!targetPackage.isNullOrBlank() && targetPackage != "ask") {
+                    setPackage(targetPackage)
+                }
+            }
+        }
+
+        if (reader != "ask") {
+            try {
+                startActivity(buildViewIntent(effectiveMime, reader))
+                return
+            } catch (_: Exception) {
+                // Saved reader may have been uninstalled or refused this MIME; fall back to chooser.
+            }
+        }
+
+        var chooserBase = buildViewIntent(effectiveMime, null)
+        val matches = packageManager.queryIntentActivities(
+            chooserBase,
+            PackageManager.MATCH_DEFAULT_ONLY
+        ).filter { it.activityInfo.packageName != packageName }
+        if (matches.isEmpty() && effectiveMime != "*/*") {
+            chooserBase = buildViewIntent("*/*", null)
+        }
+        startActivity(Intent.createChooser(chooserBase, null))
+    }
+
     private fun copyFileToSafTree(
         treeUriStr: String,
         fileName: String,
@@ -326,10 +406,21 @@ class MainActivity : FlutterActivity() {
             treeUri,
             DocumentsContract.getTreeDocumentId(treeUri)
         )
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        val systemMappedMime =
+            if (ext.isNotEmpty()) MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) else null
+        // Passing application/octet-stream to SAF causes Android 10+ to append `.bin`.
+        // Use the system MimeTypeMap value when known or an unregistered custom MIME so
+        // the e-book filename extension (`.epub`, `.mobi`, `.azw3`, etc.) is preserved.
+        val effectiveCreateMime = when {
+            ext.isEmpty() -> mimeType
+            systemMappedMime != null -> systemMappedMime
+            else -> "application/x-bookfinder-ebook"
+        }
         val createdUri = DocumentsContract.createDocument(
             contentResolver,
             parentDocUri,
-            mimeType,
+            effectiveCreateMime,
             fileName
         ) ?: throw IllegalStateException("Could not create document in selected folder")
 
@@ -345,7 +436,20 @@ class MainActivity : FlutterActivity() {
             throw e
         }
 
-        return createdUri.toString()
+        var finalUri = createdUri
+        if (ext.isNotEmpty()) {
+            val actualName = queryDisplayName(createdUri)
+            if (!actualName.isNullOrBlank() && !actualName.endsWith(".$ext", ignoreCase = true)) {
+                val renamedUri = runCatching {
+                    DocumentsContract.renameDocument(contentResolver, createdUri, fileName)
+                }.getOrNull()
+                if (renamedUri != null) {
+                    finalUri = renamedUri
+                }
+            }
+        }
+
+        return finalUri.toString()
     }
 
     private fun listSafTreeBooks(treeUriStr: String): List<Map<String, String>> {

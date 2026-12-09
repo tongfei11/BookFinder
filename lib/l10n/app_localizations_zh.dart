@@ -65,7 +65,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navSearch => '搜书';
 
   @override
-  String get navMyLibrary => '我的书库';
+  String get navMyLibrary => '下载历史';
 
   @override
   String get navSettings => '设置';
@@ -95,7 +95,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get publisher => '出版社';
 
   @override
-  String get searchLibraryHint => '搜索书库（书名、作者、出版社、年份）';
+  String get searchLibraryHint => '搜索下载历史（书名、作者、格式）';
 
   @override
   String get newCollection => '新建分类';
@@ -549,7 +549,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadLinksFailed => '获取下载链接失败，请重试或切换其他书源。';
 
   @override
-  String get addToMyLibrary => '加入我的书库';
+  String get addToMyLibrary => '下载';
 
   @override
   String get downloadStartedBackground => '已开始后台下载';
@@ -1214,4 +1214,57 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get manualVerifySuccess => '手动验证已完成，已将该镜像置为可用并优先调度。';
+
+  @override
+  String get downloadPreparing => '正在获取下载地址，请稍候…';
+
+  @override
+  String get downloadPreparingButton => '准备下载中…';
+
+  @override
+  String downloadInProgressPercent(int percent) {
+    return '下载中 $percent%';
+  }
+
+  @override
+  String get downloadAlreadyInProgress => '该书已在下载队列中';
+
+  @override
+  String get fastDownloadStartedBackground => '已开始高速后台下载';
+
+  @override
+  String get manualDownload => '手动下载';
+
+  @override
+  String get emptyDownloadHistory => '暂无下载记录';
+
+  @override
+  String get noMatchingDownloads => '没有匹配的下载记录';
+
+  @override
+  String get openWithReader => '外部阅读器打开';
+
+  @override
+  String get viewDetails => '查看详情';
+
+  @override
+  String get sortDateNewest => '下载时间（最新优先）';
+
+  @override
+  String get sortDateOldest => '下载时间（最早优先）';
+
+  @override
+  String get sortTitleAZ => '书名（A-Z）';
+
+  @override
+  String get sortTitleZA => '书名（Z-A）';
+
+  @override
+  String get sortAuthorAZ => '作者（A-Z）';
+
+  @override
+  String get sortSizeLargest => '文件大小（从大到小）';
+
+  @override
+  String get sortSizeSmallest => '文件大小（从小到大）';
 }

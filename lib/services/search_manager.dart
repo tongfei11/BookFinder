@@ -1370,16 +1370,59 @@ class ZlibraryProvider implements SearchProvider {
       final label =
           row.querySelector('.property_label')?.text.trim().toLowerCase() ?? '';
       final value = row.querySelector('.property_value')?.text.trim() ?? '';
-      if (label.startsWith('file:')) {
-        final parts = value.split(',');
-        format = parts.isNotEmpty ? parts[0].trim() : null;
+      if (row.classes.contains('property_file') ||
+          row.classes.contains('property__file') ||
+          label.startsWith('file:') ||
+          label.startsWith('file：') ||
+          label.startsWith('文件') ||
+          label.startsWith('格式')) {
+        final parts = value.split(RegExp(r'[,，]'));
+        final rawFormat = parts.isNotEmpty ? parts[0].trim() : '';
+        final match = RegExp(r'^([A-Za-z0-9]{2,8})\b').firstMatch(rawFormat);
+        if (match != null) {
+          format = match.group(1);
+        } else if (rawFormat.isNotEmpty) {
+          format = rawFormat;
+        }
         size = parts.length > 1 ? parts[1].trim() : null;
-      } else if (label.startsWith('year:')) {
+      } else if (row.classes.contains('property_year') ||
+          label.startsWith('year:') ||
+          label.startsWith('year：') ||
+          label.startsWith('年份')) {
         year = value;
-      } else if (label.startsWith('publisher:')) {
+      } else if (row.classes.contains('property_publisher') ||
+          label.startsWith('publisher:') ||
+          label.startsWith('publisher：') ||
+          label.startsWith('出版社')) {
         publisher = value;
-      } else if (label.startsWith('language:')) {
+      } else if (row.classes.contains('property_language') ||
+          label.startsWith('language:') ||
+          label.startsWith('language：') ||
+          label.startsWith('语言')) {
         language = value;
+      }
+    }
+
+    if (format == null || format.isEmpty) {
+      for (final extEl in document.querySelectorAll(
+          '.dlButton .book-property__extension, .addDownloadedBook .book-property__extension, .book-property__extension')) {
+        final candidate = extEl.text.trim();
+        if (RegExp(r'^[A-Za-z0-9]{2,8}$').hasMatch(candidate)) {
+          format = candidate;
+          break;
+        }
+      }
+    }
+    if (format == null || format.isEmpty) {
+      for (final linkEl in document.querySelectorAll('a[href*="extension="]')) {
+        final href = linkEl.attributes['href'];
+        if (href == null || href.isEmpty) continue;
+        final extParam =
+            Uri.tryParse(href)?.queryParameters['extension']?.trim() ?? '';
+        if (RegExp(r'^[A-Za-z0-9]{2,8}$').hasMatch(extParam)) {
+          format = extParam;
+          break;
+        }
       }
     }
 

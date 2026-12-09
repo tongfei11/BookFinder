@@ -77,7 +77,7 @@
   "@navSearch": {
     "description": "Bottom navigation label"
   },
-  "navMyLibrary": "My Library",
+  "navMyLibrary": "Download History",
   "@navMyLibrary": {
     "description": "Bottom navigation label"
   },
@@ -117,7 +117,7 @@
   "@publisher": {
     "description": "Text field label for the publisher metadata filter"
   },
-  "searchLibraryHint": "Search library (title, author, publisher, year)",
+  "searchLibraryHint": "Search downloads (title, author, format)",
   "@searchLibraryHint": {
     "description": "Hint text of the library metadata search box"
   },
@@ -749,7 +749,7 @@
   "@downloadLinksFailed": {
     "description": "Snackbar when the manual download page produced no link"
   },
-  "addToMyLibrary": "Add To My Library",
+  "addToMyLibrary": "Download",
   "@addToMyLibrary": {
     "description": "Button saving the book to the library"
   },
@@ -1684,5 +1684,78 @@
   "manualVerifySuccess": "Verification completed; mirror promoted to top priority.",
   "@manualVerifySuccess": {
     "description": "SnackBar shown after user completes manual WebView verification on a mirror"
+  },
+  "downloadPreparing": "Preparing download link, please wait...",
+  "@downloadPreparing": {
+    "description": "Immediate snackbar shown when tapping Download before link resolution finishes"
+  },
+  "downloadPreparingButton": "Preparing...",
+  "@downloadPreparingButton": {
+    "description": "Download button label while resolving mirror links"
+  },
+  "downloadInProgressPercent": "Downloading {percent}%",
+  "@downloadInProgressPercent": {
+    "description": "Download button label showing live progress percentage",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAlreadyInProgress": "This book is already downloading",
+  "@downloadAlreadyInProgress": {
+    "description": "Snackbar shown when user tries to start a duplicate download"
+  },
+  "fastDownloadStartedBackground": "Fast download started in background",
+  "@fastDownloadStartedBackground": {
+    "description": "Snackbar when a fast/direct download starts in background"
+  },
+  "manualDownload": "Manual Download",
+  "@manualDownload": {
+    "description": "Button label for opening WebView manual download page"
+  },
+  "emptyDownloadHistory": "No downloaded books yet",
+  "@emptyDownloadHistory": {
+    "description": "Empty state message on Downloads History page"
+  },
+  "noMatchingDownloads": "No downloads match your search",
+  "@noMatchingDownloads": {
+    "description": "Message when download history search returns no items"
+  },
+  "openWithReader": "Open with reader",
+  "@openWithReader": {
+    "description": "Menu item to open a downloaded book with an external reader app"
+  },
+  "viewDetails": "View details",
+  "@viewDetails": {
+    "description": "Menu item to open the stored book details page"
+  },
+  "sortDateNewest": "Newest first",
+  "@sortDateNewest": {
+    "description": "Sort download history by newest first"
+  },
+  "sortDateOldest": "Oldest first",
+  "@sortDateOldest": {
+    "description": "Sort download history by oldest first"
+  },
+  "sortTitleAZ": "Title (A-Z)",
+  "@sortTitleAZ": {
+    "description": "Sort download history alphabetically by title ascending"
+  },
+  "sortTitleZA": "Title (Z-A)",
+  "@sortTitleZA": {
+    "description": "Sort download history alphabetically by title descending"
+  },
+  "sortAuthorAZ": "Author (A-Z)",
+  "@sortAuthorAZ": {
+    "description": "Sort download history alphabetically by author"
+  },
+  "sortSizeLargest": "Size (largest)",
+  "@sortSizeLargest": {
+    "description": "Sort download history by largest file size"
+  },
+  "sortSizeSmallest": "Size (smallest)",
+  "@sortSizeSmallest": {
+    "description": "Sort download history by smallest file size"
   }
 }

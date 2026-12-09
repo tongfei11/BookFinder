@@ -20,7 +20,7 @@ class AppNavigationBar extends StatelessWidget {
     final icons = [
       Icons.trending_up,
       Icons.search,
-      Icons.collections_bookmark,
+      Icons.download_done_rounded,
       Icons.settings,
     ];
     final labels = [

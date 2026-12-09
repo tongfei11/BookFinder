@@ -28,8 +28,15 @@ class _RecordingManager implements DownloadManager {
   final List<DownloadTask> added = [];
 
   @override
-  Future<void> addDownload(DownloadTask task) async {
+  Stream<Map<String, DownloadTask>> get downloadsStream => const Stream.empty();
+
+  @override
+  Map<String, DownloadTask> get activeDownloads => const {};
+
+  @override
+  Future<bool> addDownload(DownloadTask task) async {
     added.add(task);
+    return true;
   }
 
   @override
