@@ -17,6 +17,8 @@ import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
 import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
+import 'package:openlib/bookfinder/sources/haodoo_provider.dart';
+import 'package:openlib/bookfinder/sources/kgbook_provider.dart';
 import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/database.dart';
@@ -29,9 +31,11 @@ import 'package:openlib/services/webview_challenge_solver.dart';
 export 'package:openlib/bookfinder/account/download_refusal.dart';
 export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 export 'package:openlib/bookfinder/search/search_stream_models.dart';
+export 'package:openlib/bookfinder/sources/haodoo_provider.dart';
+export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
 
 /// One searchable catalog the app can query.
-enum SearchProviderId { annasArchive, libgen, zlibrary, welib }
+enum SearchProviderId { annasArchive, libgen, zlibrary, welib, haodoo, kgbook }
 
 /// A source of [BookData] results. Implementations own their fetching,
 /// parsing and error handling - the manager merges whatever comes back.
@@ -2076,6 +2080,8 @@ class SearchManager {
             [
               LibgenProvider(),
               ZlibraryProvider(),
+              HaodooProvider(),
+              KgbookProvider(),
               WelibProvider(),
               AnnasArchiveProvider(),
             ],
@@ -2087,7 +2093,7 @@ class SearchManager {
 
   static const _providerPrefsKey = 'searchProviders';
 
-  static MirrorService _serviceForProvider(SearchProviderId id) {
+  static MirrorService? _serviceForProvider(SearchProviderId id) {
     switch (id) {
       case SearchProviderId.libgen:
         return MirrorService.libgen;
@@ -2097,6 +2103,9 @@ class SearchManager {
         return MirrorService.welib;
       case SearchProviderId.annasArchive:
         return MirrorService.annasArchive;
+      case SearchProviderId.haodoo:
+      case SearchProviderId.kgbook:
+        return null;
     }
   }
 
@@ -2309,9 +2318,14 @@ class SearchManager {
         emit(isComplete: false);
 
         // S2T safeguard: run alternate script query only after primary succeeded
-        // and only when this source is not in HTTP 429 cooldown.
+        // and only when this source is not in HTTP 429 cooldown. Haodoo matches
+        // both scripts natively and KGbook normalizes to Simplified Chinese.
         final service = _serviceForProvider(provider.id);
-        if (altQueryText != null && !_breaker.isProviderRateLimited(service)) {
+        final handlesScriptsNatively = provider.id == SearchProviderId.haodoo ||
+            provider.id == SearchProviderId.kgbook;
+        if (altQueryText != null &&
+            !handlesScriptsNatively &&
+            (service == null || !_breaker.isProviderRateLimited(service))) {
           final altOutcome = await _searchOne(
             provider,
             providerQuery.copyWith(text: altQueryText),

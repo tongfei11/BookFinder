@@ -394,5 +394,7 @@
   "sortSizeLargest": "文件大小（从大到小）",
   "sortSizeSmallest": "文件大小（从小到大）",
   "bookLanguageLabel": "语言",
-  "providerStatusChallenge": "需验证"
+  "providerStatusChallenge": "需验证",
+  "providerHaodooSubtitle": "免费繁体中文经典与武侠（免登录、EPUB/MOBI 直链下载）",
+  "providerKgbookSubtitle": "现代简体中文书库（免登录、EPUB/PDF/AZW3 直链下载）"
 }

@@ -1314,4 +1314,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get providerStatusChallenge => 'Verify';
+
+  @override
+  String get providerHaodooSubtitle =>
+      'Free Traditional Chinese classics & wuxia (no login, direct EPUB)';
+
+  @override
+  String get providerKgbookSubtitle =>
+      'Modern Simplified Chinese books (no login, direct EPUB/PDF)';
 }

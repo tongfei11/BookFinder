@@ -816,6 +816,16 @@ class _SearchProvidersWidget extends ConsumerWidget {
                 l10n.providerZlibMirrors
               ),
               (
+                SearchProviderId.haodoo,
+                '好读网 (Haodoo)',
+                l10n.providerHaodooSubtitle
+              ),
+              (
+                SearchProviderId.kgbook,
+                '苦瓜书盘 (KGbook)',
+                l10n.providerKgbookSubtitle
+              ),
+              (
                 SearchProviderId.welib,
                 'WeLib',
                 'Cloudflare-gated search and open book pages'

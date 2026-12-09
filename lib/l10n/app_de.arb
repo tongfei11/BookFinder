@@ -444,5 +444,7 @@
   "sortSizeLargest": "Größe (absteigend)",
   "sortSizeSmallest": "Größe (aufsteigend)",
   "bookLanguageLabel": "Sprache",
-  "providerStatusChallenge": "Prüfen"
+  "providerStatusChallenge": "Prüfen",
+  "providerHaodooSubtitle": "Klassische chinesische Bücher ohne Login (direkte EPUB-Links)",
+  "providerKgbookSubtitle": "Moderne chinesische Bücher ohne Login (EPUB/PDF direkt)"
 }

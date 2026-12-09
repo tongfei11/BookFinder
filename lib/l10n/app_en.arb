@@ -1765,5 +1765,13 @@
   "providerStatusChallenge": "Verify",
   "@providerStatusChallenge": {
     "description": "Search provider status badge when browser/captcha verification is required"
+  },
+  "providerHaodooSubtitle": "Free Traditional Chinese classics & wuxia (no login, direct EPUB)",
+  "@providerHaodooSubtitle": {
+    "description": "Subtitle for Haodoo search provider toggle"
+  },
+  "providerKgbookSubtitle": "Modern Simplified Chinese books (no login, direct EPUB/PDF)",
+  "@providerKgbookSubtitle": {
+    "description": "Subtitle for KGbook search provider toggle"
   }
 }

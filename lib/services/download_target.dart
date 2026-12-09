@@ -59,6 +59,19 @@ bool isDirectFileUrl(String? url) {
   if (url == null || url.isEmpty) return false;
   final uri = Uri.tryParse(url);
   if (uri == null) return false;
-  return uri.path.endsWith('/get.php') &&
-      uri.queryParameters.containsKey('md5');
+  if (uri.hasScheme && uri.scheme != 'http' && uri.scheme != 'https') {
+    return false;
+  }
+  final lowerPath = uri.path.toLowerCase();
+  if (lowerPath.endsWith('/get.php') &&
+      uri.queryParameters.containsKey('md5')) {
+    return true;
+  }
+  if (lowerPath.contains('/e/downsys/getdown') &&
+      uri.queryParameters.containsKey('id')) {
+    return true;
+  }
+  return RegExp(
+    r'\.(epub|pdf|mobi|azw|azw3|prc|updb|fb2|djvu|txt|cbz|cbr)$',
+  ).hasMatch(lowerPath);
 }

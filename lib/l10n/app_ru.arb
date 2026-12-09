@@ -438,5 +438,7 @@
   "sortSizeLargest": "Размер (по убыванию)",
   "sortSizeSmallest": "Размер (по возрастанию)",
   "bookLanguageLabel": "Язык",
-  "providerStatusChallenge": "Проверка"
+  "providerStatusChallenge": "Проверка",
+  "providerHaodooSubtitle": "Бесплатная китайская классика без входа (прямые EPUB)",
+  "providerKgbookSubtitle": "Современные китайские книги без входа (прямые EPUB/PDF)"
 }

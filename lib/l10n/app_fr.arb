@@ -444,5 +444,7 @@
   "sortSizeLargest": "Taille (décroissante)",
   "sortSizeSmallest": "Taille (croissante)",
   "bookLanguageLabel": "Langue",
-  "providerStatusChallenge": "Vérifier"
+  "providerStatusChallenge": "Vérifier",
+  "providerHaodooSubtitle": "Classiques chinois gratuits sans connexion (EPUB direct)",
+  "providerKgbookSubtitle": "Livres chinois modernes sans connexion (EPUB/PDF direct)"
 }

@@ -444,5 +444,7 @@
   "sortSizeLargest": "Tamaño (mayor a menor)",
   "sortSizeSmallest": "Tamaño (menor a mayor)",
   "bookLanguageLabel": "Idioma",
-  "providerStatusChallenge": "Verificar"
+  "providerStatusChallenge": "Verificar",
+  "providerHaodooSubtitle": "Clásicos chinos gratuitos sin inicio de sesión (EPUB directo)",
+  "providerKgbookSubtitle": "Libros chinos modernos sin inicio de sesión (EPUB/PDF directo)"
 }

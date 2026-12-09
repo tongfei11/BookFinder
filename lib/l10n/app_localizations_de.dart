@@ -1333,4 +1333,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get providerStatusChallenge => 'Prüfen';
+
+  @override
+  String get providerHaodooSubtitle =>
+      'Klassische chinesische Bücher ohne Login (direkte EPUB-Links)';
+
+  @override
+  String get providerKgbookSubtitle =>
+      'Moderne chinesische Bücher ohne Login (EPUB/PDF direkt)';
 }

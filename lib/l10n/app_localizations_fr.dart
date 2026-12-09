@@ -1332,4 +1332,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get providerStatusChallenge => 'Vérifier';
+
+  @override
+  String get providerHaodooSubtitle =>
+      'Classiques chinois gratuits sans connexion (EPUB direct)';
+
+  @override
+  String get providerKgbookSubtitle =>
+      'Livres chinois modernes sans connexion (EPUB/PDF direct)';
 }

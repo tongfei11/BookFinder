@@ -1273,4 +1273,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get providerStatusChallenge => '需验证';
+
+  @override
+  String get providerHaodooSubtitle => '免费繁体中文经典与武侠（免登录、EPUB/MOBI 直链下载）';
+
+  @override
+  String get providerKgbookSubtitle => '现代简体中文书库（免登录、EPUB/PDF/AZW3 直链下载）';
 }

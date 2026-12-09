@@ -2475,6 +2475,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Verify'**
   String get providerStatusChallenge;
+
+  /// Subtitle for Haodoo search provider toggle
+  ///
+  /// In en, this message translates to:
+  /// **'Free Traditional Chinese classics & wuxia (no login, direct EPUB)'**
+  String get providerHaodooSubtitle;
+
+  /// Subtitle for KGbook search provider toggle
+  ///
+  /// In en, this message translates to:
+  /// **'Modern Simplified Chinese books (no login, direct EPUB/PDF)'**
+  String get providerKgbookSubtitle;
 }
 
 class _AppLocalizationsDelegate

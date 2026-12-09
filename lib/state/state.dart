@@ -526,6 +526,18 @@ final bookInfoProvider =
         throw Exception('Could not read this WeLib book page');
       }
       return data;
+    case BookDetailRoute.haodoo:
+      final data = await HaodooProvider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this Haodoo book page');
+      }
+      return data;
+    case BookDetailRoute.kgbook:
+      final data = await KgbookProvider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this KGbook book page');
+      }
+      return data;
     case BookDetailRoute.annasArchive:
       final AnnasArchieve annasArchieve = AnnasArchieve();
       final donationKey = ref.watch(donationKeyProvider);

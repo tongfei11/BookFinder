@@ -4,7 +4,7 @@
 import 'package:openlib/services/instance_manager.dart';
 
 /// The provider that can serve a book-detail URL.
-enum BookDetailRoute { libgen, zlibrary, welib, annasArchive }
+enum BookDetailRoute { libgen, zlibrary, welib, annasArchive, haodoo, kgbook }
 
 /// Book-detail services in matching order. A host belongs to exactly one
 /// of them, so the first match wins.
@@ -35,7 +35,13 @@ Future<BookDetailRoute> routeBookDetail(String url,
     {InstanceManager? manager}) async {
   if (url.contains('ads.php?md5=')) return BookDetailRoute.libgen;
 
-  final host = Uri.tryParse(url)?.host ?? '';
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  if (host == 'haodoo.net' || host.endsWith('.haodoo.net')) {
+    return BookDetailRoute.haodoo;
+  }
+  if (host == 'kgbook.com' || host.endsWith('.kgbook.com')) {
+    return BookDetailRoute.kgbook;
+  }
   if (host.isNotEmpty) {
     try {
       final catalogueManager = manager ?? InstanceManager();

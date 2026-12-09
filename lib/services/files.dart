@@ -35,6 +35,8 @@ const Set<String> kKnownBookExtensions = {
   'lit',
   'lrf',
   'pdb',
+  'prc',
+  'updb',
 };
 
 const Set<String> _kLibraryFileExtensions = {
@@ -380,6 +382,7 @@ String mimeTypeForFormat(String format) {
     case 'cbz':
       return 'application/vnd.comicbook+zip';
     case 'mobi':
+    case 'prc':
     case 'azw':
     case 'azw3':
       return 'application/x-mobipocket-ebook';
