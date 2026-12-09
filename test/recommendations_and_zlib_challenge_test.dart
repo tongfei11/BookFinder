@@ -328,4 +328,115 @@ void main() {
       expect(parsed.single.thumbnail, contains('._SY225_.'));
     });
   });
+
+  group('Manual WebView challenge solving', () {
+    test('WebviewChallengeSolver.isChallengePage detects DiamWall 517 pages', () {
+      expect(
+        WebviewChallengeSolver.isChallengePage(
+          title: 'Access Denied | DiamWall',
+          bodySnippet: '',
+        ),
+        isTrue,
+      );
+      expect(
+        WebviewChallengeSolver.isChallengePage(
+          title: 'Blocked',
+          bodySnippet:
+              'Our system has detected unusual traffic from your computer network.',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+        'InstanceManager.markManualVerified promotes 517/circuit-broken mirror to top reachable priority',
+        () async {
+      final slum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final slowReachable = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final firewall517 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(slum.close);
+      addTearDown(slowReachable.close);
+      addTearDown(firewall517.close);
+
+      slowReachable.listen((req) async {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'success': 1, 'domains': ['slow.example']}));
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      firewall517.listen((req) async {
+        req.response
+          ..statusCode = 517
+          ..write('Access Denied | DiamWall');
+        await req.response.close();
+      });
+
+      slum.listen((req) async {
+        if (req.uri.path == '/zlibrary.html') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write('''
+<div class="card" id="z.slow">
+  <a class="card-title" href="http://127.0.0.1:${slowReachable.port}">http://127.0.0.1:${slowReachable.port}</a>
+  <span class="status-badge up">up</span>
+</div>
+<div class="card" id="z.fw">
+  <a class="card-title" href="http://127.0.0.1:${firewall517.port}">http://127.0.0.1:${firewall517.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+''');
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      final manager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slum.port}'),
+        store: MemoryPreferenceStore(),
+      );
+
+      await manager.probeService(MirrorService.zlibrary);
+      final fwUrl = 'http://127.0.0.1:${firewall517.port}';
+      final slowUrl = 'http://127.0.0.1:${slowReachable.port}';
+      final fwHost = '127.0.0.1:${firewall517.port}';
+
+      expect(
+        manager.probeResultFor(MirrorService.zlibrary, fwUrl)?.status,
+        ProbeStatus.diamWall,
+      );
+      expect(await manager.enabledUrls(MirrorService.zlibrary), [slowUrl]);
+
+      // Trip the circuit breaker on the 517 mirror as well.
+      for (var i = 0; i < 3; i++) {
+        manager.circuitBreaker.recordFailure(MirrorService.zlibrary, fwHost);
+      }
+      expect(
+        manager.circuitBreaker.isOpen(MirrorService.zlibrary, fwHost),
+        isTrue,
+      );
+
+      manager.markManualVerified(MirrorService.zlibrary, fwUrl);
+
+      final verified = manager.probeResultFor(MirrorService.zlibrary, fwUrl);
+      expect(verified?.status, ProbeStatus.reachable);
+      expect(verified?.reachable, isTrue);
+      expect(
+        manager.circuitBreaker.isOpen(MirrorService.zlibrary, fwHost),
+        isFalse,
+      );
+      expect(
+        await manager.enabledUrls(MirrorService.zlibrary),
+        [fwUrl, slowUrl],
+      );
+    });
+  });
 }

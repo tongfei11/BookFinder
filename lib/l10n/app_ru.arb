@@ -416,5 +416,8 @@
   "storageSelectedSafHint": "Доступ к папке сохранён через Android SAF.",
   "probeLocalReachable": "Доступно",
   "probeChallengeSolvable": "Проверка решаема",
-  "probeFirewall517": "Файрвол (517)"
+  "probeFirewall517": "Файрвол (517)",
+  "manualVerifyBanner": "Пройдите проверку ниже. Если возврат не произойдёт автоматически, нажмите «Готово».",
+  "manualVerifyMirrorTooltip": "Ручная проверка в WebView",
+  "manualVerifySuccess": "Проверка пройдена; зеркало отмечено как доступное."
 }

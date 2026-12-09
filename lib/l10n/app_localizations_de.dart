@@ -1260,4 +1260,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get probeFirewall517 => 'Firewall (517)';
+
+  @override
+  String get manualVerifyBanner =>
+      'Bestätige unten die Prüfung. Falls keine automatische Rückkehr erfolgt, tippe auf Fertig.';
+
+  @override
+  String get manualVerifyMirrorTooltip => 'Manuelle WebView-Prüfung';
+
+  @override
+  String get manualVerifySuccess =>
+      'Prüfung abgeschlossen; Spiegel wurde priorisiert.';
 }

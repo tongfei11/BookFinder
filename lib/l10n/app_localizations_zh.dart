@@ -1205,4 +1205,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get probeFirewall517 => '防火墙受限(517)';
+
+  @override
+  String get manualVerifyBanner => '请在下方完成人机验证；若通过后未自动返回，请点击右上角「完成」。';
+
+  @override
+  String get manualVerifyMirrorTooltip => '在浏览器中手动过盾';
+
+  @override
+  String get manualVerifySuccess => '手动验证已完成，已将该镜像置为可用并优先调度。';
 }

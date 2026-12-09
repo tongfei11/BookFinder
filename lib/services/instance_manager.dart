@@ -315,11 +315,38 @@ class InstanceManager {
   static String _probeKey(MirrorService service, String host) =>
       '${service.name}:${host.toLowerCase()}';
 
+  static String _authorityKey(String hostOrUrl) => hostOrUrl.contains('://')
+      ? mirrorAuthorityForUrl(hostOrUrl)
+      : hostOrUrl.trim().toLowerCase();
+
   ProbeResult? probeResultFor(MirrorService service, String hostOrUrl) {
-    final key = hostOrUrl.contains('://')
-        ? mirrorAuthorityForUrl(hostOrUrl)
-        : hostOrUrl.toLowerCase();
-    return _probeResults[_probeKey(service, key)];
+    return _probeResults[_probeKey(service, _authorityKey(hostOrUrl))];
+  }
+
+  /// Records that the user manually solved an interactive shield/CAPTCHA for
+  /// [mirrorUrl] in the visible WebView, clearing any circuit break and
+  /// promoting the mirror as locally reachable.
+  void markManualVerified(
+    MirrorService service,
+    String mirrorUrl, {
+    String? finalOrigin,
+  }) {
+    final authority = _authorityKey(mirrorUrl);
+    if (authority.isEmpty) return;
+    final key = _probeKey(service, authority);
+    final previous = _probeResults[key];
+    _probeResults[key] = ProbeResult(
+      url: previous?.url ?? mirrorUrl,
+      host: previous?.host ?? authority,
+      status: ProbeStatus.reachable,
+      reachable: true,
+      finalOrigin: finalOrigin ?? previous?.finalOrigin ?? mirrorUrl,
+      discoveredDomains: previous?.discoveredDomains ?? const [],
+      latencyMs: 0,
+      httpStatus: 200,
+      probedAt: DateTime.now(),
+    );
+    _breaker.recordSuccess(service, authority);
   }
 
   Future<Map<String, ProbeResult>> probeService(

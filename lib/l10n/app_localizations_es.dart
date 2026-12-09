@@ -1257,4 +1257,15 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get probeFirewall517 => 'Cortafuegos (517)';
+
+  @override
+  String get manualVerifyBanner =>
+      'Completa la verificación abajo. Si no vuelve automáticamente al aprobarla, pulsa Listo.';
+
+  @override
+  String get manualVerifyMirrorTooltip => 'Verificación manual en WebView';
+
+  @override
+  String get manualVerifySuccess =>
+      'Verificación completada; el espejo se ha marcado como prioritario.';
 }

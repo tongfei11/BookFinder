@@ -372,5 +372,8 @@
   "storageSelectedSafHint": "已授权公共目录持久化写入权限，下载后可直接交由外置阅读器打开。",
   "probeLocalReachable": "本地可用",
   "probeChallengeSolvable": "需验证(支持自动过盾)",
-  "probeFirewall517": "防火墙受限(517)"
+  "probeFirewall517": "防火墙受限(517)",
+  "manualVerifyBanner": "请在下方完成人机验证；若通过后未自动返回，请点击右上角「完成」。",
+  "manualVerifyMirrorTooltip": "在浏览器中手动过盾",
+  "manualVerifySuccess": "手动验证已完成，已将该镜像置为可用并优先调度。"
 }

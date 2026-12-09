@@ -2343,6 +2343,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Firewall (517)'**
   String get probeFirewall517;
+
+  /// Instruction banner shown above the manual challenge solver WebView
+  ///
+  /// In en, this message translates to:
+  /// **'Complete verification below. If it doesn\'t return automatically after passing, tap Done.'**
+  String get manualVerifyBanner;
+
+  /// Tooltip for button that opens the mirror in the manual verification WebView
+  ///
+  /// In en, this message translates to:
+  /// **'Manual WebView verification'**
+  String get manualVerifyMirrorTooltip;
+
+  /// SnackBar shown after user completes manual WebView verification on a mirror
+  ///
+  /// In en, this message translates to:
+  /// **'Verification completed; mirror promoted to top priority.'**
+  String get manualVerifySuccess;
 }
 
 class _AppLocalizationsDelegate

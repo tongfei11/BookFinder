@@ -422,5 +422,8 @@
   "storageSelectedSafHint": "Ordnerzugriff über Android SAF dauerhaft gespeichert.",
   "probeLocalReachable": "Erreichbar",
   "probeChallengeSolvable": "Prüfung lösbar",
-  "probeFirewall517": "Firewall (517)"
+  "probeFirewall517": "Firewall (517)",
+  "manualVerifyBanner": "Bestätige unten die Prüfung. Falls keine automatische Rückkehr erfolgt, tippe auf Fertig.",
+  "manualVerifyMirrorTooltip": "Manuelle WebView-Prüfung",
+  "manualVerifySuccess": "Prüfung abgeschlossen; Spiegel wurde priorisiert."
 }

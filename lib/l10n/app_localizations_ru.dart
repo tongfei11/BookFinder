@@ -1250,4 +1250,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get probeFirewall517 => 'Файрвол (517)';
+
+  @override
+  String get manualVerifyBanner =>
+      'Пройдите проверку ниже. Если возврат не произойдёт автоматически, нажмите «Готово».';
+
+  @override
+  String get manualVerifyMirrorTooltip => 'Ручная проверка в WebView';
+
+  @override
+  String get manualVerifySuccess =>
+      'Проверка пройдена; зеркало отмечено как доступное.';
 }

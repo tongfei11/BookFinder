@@ -1672,5 +1672,17 @@
   "probeFirewall517": "Firewall (517)",
   "@probeFirewall517": {
     "description": "Local mirror probe badge label when mirror responds HTTP 517"
+  },
+  "manualVerifyBanner": "Complete verification below. If it doesn't return automatically after passing, tap Done.",
+  "@manualVerifyBanner": {
+    "description": "Instruction banner shown above the manual challenge solver WebView"
+  },
+  "manualVerifyMirrorTooltip": "Manual WebView verification",
+  "@manualVerifyMirrorTooltip": {
+    "description": "Tooltip for button that opens the mirror in the manual verification WebView"
+  },
+  "manualVerifySuccess": "Verification completed; mirror promoted to top priority.",
+  "@manualVerifySuccess": {
+    "description": "SnackBar shown after user completes manual WebView verification on a mirror"
   }
 }

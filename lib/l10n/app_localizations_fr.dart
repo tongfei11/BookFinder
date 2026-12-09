@@ -1258,4 +1258,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get probeFirewall517 => 'Pare-feu (517)';
+
+  @override
+  String get manualVerifyBanner =>
+      'Complétez la vérification ci-dessous. Sans retour automatique après validation, appuyez sur Terminé.';
+
+  @override
+  String get manualVerifyMirrorTooltip => 'Vérification manuelle WebView';
+
+  @override
+  String get manualVerifySuccess =>
+      'Vérification terminée ; le miroir a été placé en priorité.';
 }

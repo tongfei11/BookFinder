@@ -81,6 +81,7 @@ class WebviewChallengeSolver {
       'just a moment',
       'attention required',
       'checking your browser',
+      'access denied | diamwall',
     ];
     const bodyMarkers = [
       'ddos-guard/js-challenge',
@@ -89,6 +90,7 @@ class WebviewChallengeSolver {
       'cf-turnstile',
       'challenge-platform',
       'cf-browser-verification',
+      'unusual traffic from your computer network',
     ];
     return titleMarkers.any(t.contains) || bodyMarkers.any(b.contains);
   }
@@ -128,7 +130,10 @@ class WebviewChallengeSolver {
   }) async {
     if (!isSupported) return null;
 
-    final effectiveTimeout = timeout ?? const Duration(seconds: 60);
+    final effectiveTimeout = timeout ??
+        ((_isMobile && visibleSolverFallback != null)
+            ? const Duration(seconds: 12)
+            : const Duration(seconds: 60));
 
     final tryHeadless = guiEnabled && headlessEnabled && _isMobile;
     var html =
@@ -193,7 +198,19 @@ class WebviewChallengeSolver {
             _logger.debug('Headless load stopped',
                 tag: 'ChallengeSolver',
                 metadata: {'title': title, 'url': loadedUrl.toString()});
+            if (looksLikeLoadError(title, bodySnippet)) {
+              if (!completer.isCompleted) completer.complete(null);
+              return;
+            }
             if (isChallengePage(title: title, bodySnippet: bodySnippet)) {
+              if (visibleSolverFallback != null &&
+                  hasInteractiveChallengeMarkers(bodySnippet)) {
+                _logger.info(
+                    'Interactive challenge detected in headless webview; escalating to visible solver',
+                    tag: 'ChallengeSolver',
+                    metadata: {'url': url});
+                if (!completer.isCompleted) completer.complete(null);
+              }
               return; // challenge page; wait for next load
             }
             // Not ready yet (readyState != complete)? Just wait — the poll
@@ -227,8 +244,24 @@ class WebviewChallengeSolver {
           controller ??= await _waitForController(controllerHolder);
           if (controller != null) {
             final title = (await controller.getTitle()) ?? '';
-            if (title.isNotEmpty &&
-                !isChallengePage(title: title, bodySnippet: '')) {
+            final bodySnippet = (await _js(controller,
+                    "document.body ? document.body.innerHTML.slice(0, 3000) : ''")) ??
+                '';
+            if (looksLikeLoadError(title, bodySnippet)) {
+              if (!completer.isCompleted) completer.complete(null);
+              break;
+            }
+            if (isChallengePage(title: title, bodySnippet: bodySnippet)) {
+              if (visibleSolverFallback != null &&
+                  hasInteractiveChallengeMarkers(bodySnippet)) {
+                _logger.info(
+                    'Interactive challenge detected in headless webview; escalating to visible solver',
+                    tag: 'ChallengeSolver',
+                    metadata: {'url': url});
+                if (!completer.isCompleted) completer.complete(null);
+                break;
+              }
+            } else if (title.isNotEmpty) {
               final html = await _captureHtml(controller);
               if (isUsableHtml(html) && !completer.isCompleted) {
                 completer.complete(html);

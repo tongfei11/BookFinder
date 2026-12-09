@@ -422,5 +422,8 @@
   "storageSelectedSafHint": "Acceso persistente guardado mediante Android SAF.",
   "probeLocalReachable": "Accesible",
   "probeChallengeSolvable": "Verificación automática",
-  "probeFirewall517": "Cortafuegos (517)"
+  "probeFirewall517": "Cortafuegos (517)",
+  "manualVerifyBanner": "Completa la verificación abajo. Si no vuelve automáticamente al aprobarla, pulsa Listo.",
+  "manualVerifyMirrorTooltip": "Verificación manual en WebView",
+  "manualVerifySuccess": "Verificación completada; el espejo se ha marcado como prioritario."
 }

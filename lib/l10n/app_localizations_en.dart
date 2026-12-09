@@ -1244,4 +1244,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get probeFirewall517 => 'Firewall (517)';
+
+  @override
+  String get manualVerifyBanner =>
+      'Complete verification below. If it doesn\'t return automatically after passing, tap Done.';
+
+  @override
+  String get manualVerifyMirrorTooltip => 'Manual WebView verification';
+
+  @override
+  String get manualVerifySuccess =>
+      'Verification completed; mirror promoted to top priority.';
 }

@@ -9,6 +9,7 @@ import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/challenge_solver_page.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
 
 /// Settings > Mirrors.
@@ -154,6 +155,33 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     } finally {
       if (mounted) setState(() => _probing = false);
     }
+  }
+
+  Future<void> _openManualVerify(
+    MirrorService service,
+    InstanceView view,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final targetUrl = view.effectiveUrl;
+    final solved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ChallengeSolverPage(url: targetUrl),
+      ),
+    );
+    if (!mounted || solved != true) return;
+
+    ref.read(instanceManagerProvider).markManualVerified(
+          service,
+          view.url,
+          finalOrigin: targetUrl,
+        );
+    ref.invalidate(serviceInstancesProvider(service));
+    ref.invalidate(annaArchiveBaseUrlProvider);
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.manualVerifySuccess),
+      duration: const Duration(seconds: 2),
+    ));
   }
 
   Future<void> _showAddCustomMirrorDialog(MirrorService service) async {
@@ -467,6 +495,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       opacity: down ? 0.55 : 1,
       child: ListTile(
         dense: true,
+        onTap: down ? null : () => _openManualVerify(service, view),
         leading: _statusDot(view),
         title: Text(
           site.host,
@@ -482,6 +511,15 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (!down &&
+                (view.needsChallenge ||
+                    view.isFirewallBlocked ||
+                    site.status == SlumStatus.protected))
+              IconButton(
+                icon: const Icon(Icons.open_in_browser_outlined, size: 20),
+                tooltip: l10n.manualVerifyMirrorTooltip,
+                onPressed: () => _openManualVerify(service, view),
+              ),
             if (view.isCustom)
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),

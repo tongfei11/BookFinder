@@ -422,5 +422,8 @@
   "storageSelectedSafHint": "Accès persistant enregistré via Android SAF.",
   "probeLocalReachable": "Accessible",
   "probeChallengeSolvable": "Défi résoluble",
-  "probeFirewall517": "Pare-feu (517)"
+  "probeFirewall517": "Pare-feu (517)",
+  "manualVerifyBanner": "Complétez la vérification ci-dessous. Sans retour automatique après validation, appuyez sur Terminé.",
+  "manualVerifyMirrorTooltip": "Vérification manuelle WebView",
+  "manualVerifySuccess": "Vérification terminée ; le miroir a été placé en priorité."
 }
