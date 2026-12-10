@@ -1,0 +1,168 @@
+// Dart imports:
+import 'dart:io';
+
+// Flutter imports:
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// 6 GiB threshold: devices with less than 6 GiB RAM disable animations by
+/// default unless the user explicitly overrides the preference.
+const int kLowRamThresholdBytes = 6 * 1024 * 1024 * 1024;
+
+/// Decides whether UI animations should be suppressed automatically.
+bool shouldAutoReduceAnimations({
+  required int? totalRamBytes,
+  bool? userOverride,
+}) {
+  if (userOverride != null) return userOverride;
+  if (totalRamBytes == null || totalRamBytes <= 0) return false;
+  return totalRamBytes < kLowRamThresholdBytes;
+}
+
+/// Metadata for a book file living under an Android SAF document tree.
+@immutable
+class SafBookEntry {
+  const SafBookEntry({required this.name, required this.uri});
+
+  final String name;
+  final String uri;
+}
+
+/// Thin wrapper over Android native capabilities (`AndroidKeyStore`, RAM query,
+/// and Storage Access Framework) with safe non-Android/test fallbacks.
+class AndroidPlatformBridge {
+  AndroidPlatformBridge._();
+
+  static const MethodChannel _channel = MethodChannel('bookfinder/platform');
+
+  static bool get isAndroidSupported => !kIsWeb && Platform.isAndroid;
+
+  static Future<int?> getTotalRamBytes() async {
+    if (!isAndroidSupported) return null;
+    try {
+      final result = await _channel.invokeMethod<dynamic>('getTotalRamBytes');
+      if (result is int) return result;
+      if (result is num) return result.toInt();
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> secureWrite(String key, String value) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('secureWrite', {
+        'key': key,
+        'value': value,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String?> secureRead(String key) async {
+    if (!isAndroidSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>('secureRead', {'key': key});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> secureDelete(String key) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'secureDelete',
+        {'key': key},
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String?> pickSafDirectory() async {
+    if (!isAndroidSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>('pickSafDirectory');
+    } on MissingPluginException {
+      rethrow;
+    } on PlatformException catch (e) {
+      if (e.code == 'saf_unavailable') rethrow;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> copyFileToSaf({
+    required String treeUri,
+    required String fileName,
+    required String mimeType,
+    required String sourcePath,
+  }) async {
+    if (!isAndroidSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>('copyFileToSaf', {
+        'treeUri': treeUri,
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'sourcePath': sourcePath,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> deleteSafDocument(String docUri) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final deleted = await _channel.invokeMethod<bool>(
+        'deleteSafDocument',
+        {'docUri': docUri},
+      );
+      return deleted ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> existsSafDocument(String docUri) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final exists = await _channel.invokeMethod<bool>(
+        'existsSafDocument',
+        {'docUri': docUri},
+      );
+      return exists ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<List<SafBookEntry>?> listSafBooks(String treeUri) async {
+    if (!isAndroidSupported) return null;
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'listSafBooks',
+        {'treeUri': treeUri},
+      );
+      if (raw == null) return null;
+      return [
+        for (final entry in raw)
+          if (entry is Map &&
+              entry['name'] is String &&
+              entry['uri'] is String)
+            SafBookEntry(
+              name: entry['name'] as String,
+              uri: entry['uri'] as String,
+            ),
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
+}

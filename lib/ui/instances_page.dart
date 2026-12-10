@@ -1,0 +1,737 @@
+// Flutter imports:
+import 'package:flutter/material.dart';
+
+// Package imports:
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+// Project imports:
+import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/services/instance_manager.dart';
+import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/challenge_solver_page.dart';
+
+/// Mirror Test & Nodes management page.
+class InstancesPage extends ConsumerStatefulWidget {
+  const InstancesPage({super.key});
+
+  @override
+  ConsumerState<InstancesPage> createState() => _InstancesPageState();
+}
+
+class _InstancesPageState extends ConsumerState<InstancesPage> {
+  bool _refreshing = false;
+  bool _probing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(instanceManagerProvider).isAutoMode().then((auto) {
+      if (mounted && auto != ref.read(instanceAutoModeProvider)) {
+        ref.read(instanceAutoModeProvider.notifier).state = auto;
+      }
+    });
+  }
+
+  static const _serviceOrder = [
+    MirrorService.libgen,
+    MirrorService.zlibrary,
+    MirrorService.annasArchive,
+  ];
+
+  static const _serviceTitles = {
+    MirrorService.libgen: 'Library Genesis',
+    MirrorService.zlibrary: 'Z-Library',
+    MirrorService.annasArchive: "Anna's Archive",
+  };
+
+  static const _directSites = [
+    (key: 'haodoo', name: '好读网 (Haodoo)', host: 'www.haodoo.net'),
+    (key: 'kgbook', name: '苦瓜书盘 (KGbook)', host: 'kgbook.com'),
+  ];
+
+  static String _serviceSubtitle(AppLocalizations l10n, MirrorService service) {
+    switch (service) {
+      case MirrorService.libgen:
+        return l10n.mirrorLibgenSubtitle;
+      case MirrorService.zlibrary:
+        return l10n.mirrorZlibSubtitle;
+      case MirrorService.annasArchive:
+        return l10n.mirrorAnnasSubtitle;
+    }
+  }
+
+  void _bumpRevision() {
+    ref.read(mirrorStatusRevisionProvider.notifier).state++;
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    try {
+      final result = await ref.read(instanceManagerProvider).refresh();
+      await ref.read(instanceManagerProvider).probeDirectSites();
+      if (!mounted) return;
+      for (final service in _serviceOrder) {
+        ref.invalidate(serviceInstancesProvider(service));
+      }
+      ref.invalidate(annaArchiveBaseUrlProvider);
+      _bumpRevision();
+      if (!result.hasMirrorList) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(l10n.mirrorCatalogUnreachable),
+          backgroundColor: errorColor,
+        ));
+        return;
+      }
+      messenger.showSnackBar(SnackBar(
+        content: Text(result.changes.isEmpty
+            ? l10n.mirrorListUpToDate
+            : l10n.mirrorListUpdatedCount(result.changes.length)),
+        duration: const Duration(seconds: 2),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.refreshFailed('$e')),
+        backgroundColor: errorColor,
+      ));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _probeAll() async {
+    if (_probing) return;
+    setState(() => _probing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.probingMirrors),
+      duration: const Duration(seconds: 2),
+    ));
+
+    try {
+      final manager = ref.read(instanceManagerProvider);
+      final serviceBatchesFuture = Future.wait([
+        for (final service in _serviceOrder) manager.probeService(service),
+      ]);
+      final directBatchFuture = manager.probeDirectSites();
+      final batches = await serviceBatchesFuture;
+      final directBatch = await directBatchFuture;
+      if (!mounted) return;
+
+      var total = 0;
+      var reachable = 0;
+      for (final batch in batches) {
+        total += batch.length;
+        for (final res in batch.values) {
+          if (res.reachable) reachable++;
+        }
+      }
+      total += directBatch.length;
+      for (final res in directBatch.values) {
+        if (res.reachable) reachable++;
+      }
+
+      for (final service in _serviceOrder) {
+        ref.invalidate(serviceInstancesProvider(service));
+      }
+      ref.invalidate(annaArchiveBaseUrlProvider);
+      _bumpRevision();
+
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.probeSummary(reachable, total)),
+        duration: const Duration(seconds: 3),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.testingFailed('$e')),
+        backgroundColor: errorColor,
+      ));
+    } finally {
+      if (mounted) setState(() => _probing = false);
+    }
+  }
+
+  Future<void> _openManualVerify(
+    MirrorService service,
+    InstanceView view,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final targetUrl = view.effectiveUrl;
+    final solved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ChallengeSolverPage(url: targetUrl),
+      ),
+    );
+    if (!mounted || solved != true) return;
+
+    ref.read(instanceManagerProvider).markManualVerified(
+          service,
+          view.url,
+          finalOrigin: targetUrl,
+        );
+    ref.invalidate(serviceInstancesProvider(service));
+    ref.invalidate(annaArchiveBaseUrlProvider);
+    _bumpRevision();
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.manualVerifySuccess),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  Future<void> _showAddCustomMirrorDialog(MirrorService service) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    final controller = TextEditingController();
+
+    final submittedUrl = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        String? validationError;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text(l10n.addServiceMirror(
+                _serviceTitles[service] ?? service.name)),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: InputDecoration(
+                labelText: l10n.urlLabel,
+                hintText: l10n.customMirrorUrlHint,
+                errorText: validationError,
+              ),
+              onSubmitted: (val) {
+                final normalized = normalizeCustomMirrorUrl(val);
+                if (normalized == null) {
+                  setDialogState(() => validationError = l10n.enterValidUrl);
+                } else {
+                  Navigator.pop(dialogContext, normalized);
+                }
+              },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final normalized = normalizeCustomMirrorUrl(controller.text);
+                  if (normalized == null) {
+                    setDialogState(
+                        () => validationError = l10n.enterValidUrl);
+                  } else {
+                    Navigator.pop(dialogContext, normalized);
+                  }
+                },
+                child: Text(l10n.add),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    controller.dispose();
+
+    if (submittedUrl == null || !mounted) return;
+    final manager = ref.read(instanceManagerProvider);
+    final added = await manager.addCustomMirror(service, submittedUrl);
+    if (added == null) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.enterValidUrl),
+        backgroundColor: errorColor,
+      ));
+      return;
+    }
+
+    await manager.probeService(service);
+    if (!mounted) return;
+    ref.invalidate(serviceInstancesProvider(service));
+    ref.invalidate(annaArchiveBaseUrlProvider);
+    _bumpRevision();
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.mirrorAlreadyExists),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  Future<void> _confirmDeleteCustomMirror(
+    MirrorService service,
+    InstanceView view,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.deleteMirror),
+        content: Text(l10n.deleteMirrorConfirm(view.host)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref
+        .read(instanceManagerProvider)
+        .removeCustomMirror(service, view.host);
+    if (!mounted) return;
+    ref.invalidate(serviceInstancesProvider(service));
+    ref.invalidate(annaArchiveBaseUrlProvider);
+    _bumpRevision();
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(l10n.mirrorDeleted),
+      duration: const Duration(seconds: 2),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final autoMode = ref.watch(instanceAutoModeProvider);
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.mirrorTestTitle),
+        actions: [
+          IconButton(
+            icon: _probing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.speed_rounded),
+            tooltip: l10n.probeMirrorsTooltip,
+            onPressed: _probing ? null : _probeAll,
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: l10n.reloadHealthData,
+            onPressed: _refreshing ? null : _refresh,
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+          children: [
+            _buildTestActionCard(l10n, scheme),
+            const SizedBox(height: 10),
+            _buildModeCard(l10n, autoMode),
+            for (final service in _serviceOrder) ...[
+              _sectionHeader(context, l10n, service),
+              _serviceCard(context, l10n, service, autoMode),
+            ],
+            _directSourcesHeader(context, l10n),
+            _directSourcesCard(context, l10n),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 14, 4, 16),
+              child: Text(
+                l10n.mirrorFooterNote,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTestActionCard(AppLocalizations l10n, ColorScheme scheme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                key: const Key('run-speed-test-button'),
+                onPressed: _probing ? null : _probeAll,
+                icon: _probing
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.onPrimary,
+                        ),
+                      )
+                    : const Icon(Icons.speed_rounded, size: 18),
+                label: Text(l10n.runSpeedTest),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('refresh-mirrors-button'),
+                onPressed: _refreshing ? null : _refresh,
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(l10n.reloadHealthData),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeCard(AppLocalizations l10n, bool autoMode) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        value: autoMode,
+        onChanged: (value) async {
+          await ref.read(instanceManagerProvider).setAutoMode(value);
+          ref.read(instanceAutoModeProvider.notifier).state = value;
+          for (final service in _serviceOrder) {
+            ref.invalidate(serviceInstancesProvider(service));
+          }
+          _bumpRevision();
+        },
+        title: Text(l10n.automaticMirrorOrder),
+        subtitle: Text(autoMode
+            ? l10n.automaticMirrorOrderSubtitle
+            : l10n.manualMirrorOrderSubtitle),
+        secondary: Icon(autoMode ? Icons.auto_awesome : Icons.touch_app),
+      ),
+    );
+  }
+
+  Widget _sectionHeader(
+    BuildContext context,
+    AppLocalizations l10n,
+    MirrorService service,
+  ) {
+    final title = _serviceTitles[service] ?? service.name;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 0, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                Text(
+                  _serviceSubtitle(l10n, service),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline, size: 22),
+            tooltip: l10n.addServiceMirror(title),
+            onPressed: () => _showAddCustomMirrorDialog(service),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _serviceCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    MirrorService service,
+    bool autoMode,
+  ) {
+    final async = ref.watch(serviceInstancesProvider(service));
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: async.when(
+        data: (views) {
+          if (views.isEmpty) {
+            return ListTile(
+              dense: true,
+              leading: const Icon(Icons.cloud_off),
+              title: Text(l10n.noMirrorsReported),
+              subtitle: Text(l10n.noMirrorsReportedSubtitle),
+              trailing: IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: _refresh,
+              ),
+            );
+          }
+          return Column(
+            children: [
+              for (var i = 0; i < views.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: scheme.outlineVariant,
+                  ),
+                _mirrorTile(context, l10n, service, views[i], i, views.length,
+                    autoMode),
+              ],
+            ],
+          );
+        },
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (error, _) => ListTile(
+          dense: true,
+          leading: const Icon(Icons.error_outline),
+          title: Text(l10n.couldNotLoadMirrors),
+          subtitle: Text('$error'),
+        ),
+      ),
+    );
+  }
+
+  Widget _directSourcesHeader(BuildContext context, AppLocalizations l10n) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
+      child: Text(
+        l10n.directSourcesSection,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+      ),
+    );
+  }
+
+  Widget _directSourcesCard(BuildContext context, AppLocalizations l10n) {
+    ref.watch(mirrorStatusRevisionProvider);
+    final manager = ref.watch(instanceManagerProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < _directSites.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: scheme.outlineVariant,
+              ),
+            Builder(builder: (context) {
+              final site = _directSites[i];
+              final probe = manager.directProbeResultFor(site.key);
+              final Icon icon;
+              final String subtitle;
+              if (probe == null) {
+                icon = const Icon(Icons.help_outline, color: Colors.grey);
+                subtitle = l10n.directSiteUntested(site.host);
+              } else if (probe.reachable) {
+                icon = const Icon(Icons.check_circle, color: Colors.green);
+                subtitle = probe.latencyMs != null && probe.latencyMs! > 0
+                    ? l10n.directSiteReachable(site.host, probe.latencyMs!)
+                    : '${l10n.probeLocalReachable} · ${site.host}';
+              } else if (probe.needsChallenge) {
+                icon = const Icon(Icons.verified_user_outlined,
+                    color: Colors.blue);
+                subtitle = '${l10n.probeChallengeSolvable} · ${site.host}';
+              } else {
+                icon = const Icon(Icons.error_outline, color: Colors.redAccent);
+                subtitle = l10n.directSiteUnreachable(site.host);
+              }
+
+              return ListTile(
+                dense: true,
+                leading: icon,
+                title: Text(site.name),
+                subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _mirrorTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    MirrorService service,
+    InstanceView view,
+    int index,
+    int total,
+    bool autoMode,
+  ) {
+    final site = view.site;
+    final down = view.isDown;
+    final probe = view.probeResult;
+    final protectionText = LocalizedErrors.protectionLabel(l10n, site.protection);
+    final effectiveHost = probe?.reachable == true && probe?.finalOrigin != null
+        ? Uri.tryParse(probe!.finalOrigin!)?.host
+        : null;
+
+    final metaParts = <String>[
+      if (view.isCustom) l10n.customPinnedBadge,
+      if (probe?.reachable == true)
+        l10n.probeLocalReachable
+      else if (view.needsChallenge)
+        l10n.probeChallengeSolvable
+      else if (view.isFirewallBlocked)
+        l10n.probeFirewall517
+      else ...[
+        LocalizedErrors.slumStatusLabel(l10n, site.status),
+        if (protectionText.isNotEmpty) protectionText,
+      ],
+      if (probe?.latencyMs != null)
+        '${probe!.latencyMs}ms'
+      else if (site.latencyMs != null)
+        '${site.latencyMs}ms',
+      if (effectiveHost != null &&
+          effectiveHost.toLowerCase() != site.host.toLowerCase())
+        '-> $effectiveHost',
+      if (view.isCircuitOpen) l10n.circuitTrippedBadge,
+      if (view.isLocallyUnreachable) l10n.locallyUnreachableBadge,
+      if (down) l10n.reportedDownNeverContacted,
+    ];
+
+    return Opacity(
+      opacity: down ? 0.55 : 1,
+      child: ListTile(
+        dense: true,
+        onTap: down ? null : () => _openManualVerify(service, view),
+        leading: _statusDot(view),
+        title: Text(
+          site.host,
+          style: TextStyle(
+            fontWeight: view.isCustom ? FontWeight.bold : FontWeight.normal,
+            decoration: down ? TextDecoration.lineThrough : null,
+          ),
+        ),
+        subtitle: Text(
+          metaParts.join(' · '),
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!down &&
+                (view.needsChallenge ||
+                    view.isFirewallBlocked ||
+                    site.status == SlumStatus.protected))
+              IconButton(
+                icon: const Icon(Icons.open_in_browser_outlined, size: 20),
+                tooltip: l10n.manualVerifyMirrorTooltip,
+                onPressed: () => _openManualVerify(service, view),
+              ),
+            if (view.isCustom)
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 20),
+                tooltip: l10n.deleteMirrorTooltip,
+                onPressed: () => _confirmDeleteCustomMirror(service, view),
+              ),
+            if (!autoMode) ...[
+              IconButton(
+                icon: const Icon(Icons.keyboard_arrow_up),
+                iconSize: 20,
+                tooltip: l10n.moveUp,
+                onPressed: index == 0
+                    ? null
+                    : () async {
+                        await ref
+                            .read(instanceManagerProvider)
+                            .move(service, site.host, -1);
+                        ref.invalidate(serviceInstancesProvider(service));
+                        _bumpRevision();
+                      },
+              ),
+              IconButton(
+                icon: const Icon(Icons.keyboard_arrow_down),
+                iconSize: 20,
+                tooltip: l10n.moveDown,
+                onPressed: index == total - 1
+                    ? null
+                    : () async {
+                        await ref
+                            .read(instanceManagerProvider)
+                            .move(service, site.host, 1);
+                        ref.invalidate(serviceInstancesProvider(service));
+                        _bumpRevision();
+                      },
+              ),
+            ],
+            Switch(
+              value: view.enabled && !down,
+              onChanged: down
+                  ? null
+                  : (value) async {
+                      await ref
+                          .read(instanceManagerProvider)
+                          .setEnabled(service, site.host, value);
+                      ref.invalidate(serviceInstancesProvider(service));
+                      _bumpRevision();
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusDot(InstanceView view) {
+    if (view.isCustom) {
+      return const Icon(Icons.push_pin, color: Colors.blue);
+    }
+    if (view.isCircuitOpen || view.isLocallyUnreachable) {
+      return const Icon(Icons.block, color: Colors.redAccent);
+    }
+    if (view.probeResult?.reachable == true) {
+      return const Icon(Icons.check_circle, color: Colors.green);
+    }
+    if (view.needsChallenge) {
+      return const Icon(Icons.verified_user_outlined, color: Colors.blue);
+    }
+    if (view.isFirewallBlocked) {
+      return const Icon(Icons.warning_amber_rounded, color: Colors.orange);
+    }
+    final (color, icon) = switch (view.site.status) {
+      SlumStatus.up => (Colors.green, Icons.check_circle),
+      SlumStatus.degraded => (Colors.orange, Icons.error_outline),
+      SlumStatus.protected => (Colors.blue, Icons.shield),
+      SlumStatus.down => (Colors.red, Icons.cancel),
+      SlumStatus.unknown => (Colors.grey, Icons.help_outline),
+    };
+    return Icon(icon, color: color);
+  }
+}

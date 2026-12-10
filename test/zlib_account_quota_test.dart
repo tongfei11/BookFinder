@@ -1,0 +1,299 @@
+// Unit & loopback HTTP server tests for M2 Z-Library credentials, header
+// redaction, real quota parsing, CDN cookie isolation, and refusal classification.
+// Intentionally pure Dart (no TestWidgetsFlutterBinding) so HttpClient/HttpServer
+// makes real loopback TCP calls cleanly.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
+import 'package:openlib/bookfinder/account/zlib_account_service.dart';
+import 'package:openlib/services/logger.dart';
+import 'package:openlib/services/preference_store.dart';
+import 'package:openlib/services/search_manager.dart';
+
+void main() {
+  test('SecureCredentialStore saves, loads, and clears credentials cleanly',
+      () async {
+    final backend = MemorySecureStorageBackend();
+    final store = SecureCredentialStore(backend: backend);
+
+    expect(await store.loadZlibraryCredentials(), isNull);
+
+    final creds = ZlibraryCredentials(
+      userId: '123456',
+      userKey: 'key-xyz-999',
+      email: 'reader@example.com',
+      savedAt: DateTime.utc(2026, 5, 1),
+    );
+    expect(await store.saveZlibraryCredentials(creds), isTrue);
+
+    final loaded = await store.loadZlibraryCredentials();
+    expect(loaded, isNotNull);
+    expect(loaded!.userId, '123456');
+    expect(loaded.userKey, 'key-xyz-999');
+    expect(loaded.email, 'reader@example.com');
+    expect(loaded.mirrorHeaders['remix-userid'], '123456');
+    expect(loaded.mirrorHeaders['remix-userkey'], 'key-xyz-999');
+    expect(
+      loaded.mirrorHeaders['Cookie'],
+      'remix_userid=123456; remix_userkey=key-xyz-999',
+    );
+
+    await store.clearZlibraryCredentials();
+    expect(await store.loadZlibraryCredentials(), isNull);
+  });
+
+  test('AppLogger.redactHeaders masks cookies and remix auth headers', () {
+    final redacted = AppLogger.redactHeaders({
+      'Cookie': 'remix_userid=42; remix_userkey=secret',
+      'remix-userkey': 'secret',
+      'REMIX_USERID': '42',
+      'Authorization': 'Bearer tok',
+      'User-Agent': 'BookFinder/1.0',
+      'Referer': 'https://example.com',
+    });
+
+    expect(redacted['Cookie'], '[REDACTED]');
+    expect(redacted['remix-userkey'], '[REDACTED]');
+    expect(redacted['REMIX_USERID'], '[REDACTED]');
+    expect(redacted['Authorization'], '[REDACTED]');
+    expect(redacted['User-Agent'], 'BookFinder/1.0');
+    expect(redacted['Referer'], 'https://example.com');
+  });
+
+  group('ZlibraryAccountService quota & session rules', () {
+    late HttpServer server;
+    late String origin;
+    late String profileMode;
+    late List<Map<String, String>> capturedHeaders;
+
+    setUp(() async {
+      profileMode = 'ok';
+      capturedHeaders = [];
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      origin = 'http://127.0.0.1:${server.port}';
+      server.listen((req) async {
+        final hdrs = <String, String>{};
+        req.headers.forEach((name, values) {
+          hdrs[name.toLowerCase()] = values.join('; ');
+        });
+        capturedHeaders.add(hdrs);
+
+        if (req.uri.path == '/eapi/user/login') {
+          await utf8.decoder.bind(req).join();
+          req.response.statusCode = 200;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write(jsonEncode({
+            'success': 1,
+            'user': {
+              'id': 7001,
+              'email': 'ebook@example.com',
+              'remix_userkey': 'secret-login-key',
+            },
+          }));
+        } else if (req.uri.path == '/eapi/user/profile') {
+          req.response.statusCode = profileMode == '500' ? 500 : 200;
+          req.response.headers.contentType = ContentType.json;
+          if (profileMode == 'mismatch') {
+            req.response.write(jsonEncode({
+              'success': 1,
+              'user': {
+                'id': 9999,
+                'downloads_today': 1,
+                'downloads_limit': 50,
+                'isPremium': 1,
+              },
+            }));
+          } else if (profileMode == 'ok') {
+            req.response.write(jsonEncode({
+              'success': 1,
+              'user': {
+                'id': 7001,
+                'downloads_today': 3,
+                'downloads_limit': 10,
+                'isPremium': 0,
+              },
+            }));
+          } else {
+            req.response.write('internal error');
+          }
+        } else {
+          req.response.statusCode = 404;
+        }
+        await req.response.close();
+      });
+    });
+
+    tearDown(() async {
+      await server.close(force: true);
+    });
+
+    test(
+        'login, real quota parsing, stale fallback, account isolation, and day rollover',
+        () async {
+      var now = DateTime(2026, 6, 15, 10, 0);
+      final service = ZlibraryAccountService(
+        credentialStore: SecureCredentialStore(
+          backend: MemorySecureStorageBackend(),
+        ),
+        quotaStore: MemoryPreferenceStore(),
+        originResolver: () async => origin,
+        clock: () => now,
+      );
+
+      final result = await service.loginWithPassword(
+        email: 'ebook@example.com',
+        password: 'pw',
+      );
+      expect(result.credentials.userId, '7001');
+      expect(result.credentials.userKey, 'secret-login-key');
+      expect(result.quota, isNotNull);
+      expect(result.quota!.used, 3);
+      expect(result.quota!.limit, 10);
+      expect(result.quota!.remaining, 7);
+      expect(result.quota!.isPremium, isFalse);
+      expect(result.quota!.stale, isFalse);
+      expect(result.quota!.isFromToday(now), isTrue);
+
+      // Mismatched user.id payload is rejected; prior quota preserved as stale.
+      profileMode = 'mismatch';
+      final afterMismatch = await service.refreshQuota();
+      expect(afterMismatch, isNotNull);
+      expect(afterMismatch!.userId, '7001');
+      expect(afterMismatch.limit, 10);
+      expect(afterMismatch.stale, isTrue);
+
+      // Server 500 keeps stale quota rather than discarding it.
+      profileMode = '500';
+      final afterError = await service.refreshQuota();
+      expect(afterError, isNotNull);
+      expect(afterError!.stale, isTrue);
+      expect(afterError.remaining, 7);
+
+      // Next local day marks the previous day's quota out of date.
+      expect(afterError.isFromToday(DateTime(2026, 6, 16, 0, 5)), isFalse);
+    });
+  });
+
+  test('ZlibraryProvider sends cookies to mirror ONLY and isolates CDN requests',
+      () async {
+    final mirrorHeadersSeen = <String, Map<String, String>>{};
+    final cdnHeadersSeen = <Map<String, String>>[];
+
+    final cdnServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final cdnOrigin = 'http://127.0.0.1:${cdnServer.port}';
+    cdnServer.listen((req) async {
+      final hdrs = <String, String>{};
+      req.headers.forEach((name, values) {
+        hdrs[name.toLowerCase()] = values.join('; ');
+      });
+      cdnHeadersSeen.add(hdrs);
+      req.response.statusCode = 200;
+      req.response.add([1, 2, 3, 4]);
+      await req.response.close();
+    });
+
+    final mirrorServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final mirrorOrigin = 'http://127.0.0.1:${mirrorServer.port}';
+    mirrorServer.listen((req) async {
+      final hdrs = <String, String>{};
+      req.headers.forEach((name, values) {
+        hdrs[name.toLowerCase()] = values.join('; ');
+      });
+      mirrorHeadersSeen[req.uri.path] = hdrs;
+
+      if (req.uri.path.startsWith('/s/')) {
+        req.response.statusCode = 200;
+        req.response.write('''
+<html><body>
+  <z-bookcard href="/book/42/sample.html" extension="EPUB" filesize="1.2 MB" year="2025">
+    <div slot="title">Test Driven Book</div>
+    <div slot="author">Ada Lovelace</div>
+  </z-bookcard>
+</body></html>
+''');
+      } else if (req.uri.path == '/book/42/sample.html') {
+        req.response.statusCode = 200;
+        req.response.write('''
+<html><body>
+  <h1 itemprop="name">Test Driven Book</h1>
+  <a href="/dl/42/token-1">Download</a>
+</body></html>
+''');
+      } else if (req.uri.path == '/dl/42/token-1') {
+        req.response.statusCode = 302;
+        req.response.headers.set('location', '$cdnOrigin/file.epub?sig=abc');
+      } else {
+        req.response.statusCode = 404;
+      }
+      await req.response.close();
+    });
+
+    addTearDown(() async {
+      await mirrorServer.close(force: true);
+      await cdnServer.close(force: true);
+    });
+
+    final creds = ZlibraryCredentials(
+      userId: '555',
+      userKey: 'my-secret-token',
+      savedAt: DateTime.utc(2026, 6, 15),
+    );
+    final provider = ZlibraryProvider(
+      mirrors: [mirrorOrigin],
+      credentialsProvider: () async => creds,
+    );
+
+    final books = await provider.search(const SearchQuery(text: 'Test Driven'));
+    expect(books, hasLength(1));
+
+    final resolved =
+        await provider.resolveBookDownload('$mirrorOrigin/book/42/sample.html');
+    expect(resolved.url, '$cdnOrigin/file.epub?sig=abc');
+    expect(resolved.refusal, isNull);
+
+    // Every mirror endpoint received account cookies.
+    for (final path in ['/s/Test%20Driven', '/book/42/sample.html', '/dl/42/token-1']) {
+      final h = mirrorHeadersSeen[path];
+      expect(h, isNotNull, reason: 'missing request to $path');
+      expect(h!['cookie'], contains('remix_userkey=my-secret-token'));
+      expect(h['remix-userid'], '555');
+    }
+
+    // Download against the resolved signed CDN URL carries NO account cookies.
+    final plainCdnClient = Dio();
+    await plainCdnClient.get<List<int>>(
+      resolved.url!,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    expect(cdnHeadersSeen, hasLength(1));
+    expect(cdnHeadersSeen.single.containsKey('cookie'), isFalse);
+    expect(cdnHeadersSeen.single.containsKey('remix-userid'), isFalse);
+    expect(cdnHeadersSeen.single.containsKey('remix-userkey'), isFalse);
+    expect(cdnHeadersSeen.single.containsKey('authorization'), isFalse);
+  });
+
+  test('classifyZlibraryRefusal covers all documented refusal reasons', () {
+    expect(
+      classifyZlibraryRefusal('Daily limit reached: 5 downloads from your IP'),
+      ZlibraryRefusalKind.dailyLimit,
+    );
+    expect(
+      classifyZlibraryRefusal('Please sign in or registration required'),
+      ZlibraryRefusalKind.loginRequired,
+    );
+    expect(
+      classifyZlibraryRefusal('Blocked', statusCode: 517),
+      ZlibraryRefusalKind.firewallBlocked517,
+    );
+    expect(
+      classifyZlibraryRefusal('Slow down', statusCode: 429),
+      ZlibraryRefusalKind.rateLimited429,
+    );
+    expect(classifyZlibraryRefusal(null), ZlibraryRefusalKind.noLink);
+  });
+}

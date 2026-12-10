@@ -1,0 +1,1945 @@
+{
+  "readerForFormat": "{format} reader",
+  "@readerForFormat": {
+    "description": "Reader selection setting: readerForFormat",
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "builtInReader": "Built-in reader",
+  "@builtInReader": {
+    "description": "Reader selection setting: builtInReader"
+  },
+  "askEveryTime": "Ask every time",
+  "@askEveryTime": {
+    "description": "Reader selection setting: askEveryTime"
+  },
+  "systemDefaultReader": "System default app",
+  "@systemDefaultReader": {
+    "description": "Reader selection setting: systemDefaultReader"
+  },
+  "readerSaveFailed": "Could not save the reader. Try again.",
+  "@readerSaveFailed": {
+    "description": "Reader selection setting: readerSaveFailed"
+  },
+  "readerLoadFailed": "Could not load the reader. Tap to retry.",
+  "@readerLoadFailed": {
+    "description": "Reader selection setting: readerLoadFailed"
+  },
+  "readerListFailed": "Could not list installed readers.",
+  "@readerListFailed": {
+    "description": "Reader selection setting: readerListFailed"
+  },
+  "readerListLoading": "Loading installed readers…",
+  "@readerListLoading": {
+    "description": "Reader selection setting: readerListLoading"
+  },
+  "readerOpenHint": "Used when you tap Open.",
+  "@readerOpenHint": {
+    "description": "Reader selection setting: readerOpenHint"
+  },
+  "readerLoading": "Loading reader…",
+  "@readerLoading": {
+    "description": "Reader selection setting: readerLoading"
+  },
+  "readerUnavailable": "Reader unavailable",
+  "@readerUnavailable": {
+    "description": "Reader selection setting: readerUnavailable"
+  },
+  "readerOpenFailed": "Could not open the selected reader. Choose another in Settings.",
+  "@readerOpenFailed": {
+    "description": "Reader selection setting: readerOpenFailed"
+  },
+  "noDescriptionAvailable": "No description available",
+  "@noDescriptionAvailable": {
+    "description": "Shown when the book source has no description"
+  },
+  "searchSource": "Search source",
+  "@searchSource": {
+    "description": "Label for choosing a search catalog on the results page"
+  },
+  "automaticSource": "Automatic (enabled sources)",
+  "@automaticSource": {
+    "description": "Search enabled catalogs in their automatic fallback order"
+  },
+  "@@locale": "en",
+  "appTitle": "OpenlibExtended",
+  "@appTitle": {
+    "description": "Application name shown in the app bar and about page"
+  },
+  "navHome": "Home",
+  "@navHome": {
+    "description": "Bottom navigation label"
+  },
+  "navSearch": "Search",
+  "@navSearch": {
+    "description": "Bottom navigation label"
+  },
+  "navMyLibrary": "Download History",
+  "@navMyLibrary": {
+    "description": "Bottom navigation label"
+  },
+  "navSettings": "Settings",
+  "@navSettings": {
+    "description": "Bottom navigation label"
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Common dismiss button"
+  },
+  "save": "Save",
+  "@save": {
+    "description": "Common confirm button"
+  },
+  "add": "Add",
+  "@add": {
+    "description": "Confirm a creation dialog"
+  },
+  "delete": "Delete",
+  "@delete": {
+    "description": "Remove item action"
+  },
+  "retry": "Retry",
+  "@retry": {
+    "description": "Retry a failed action"
+  },
+  "advancedSearch": "Advanced Search",
+  "@advancedSearch": {
+    "description": "Expandable metadata filter toggle on the search page"
+  },
+  "author": "Author",
+  "@author": {
+    "description": "Text field label for the author metadata filter"
+  },
+  "publisher": "Publisher",
+  "@publisher": {
+    "description": "Text field label for the publisher metadata filter"
+  },
+  "searchLibraryHint": "Search downloads (title, author, format)",
+  "@searchLibraryHint": {
+    "description": "Hint text of the library metadata search box"
+  },
+  "newCollection": "New collection",
+  "@newCollection": {
+    "description": "Button that opens the tag creation dialog"
+  },
+  "noResultsFound": "No results found",
+  "@noResultsFound": {
+    "description": "Shown when a search or filter returns nothing"
+  },
+  "resultsFor": "Results for '{query}'",
+  "@resultsFor": {
+    "description": "Title of the results page",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "followSystem": "Follow the System",
+  "@followSystem": {
+    "description": "Theme mode choice that follows the OS"
+  },
+  "lightTheme": "Light theme",
+  "@lightTheme": {
+    "description": "Theme mode choice"
+  },
+  "darkTheme": "Dark theme",
+  "@darkTheme": {
+    "description": "Theme mode choice"
+  },
+  "languageSetting": "Language",
+  "@languageSetting": {
+    "description": "Settings row label for the app language"
+  },
+  "systemLanguage": "System default",
+  "@systemLanguage": {
+    "description": "Language picker entry that follows the system locale"
+  },
+  "enableNotifications": "Enable Notifications",
+  "@enableNotifications": {
+    "description": "Onboarding notifications switch title"
+  },
+  "notificationsExplanation": "OpenlibExtended needs notification permission to show download progress in the background. This helps you track your book downloads even when the app is minimized.",
+  "@notificationsExplanation": {
+    "description": "Dialog body explaining why notifications are needed"
+  },
+  "maybeLater": "Maybe Later",
+  "@maybeLater": {
+    "description": "Deferred consent button in the notification dialog"
+  },
+  "enable": "Enable",
+  "@enable": {
+    "description": "Confirm button granting a permission"
+  },
+  "statusUnread": "Unread",
+  "@statusUnread": {
+    "description": "Reading status filter chip"
+  },
+  "statusInProgress": "In Progress",
+  "@statusInProgress": {
+    "description": "Reading status filter chip"
+  },
+  "statusCompleted": "Completed",
+  "@statusCompleted": {
+    "description": "Reading status filter chip"
+  },
+  "collectionNameHint": "e.g. Favorites, Sci-Fi",
+  "@collectionNameHint": {
+    "description": "Hint for the new-collection name field"
+  },
+  "manageCollectionsHint": "Long-press any book to manage its collections",
+  "@manageCollectionsHint": {
+    "description": "Helper text in the collection editor sheet"
+  },
+  "results": "Results",
+  "@results": {
+    "description": "Page header above search results"
+  },
+  "loading": "Loading...",
+  "@loading": {
+    "description": "Placeholder while content loads"
+  },
+  "unknown": "Unknown",
+  "@unknown": {
+    "description": "Fallback when a value cannot be read"
+  },
+  "about": "About",
+  "@about": {
+    "description": "About page title"
+  },
+  "aboutDescription": "An Open source app to download and read books from shadow library (Anna's Archive).",
+  "@aboutDescription": {
+    "description": "Short app description on the About page"
+  },
+  "aboutForkNote": "This is a forked version maintained by warreth for personal use and community updates.",
+  "@aboutForkNote": {
+    "description": "Fork attribution line"
+  },
+  "aboutOriginalNote": "Original app by dstark5 (https://github.com/dstark5/Openlib).",
+  "@aboutOriginalNote": {
+    "description": "Upstream attribution line"
+  },
+  "version": "Version",
+  "@version": {
+    "description": "Version section header"
+  },
+  "github": "Github",
+  "@github": {
+    "description": "Github section header"
+  },
+  "thisForkByWarreth": "This Fork (by warreth)",
+  "@thisForkByWarreth": {
+    "description": "Link label to this fork"
+  },
+  "reportAnIssue": "Report An Issue",
+  "@reportAnIssue": {
+    "description": "Link label to the issue tracker"
+  },
+  "originalProject": "Original Project (by dstark5)",
+  "@originalProject": {
+    "description": "Link label to the upstream project"
+  },
+  "licence": "Licence",
+  "@licence": {
+    "description": "Licence section header"
+  },
+  "gplLicense": "GPL v3.0 license",
+  "@gplLicense": {
+    "description": "Link label to the licence text"
+  },
+  "couldNotLaunch": "Could not launch {url}",
+  "@couldNotLaunch": {
+    "description": "Snackbar when opening an external link fails",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Settings page header"
+  },
+  "searchProvidersSection": "Search Providers",
+  "@searchProvidersSection": {
+    "description": "Settings section header"
+  },
+  "libraryInstancesSection": "Library & Instances",
+  "@libraryInstancesSection": {
+    "description": "Settings section header"
+  },
+  "appearanceSection": "Appearance",
+  "@appearanceSection": {
+    "description": "Settings section header"
+  },
+  "generalSection": "General",
+  "@generalSection": {
+    "description": "Settings section header"
+  },
+  "readerSection": "Reader",
+  "@readerSection": {
+    "description": "Settings section header"
+  },
+  "advancedSection": "Advanced",
+  "@advancedSection": {
+    "description": "Settings section header"
+  },
+  "backupSection": "Backup",
+  "@backupSection": {
+    "description": "Settings section header"
+  },
+  "updatesSection": "Updates",
+  "@updatesSection": {
+    "description": "Settings section header"
+  },
+  "aboutSection": "About",
+  "@aboutSection": {
+    "description": "Settings section header"
+  },
+  "archiveInstance": "Archive Instance",
+  "@archiveInstance": {
+    "description": "Settings card title"
+  },
+  "mirrorsAndProviders": "Mirrors & Providers",
+  "@mirrorsAndProviders": {
+    "description": "Settings tile title"
+  },
+  "fontSizeTitle": "Font Size",
+  "@fontSizeTitle": {
+    "description": "Settings card title"
+  },
+  "scaleValue": "Scale: {value}x",
+  "@scaleValue": {
+    "description": "Font scale slider readout",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "preview": "Preview",
+  "@preview": {
+    "description": "Font scale preview label"
+  },
+  "storageLocation": "Storage Location",
+  "@storageLocation": {
+    "description": "Settings tile title"
+  },
+  "openPdfExternally": "Open PDF externally",
+  "@openPdfExternally": {
+    "description": "Settings switch tile title"
+  },
+  "useDefaultPdfViewer": "Use your default PDF viewer",
+  "@useDefaultPdfViewer": {
+    "description": "Settings switch tile subtitle"
+  },
+  "openEpubExternally": "Open EPUB externally",
+  "@openEpubExternally": {
+    "description": "Settings switch tile title"
+  },
+  "useDefaultEpubReader": "Use your default EPUB reader",
+  "@useDefaultEpubReader": {
+    "description": "Settings switch tile subtitle"
+  },
+  "manualDownloadButton": "Manual Download Button",
+  "@manualDownloadButton": {
+    "description": "Settings switch tile title"
+  },
+  "backgroundVerification": "Verify challenges in background",
+  "@backgroundVerification": {
+    "description": "Background challenge verification toggle"
+  },
+  "backgroundVerificationHint": "Solve DDoS checks invisibly. Some devices fail this - turn it off to verify in a visible window instead",
+  "@backgroundVerificationHint": {
+    "description": "Background challenge verification toggle"
+  },
+  "backgroundVerificationFix": "If verification keeps failing, try turning off \"Verify challenges in background\" in Settings - some devices cannot solve checks invisibly.",
+  "@backgroundVerificationFix": {
+    "description": "Background challenge verification toggle"
+  },
+  "showManualDownloadHint": "Show button to manually trigger downloads",
+  "@showManualDownloadHint": {
+    "description": "Settings switch tile subtitle"
+  },
+  "donationKeyTitle": "Anna's Archive Donation Key",
+  "@donationKeyTitle": {
+    "description": "Settings tile title"
+  },
+  "enterKeyForFasterDownloads": "Enter key for faster downloads",
+  "@enterKeyForFasterDownloads": {
+    "description": "Settings tile subtitle"
+  },
+  "aboutOpenlib": "About OpenlibExtended",
+  "@aboutOpenlib": {
+    "description": "Settings tile title"
+  },
+  "redoOnboarding": "Redo Onboarding",
+  "@redoOnboarding": {
+    "description": "Settings tile title"
+  },
+  "resetAppSetup": "Reset app setup and start over",
+  "@resetAppSetup": {
+    "description": "Settings tile subtitle"
+  },
+  "exportLogs": "Export Logs",
+  "@exportLogs": {
+    "description": "Settings tile title"
+  },
+  "shareDiagnosticLogs": "Share diagnostic logs (last 5 min)",
+  "@shareDiagnosticLogs": {
+    "description": "Settings tile subtitle"
+  },
+  "failedExportLogs": "Failed to export logs: {error}",
+  "@failedExportLogs": {
+    "description": "Snackbar when log export fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "donationKeyDialog": "Donation Key",
+  "@donationKeyDialog": {
+    "description": "Dialog title for the donation key"
+  },
+  "enterYourKey": "Enter your key",
+  "@enterYourKey": {
+    "description": "Donation key field hint"
+  },
+  "instanceChanged": "Instance changed successfully",
+  "@instanceChanged": {
+    "description": "Snackbar after switching instance"
+  },
+  "rankingFailed": "Ranking failed: {error}",
+  "@rankingFailed": {
+    "description": "Snackbar when instance ranking fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "autoRankInstances": "Auto-Rank Instances",
+  "@autoRankInstances": {
+    "description": "Settings switch tile title"
+  },
+  "sortBySpeedOnStartup": "Automatically sort by speed on startup",
+  "@sortBySpeedOnStartup": {
+    "description": "Settings switch tile subtitle"
+  },
+  "rankInstancesNow": "Rank Instances Now",
+  "@rankInstancesNow": {
+    "description": "Settings tile title"
+  },
+  "onLatestVersion": "You're on the latest version ({version})",
+  "@onLatestVersion": {
+    "description": "Snackbar when no update is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "failedCheckUpdates": "Failed to check for updates: {error}",
+  "@failedCheckUpdates": {
+    "description": "Snackbar when the update check fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "includeBetaUpdates": "Include Beta Updates",
+  "@includeBetaUpdates": {
+    "description": "Settings switch tile title"
+  },
+  "getPreReleaseVersions": "Get pre-release versions",
+  "@getPreReleaseVersions": {
+    "description": "Settings switch tile subtitle"
+  },
+  "checkForUpdates": "Check for Updates",
+  "@checkForUpdates": {
+    "description": "Settings tile title"
+  },
+  "backupSaved": "Backup saved",
+  "@backupSaved": {
+    "description": "Snackbar after successful backup export"
+  },
+  "failedExportBackup": "Failed to export backup: {error}",
+  "@failedExportBackup": {
+    "description": "Snackbar when backup export fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "backupRestored": "Backup restored",
+  "@backupRestored": {
+    "description": "Snackbar after successful backup import"
+  },
+  "failedImportBackup": "Failed to import backup: {error}",
+  "@failedImportBackup": {
+    "description": "Snackbar when backup import fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "atLeastOneSource": "At least one search source is needed",
+  "@atLeastOneSource": {
+    "description": "Snackbar refusing to disable the last provider"
+  },
+  "rankedFastest": "Ranked! Fastest: {name} ({time}ms)",
+  "@rankedFastest": {
+    "description": "Snackbar summarizing instance ranking",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "rankingComplete": "Ranking complete",
+  "@rankingComplete": {
+    "description": "Snackbar when ranking finds no reachable instance"
+  },
+  "providerSourceOriginal": "Searched last - protected by DDoS-Guard",
+  "@providerSourceOriginal": {
+    "description": "Anna's Archive provider subtitle"
+  },
+  "providerLibgenCatalog": "Fast, direct downloads - searched first",
+  "@providerLibgenCatalog": {
+    "description": "Libgen provider subtitle"
+  },
+  "providerZlibMirrors": "Mirrors rotate; may need a login",
+  "@providerZlibMirrors": {
+    "description": "Z-Library provider subtitle"
+  },
+  "themeTitle": "Theme",
+  "@themeTitle": {
+    "description": "Settings card title"
+  },
+  "saveBackupTitle": "Save Backup",
+  "@saveBackupTitle": {
+    "description": "Native save dialog title for backups"
+  },
+  "pickBackupFile": "Pick a backup file",
+  "@pickBackupFile": {
+    "description": "Native file picker dialog title"
+  },
+  "notABackup": "That file is not an OpenlibExtended backup",
+  "@notABackup": {
+    "description": "Snackbar when an imported file is invalid"
+  },
+  "donationKeyHelper": "Used for faster downloads on Anna's Archive",
+  "@donationKeyHelper": {
+    "description": "Helper text under the donation key field"
+  },
+  "mirrorsTestedRanked": "Mirrors tested and ranked by speed",
+  "@mirrorsTestedRanked": {
+    "description": "Snackbar after ranking mirrors"
+  },
+  "testingFailed": "Testing failed: {error}",
+  "@testingFailed": {
+    "description": "Snackbar when mirror testing fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "addCustomMirror": "Add Custom Mirror",
+  "@addCustomMirror": {
+    "description": "Dialog title for adding a mirror"
+  },
+  "nameLabel": "Name",
+  "@nameLabel": {
+    "description": "Mirror form field label"
+  },
+  "nameHint": "e.g., My LibGen mirror",
+  "@nameHint": {
+    "description": "Mirror name field hint"
+  },
+  "serviceLabel": "Service",
+  "@serviceLabel": {
+    "description": "Mirror service dropdown label"
+  },
+  "urlLabel": "URL",
+  "@urlLabel": {
+    "description": "Mirror URL field label"
+  },
+  "urlHint": "https://example.com",
+  "@urlHint": {
+    "description": "Mirror URL field hint"
+  },
+  "pleaseFillAllFields": "Please fill all fields",
+  "@pleaseFillAllFields": {
+    "description": "Validation snackbar for the mirror form"
+  },
+  "enterValidUrl": "Please enter a valid URL with http:// or https://",
+  "@enterValidUrl": {
+    "description": "URL validation snackbar"
+  },
+  "mirrorAdded": "Mirror added successfully",
+  "@mirrorAdded": {
+    "description": "Snackbar after adding a mirror"
+  },
+  "deleteMirror": "Delete Mirror",
+  "@deleteMirror": {
+    "description": "Dialog title for deleting a mirror"
+  },
+  "deleteMirrorConfirm": "Are you sure you want to delete \"{name}\"?",
+  "@deleteMirrorConfirm": {
+    "description": "Mirror deletion confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorDeleted": "Mirror deleted",
+  "@mirrorDeleted": {
+    "description": "Snackbar after deleting a mirror"
+  },
+  "cannotDeleteDefaultMirrors": "Cannot delete default mirrors",
+  "@cannotDeleteDefaultMirrors": {
+    "description": "Snackbar refusing to delete a default mirror"
+  },
+  "manageMirrors": "Manage Mirrors",
+  "@manageMirrors": {
+    "description": "Screen title for mirror management"
+  },
+  "noMirrorsAvailable": "No mirrors available",
+  "@noMirrorsAvailable": {
+    "description": "Empty state when no mirrors exist"
+  },
+  "errorLabel": "Error: {error}",
+  "@errorLabel": {
+    "description": "Generic error display",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "addMirror": "Add mirror",
+  "@addMirror": {
+    "description": "Floating action button label"
+  },
+  "testRankMirrors": "Test & rank mirrors by speed",
+  "@testRankMirrors": {
+    "description": "Tooltip for the rank button"
+  },
+  "unreachable": "unreachable",
+  "@unreachable": {
+    "description": "Mirror status when ping fails"
+  },
+  "open": "Open",
+  "@open": {
+    "description": "Open the downloaded file button"
+  },
+  "unableToOpenFile": "Unable to open file!",
+  "@unableToOpenFile": {
+    "description": "Snackbar when opening a file fails"
+  },
+  "openInSite": "Open in site",
+  "@openInSite": {
+    "description": "Button opening the book page on the source site"
+  },
+  "bookDeleted": "Book has been Deleted!",
+  "@bookDeleted": {
+    "description": "Snackbar after deleting a book"
+  },
+  "deleteBook": "Delete Book",
+  "@deleteBook": {
+    "description": "Delete confirmation dialog title"
+  },
+  "deletePermanentWarning": "This is permanent and cannot be undone",
+  "@deletePermanentWarning": {
+    "description": "Delete confirmation dialog body"
+  },
+  "tryAgain": "Try Again",
+  "@tryAgain": {
+    "description": "Retry button on the error screen"
+  },
+  "showBlockedContent": "Show blocked page content",
+  "@showBlockedContent": {
+    "description": "Error screen action revealing page HTML"
+  },
+  "verifyInBrowser": "Verify in Browser",
+  "@verifyInBrowser": {
+    "description": "Error screen action for manual captcha solving"
+  },
+  "manualVerificationRequired": "Manual Verification Required",
+  "@manualVerificationRequired": {
+    "description": "Dialog title for the verification chooser"
+  },
+  "systemBrowser": "System Browser",
+  "@systemBrowser": {
+    "description": "Verification option label"
+  },
+  "embeddedBrowser": "Embedded Browser",
+  "@embeddedBrowser": {
+    "description": "Verification option label"
+  },
+  "unableToOpenVerification": "Unable to open verification page - no URL available",
+  "@unableToOpenVerification": {
+    "description": "Snackbar when the verification URL is missing"
+  },
+  "blockedPageContent": "Blocked Page Content",
+  "@blockedPageContent": {
+    "description": "Dialog title showing the blocked page HTML"
+  },
+  "copiedToClipboard": "Copied to clipboard",
+  "@copiedToClipboard": {
+    "description": "Snackbar after copying text"
+  },
+  "gotIt": "Got it!",
+  "@gotIt": {
+    "description": "Reader help overlay dismiss button"
+  },
+  "copy": "Copy",
+  "@copy": {
+    "description": "Copy-to-clipboard button"
+  },
+  "tryUsingVpn": "Try using a VPN",
+  "@tryUsingVpn": {
+    "description": "Error screen hint heading"
+  },
+  "trending": "Trending",
+  "@trending": {
+    "description": "Home page header for the trending tab"
+  },
+  "genres": "Genres",
+  "@genres": {
+    "description": "Home page header for the genres tab"
+  },
+  "copiedBookPath": "Copied the book path to your clipboard",
+  "@copiedBookPath": {
+    "description": "Snackbar after copying a book's file path"
+  },
+  "pauseDownload": "Pause download",
+  "@pauseDownload": {
+    "description": "Tooltip on the pause button"
+  },
+  "resumeDownload": "Resume download",
+  "@resumeDownload": {
+    "description": "Tooltip on the resume button"
+  },
+  "cancelDownload": "Cancel download",
+  "@cancelDownload": {
+    "description": "Tooltip on the cancel button"
+  },
+  "copiedBookLink": "Copied the book link to your clipboard",
+  "@copiedBookLink": {
+    "description": "Snackbar after copying a book link"
+  },
+  "noMirrors": "No mirrors available!",
+  "@noMirrors": {
+    "description": "Snackbar when no mirror can serve the book"
+  },
+  "downloadLinksFailed": "Could not fetch download links. Try again or pick another source.",
+  "@downloadLinksFailed": {
+    "description": "Snackbar when the manual download page produced no link"
+  },
+  "addToMyLibrary": "Download",
+  "@addToMyLibrary": {
+    "description": "Button saving the book to the library"
+  },
+  "downloadStartedBackground": "Download started in background",
+  "@downloadStartedBackground": {
+    "description": "Snackbar when a download begins"
+  },
+  "bookDownloaded": "Book has been downloaded!",
+  "@bookDownloaded": {
+    "description": "Snackbar when a download completes"
+  },
+  "selectStorageToContinue": "Please select a storage folder to continue",
+  "@selectStorageToContinue": {
+    "description": "Snackbar when advancing without a folder"
+  },
+  "getStarted": "Get Started",
+  "@getStarted": {
+    "description": "Final onboarding button"
+  },
+  "next": "Next",
+  "@next": {
+    "description": "Onboarding advance button"
+  },
+  "welcomeTitle": "Welcome to OpenlibExtended",
+  "@welcomeTitle": {
+    "description": "Onboarding welcome heading"
+  },
+  "welcomeSubtitle": "Your personal gateway to a world of knowledge. Let's get you set up.",
+  "@welcomeSubtitle": {
+    "description": "Onboarding welcome body"
+  },
+  "whereToStoreBooks": "Where should we store your books?",
+  "@whereToStoreBooks": {
+    "description": "Onboarding storage page heading"
+  },
+  "noPathSelected": "No path selected",
+  "@noPathSelected": {
+    "description": "Storage path placeholder"
+  },
+  "selectFolder": "Select Folder",
+  "@selectFolder": {
+    "description": "Storage folder picker button"
+  },
+  "storageScanNote": "We'll only look for PDF/EPUB files in this folder. No recursive scanning of subfolders.",
+  "@storageScanNote": {
+    "description": "Storage folder explanation"
+  },
+  "automaticUpdates": "Automatic Updates",
+  "@automaticUpdates": {
+    "description": "Onboarding updates page heading"
+  },
+  "enableAutoUpdates": "Enable Auto-Updates",
+  "@enableAutoUpdates": {
+    "description": "Onboarding switch title"
+  },
+  "autoUpdatesFdroidNote": "Not recommended if you installed via F-Droid (F-Droid handles updates).",
+  "@autoUpdatesFdroidNote": {
+    "description": "Onboarding switch subtitle"
+  },
+  "enableBetaUpdatesOnboarding": "Enable Beta Updates",
+  "@enableBetaUpdatesOnboarding": {
+    "description": "Onboarding switch title"
+  },
+  "betaUpdatesNote": "Get pre-release versions (beta updates) when available.",
+  "@betaUpdatesNote": {
+    "description": "Onboarding switch subtitle"
+  },
+  "supportAnnasArchive": "Support Anna's Archive",
+  "@supportAnnasArchive": {
+    "description": "Onboarding donation page heading"
+  },
+  "donationPitch": "Donating to Anna's Archive provides faster downloads and helps them keep the service running for everyone. You can enter your secret key below.",
+  "@donationPitch": {
+    "description": "Onboarding donation page body"
+  },
+  "annasSecretKey": "Anna's Archive Secret Key",
+  "@annasSecretKey": {
+    "description": "Donation key field label on onboarding"
+  },
+  "supportThisApp": "Support This App",
+  "@supportThisApp": {
+    "description": "Onboarding sponsor page heading"
+  },
+  "sponsorPitch": "If you enjoy this app, consider supporting its development. It helps me dedicate more time to making it better!",
+  "@sponsorPitch": {
+    "description": "Onboarding sponsor page body"
+  },
+  "sponsorOnGithub": "Sponsor on GitHub",
+  "@sponsorOnGithub": {
+    "description": "Sponsor link button"
+  },
+  "stayUpdated": "Stay Updated",
+  "@stayUpdated": {
+    "description": "Onboarding notifications page heading"
+  },
+  "notifyOnComplete": "Get notified when downloads complete.",
+  "@notifyOnComplete": {
+    "description": "Onboarding notifications switch subtitle"
+  },
+  "chooseTheme": "Choose a Theme",
+  "@chooseTheme": {
+    "description": "Onboarding theme page heading"
+  },
+  "lightThemeShort": "Light",
+  "@lightThemeShort": {
+    "description": "Theme card label"
+  },
+  "darkThemeShort": "Dark",
+  "@darkThemeShort": {
+    "description": "Theme card label"
+  },
+  "verifyingAccess": "Verifying Access",
+  "@verifyingAccess": {
+    "description": "AppBar title on the challenge solver screen"
+  },
+  "done": "Done",
+  "@done": {
+    "description": "Webview verification finish button"
+  },
+  "nothingToRead": "Nothing to read on this page",
+  "@nothingToRead": {
+    "description": "Snackbar when TTS has no text"
+  },
+  "noVoiceAvailable": "No voice available for reading aloud",
+  "@noVoiceAvailable": {
+    "description": "Snackbar when TTS finds no voice"
+  },
+  "pauseReadingAloud": "Pause reading aloud",
+  "@pauseReadingAloud": {
+    "description": "TTS pause tooltip"
+  },
+  "resumeReadingAloud": "Read aloud",
+  "@resumeReadingAloud": {
+    "description": "TTS start/resume tooltip"
+  },
+  "stopReadingAloud": "Stop reading aloud",
+  "@stopReadingAloud": {
+    "description": "TTS stop tooltip"
+  },
+  "speechSpeed": "Speech speed",
+  "@speechSpeed": {
+    "description": "TTS speed control tooltip"
+  },
+  "decreaseFontSize": "Decrease font size",
+  "@decreaseFontSize": {
+    "description": "Reader font control tooltip"
+  },
+  "increaseFontSize": "Increase font size",
+  "@increaseFontSize": {
+    "description": "Reader font control tooltip"
+  },
+  "close": "Close",
+  "@close": {
+    "description": "Dialog dismiss button"
+  },
+  "sortLibrary": "Sort library",
+  "@sortLibrary": {
+    "description": "Library sort menu tooltip"
+  },
+  "reloadHealthData": "Reload health data",
+  "@reloadHealthData": {
+    "description": "Mirror health refresh tooltip"
+  },
+  "addServiceMirror": "Add a {title} mirror",
+  "@addServiceMirror": {
+    "description": "Tooltip for adding a mirror of a given service",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteMirrorTooltip": "Delete mirror",
+  "@deleteMirrorTooltip": {
+    "description": "Mirror delete button tooltip"
+  },
+  "ttsEngineMissing": "No speech engine found. Install one (e.g. Speech Services) in system settings.",
+  "@ttsEngineMissing": {
+    "description": "Snackbar when the device has no TTS engine installed"
+  },
+  "previousPage": "Previous page",
+  "@previousPage": {
+    "description": "PDF reader previous page button tooltip"
+  },
+  "nextPage": "Next page",
+  "@nextPage": {
+    "description": "PDF reader next page button tooltip"
+  },
+  "searchingOn": "Results from {source}",
+  "@searchingOn": {
+    "description": "Header on the search results page naming the catalog that produced the results",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceLibgen": "LibGen",
+  "@sourceLibgen": {
+    "description": "Short source label for Library Genesis results"
+  },
+  "sourceZlib": "Z-Library",
+  "@sourceZlib": {
+    "description": "Short source label for Z-Library results"
+  },
+  "sourceAnnas": "Anna's Archive",
+  "@sourceAnnas": {
+    "description": "Short source label for Anna's Archive results"
+  },
+  "downloadFrom": "Downloading from {source}",
+  "@downloadFrom": {
+    "description": "Notification/UI text naming the mirror serving the download",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "tryingNextSource": "No results here, trying next source…",
+  "@tryingNextSource": {
+    "description": "Shown while a search redirects to the next catalog after an empty page"
+  },
+  "slowMirrorsSkipped": "Using faster mirrors",
+  "@slowMirrorsSkipped": {
+    "description": "Tiny hint that slow IPFS mirrors were deprioritized"
+  },
+  "whatsNewTitle": "What's new in {version}",
+  "@whatsNewTitle": {
+    "description": "Upgrade screen title naming the new version",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsNewIntro": "OpenlibExtended was updated. Here is what changed.",
+  "@whatsNewIntro": {
+    "description": "One-line intro on the upgrade screen"
+  },
+  "whatsNewTabFeatures": "New features",
+  "@whatsNewTabFeatures": {
+    "description": "Tab label listing this release's features"
+  },
+  "whatsNewTabSources": "Sources & mirrors",
+  "@whatsNewTabSources": {
+    "description": "Tab label offering the instance-list update"
+  },
+  "whatsNewProvidersHint": "This release adds new search providers and mirrors. Update your list to drop dead mirrors and add the new ones; all three search providers get enabled.",
+  "@whatsNewProvidersHint": {
+    "description": "Explains what the instance-list update on upgrade does"
+  },
+  "whatsNewUpdateInstances": "Update mirror list",
+  "@whatsNewUpdateInstances": {
+    "description": "Button that re-syncs the stored mirror list with the shipped defaults"
+  },
+  "whatsNewInstancesUpdated": "Mirror list updated",
+  "@whatsNewInstancesUpdated": {
+    "description": "Confirmation after the mirror list was re-synced"
+  },
+  "whatsNewContinue": "Continue",
+  "@whatsNewContinue": {
+    "description": "Button closing the upgrade screen and entering the app"
+  },
+  "whatsNewFeatureSpeed": "Downloads start faster: no mirror probing, fast hosts first, slow IPFS gateways last.",
+  "@whatsNewFeatureSpeed": {
+    "description": "Release note about the download speed fix"
+  },
+  "whatsNewFeatureSourceLabels": "Every search result and download now shows which catalog it came from.",
+  "@whatsNewFeatureSourceLabels": {
+    "description": "Release note about the source badges"
+  },
+  "whatsNewFeatureCovers": "Missing LibGen covers are fetched from the book's detail page.",
+  "@whatsNewFeatureCovers": {
+    "description": "Release note about the lazy cover fix"
+  },
+  "mirrorsTitle": "Mirrors",
+  "@mirrorsTitle": {
+    "description": "Screen title for the mirrors management page"
+  },
+  "automaticMirrorOrder": "Automatic mirror order",
+  "@automaticMirrorOrder": {
+    "description": "Toggle title for automatic mirror ordering"
+  },
+  "automaticMirrorOrderSubtitle": "Easiest protection first, then fastest reachable mirror. Recommended.",
+  "@automaticMirrorOrderSubtitle": {
+    "description": "Subtitle when auto mirror order is enabled"
+  },
+  "manualMirrorOrderSubtitle": "Manual: use the arrows to set your own order.",
+  "@manualMirrorOrderSubtitle": {
+    "description": "Subtitle when manual mirror order is enabled"
+  },
+  "mirrorLibgenSubtitle": "Fast, challenge-free downloads when a mirror is up",
+  "@mirrorLibgenSubtitle": {
+    "description": "Subtitle for Library Genesis section on mirrors page"
+  },
+  "mirrorZlibSubtitle": "DiamWall mirrors solve headlessly",
+  "@mirrorZlibSubtitle": {
+    "description": "Subtitle for Z-Library section on mirrors page"
+  },
+  "mirrorAnnasSubtitle": "Reading, details and downloads",
+  "@mirrorAnnasSubtitle": {
+    "description": "Subtitle for Annas Archive section on mirrors page"
+  },
+  "mirrorListUpToDate": "Mirror list is up to date",
+  "@mirrorListUpToDate": {
+    "description": "Snackbar when mirror refresh has no changes"
+  },
+  "mirrorListUpdatedCount": "Mirror list updated: {count} change(s)",
+  "@mirrorListUpdatedCount": {
+    "description": "Snackbar summarizing mirror refresh change count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorCatalogUnreachable": "Could not reach mirror directories - no mirror list available",
+  "@mirrorCatalogUnreachable": {
+    "description": "Snackbar when all mirror directories are unreachable"
+  },
+  "refreshFailed": "Refresh failed: {error}",
+  "@refreshFailed": {
+    "description": "Snackbar when refreshing mirrors fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noMirrorsReported": "No mirrors reported",
+  "@noMirrorsReported": {
+    "description": "Empty state title for a service with no mirrors"
+  },
+  "noMirrorsReportedSubtitle": "Directory has no entry (yet) or could not be reached.",
+  "@noMirrorsReportedSubtitle": {
+    "description": "Empty state subtitle for a service with no mirrors"
+  },
+  "couldNotLoadMirrors": "Could not load mirrors",
+  "@couldNotLoadMirrors": {
+    "description": "Error tile title on mirrors page"
+  },
+  "reportedDownNeverContacted": "reported down - never contacted",
+  "@reportedDownNeverContacted": {
+    "description": "Status text for a down mirror"
+  },
+  "mirrorFooterNote": "Mirror addresses come from open-slum.org, open-slum.pages.dev, Awesome-Zlibrary, and your custom pins. Down or tripped mirrors are skipped automatically.",
+  "@mirrorFooterNote": {
+    "description": "Footer explanation on mirrors page"
+  },
+  "moveUp": "Move up",
+  "@moveUp": {
+    "description": "Tooltip to move a mirror higher in priority"
+  },
+  "moveDown": "Move down",
+  "@moveDown": {
+    "description": "Tooltip to move a mirror lower in priority"
+  },
+  "probeMirrorsTooltip": "Probe local mirror connectivity",
+  "@probeMirrorsTooltip": {
+    "description": "AppBar tooltip to run local mirror probing"
+  },
+  "probingMirrors": "Testing mirror connectivity…",
+  "@probingMirrors": {
+    "description": "Snackbar shown when local probing starts"
+  },
+  "probeSummary": "Probed {reachable}/{total} mirrors reachable locally",
+  "@probeSummary": {
+    "description": "Snackbar summarizing local mirror probe results",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "customPinnedBadge": "Pinned",
+  "@customPinnedBadge": {
+    "description": "Badge on user custom mirrors"
+  },
+  "circuitTrippedBadge": "Cooldown",
+  "@circuitTrippedBadge": {
+    "description": "Badge on circuit-broken mirrors"
+  },
+  "locallyUnreachableBadge": "Blocked",
+  "@locallyUnreachableBadge": {
+    "description": "Badge on mirrors blocked on local network"
+  },
+  "protectionDiamwall": "DiamWall",
+  "@protectionDiamwall": {
+    "description": "Localized label for DiamWall protection"
+  },
+  "protectionDdosGuard": "DDoS-Guard",
+  "@protectionDdosGuard": {
+    "description": "Localized label for DDoS-Guard protection"
+  },
+  "protectionCloudflare": "Cloudflare",
+  "@protectionCloudflare": {
+    "description": "Localized label for Cloudflare protection"
+  },
+  "protectionUnknown": "Protected",
+  "@protectionUnknown": {
+    "description": "Localized label for unknown protection"
+  },
+  "slumStatusUp": "UP",
+  "@slumStatusUp": {
+    "description": "Status badge label when mirror is up"
+  },
+  "slumStatusProtected": "PROTECTED",
+  "@slumStatusProtected": {
+    "description": "Status badge label when mirror is protected"
+  },
+  "slumStatusDegraded": "DEGRADED",
+  "@slumStatusDegraded": {
+    "description": "Status badge label when mirror is degraded"
+  },
+  "slumStatusDown": "DOWN",
+  "@slumStatusDown": {
+    "description": "Status badge label when mirror is down"
+  },
+  "slumStatusUnknown": "UNKNOWN",
+  "@slumStatusUnknown": {
+    "description": "Status badge label when mirror status is unknown"
+  },
+  "searchHint": "Search",
+  "@searchHint": {
+    "description": "Hint text in the search field"
+  },
+  "filterTypeLabel": "Type",
+  "@filterTypeLabel": {
+    "description": "Label for content type filter dropdown"
+  },
+  "filterSortLabel": "Sort by",
+  "@filterSortLabel": {
+    "description": "Label for sort order filter dropdown"
+  },
+  "filterFileTypeLabel": "File type",
+  "@filterFileTypeLabel": {
+    "description": "Label for file extension filter dropdown"
+  },
+  "filterLanguageLabel": "Language",
+  "@filterLanguageLabel": {
+    "description": "Label for language filter dropdown"
+  },
+  "filterYearLabel": "Year Published",
+  "@filterYearLabel": {
+    "description": "Label for publication year filter dropdown"
+  },
+  "filterAll": "All",
+  "@filterAll": {
+    "description": "Filter option meaning any value"
+  },
+  "filterLanguageChinese": "中文 (Chinese)",
+  "@filterLanguageChinese": {
+    "description": "Display label for Chinese language filter entry"
+  },
+  "syncTraditionalSimplified": "Sync Simp/Trad",
+  "@syncTraditionalSimplified": {
+    "description": "Toggle label to search Simplified and Traditional Chinese together"
+  },
+  "syncTraditionalSimplifiedHint": "Also match Traditional/Simplified Chinese variants",
+  "@syncTraditionalSimplifiedHint": {
+    "description": "Subtitle/tooltip for Simplified/Traditional sync toggle"
+  },
+  "clearFilters": "Clear filters",
+  "@clearFilters": {
+    "description": "Action button to reset search filters"
+  },
+  "streamingSearching": "Searching enabled catalogs concurrently…",
+  "@streamingSearching": {
+    "description": "Subtitle shown while concurrent streaming search starts"
+  },
+  "providerStatusSearching": "Searching",
+  "@providerStatusSearching": {
+    "description": "Status label while a provider is running"
+  },
+  "providerStatusResults": "{count}",
+  "@providerStatusResults": {
+    "description": "Status label showing result count from a provider",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "providerStatusFailed": "Failed",
+  "@providerStatusFailed": {
+    "description": "Status label when a provider failed"
+  },
+  "providerStatusRateLimited": "Limit ({seconds}s)",
+  "@providerStatusRateLimited": {
+    "description": "Status label when a provider is cooling down after HTTP 429",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "activeFiltersBar": "Filters: {summary}",
+  "@activeFiltersBar": {
+    "description": "Banner summarizing currently active search filters",
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "exportBackupTitle": "Export Backup",
+  "@exportBackupTitle": {
+    "description": "Settings tile title for exporting backup"
+  },
+  "exportBackupSubtitle": "Save data to a file",
+  "@exportBackupSubtitle": {
+    "description": "Settings tile subtitle for exporting backup"
+  },
+  "importBackupTitle": "Import Backup",
+  "@importBackupTitle": {
+    "description": "Settings tile title for importing backup"
+  },
+  "importBackupSubtitle": "Restore data from a file",
+  "@importBackupSubtitle": {
+    "description": "Settings tile subtitle for importing backup"
+  },
+  "downloadsHeader": "Downloads",
+  "@downloadsHeader": {
+    "description": "Section header above active downloads list"
+  },
+  "downloadVerify": "Verify",
+  "@downloadVerify": {
+    "description": "Action button in downloads list when verification is required"
+  },
+  "downloadStatusQueued": "Queued",
+  "@downloadStatusQueued": {
+    "description": "Download task status when queued"
+  },
+  "downloadStatusFetchingMirrors": "Getting mirrors...",
+  "@downloadStatusFetchingMirrors": {
+    "description": "Download task status while fetching mirrors"
+  },
+  "downloadStatusDownloadingMirrors": "Finding mirror...",
+  "@downloadStatusDownloadingMirrors": {
+    "description": "Download task status while resolving download URL"
+  },
+  "downloadStatusDownloading": "Downloading",
+  "@downloadStatusDownloading": {
+    "description": "Download task status while downloading"
+  },
+  "downloadStatusPaused": "Paused",
+  "@downloadStatusPaused": {
+    "description": "Download task status when paused"
+  },
+  "downloadStatusVerifying": "Verifying",
+  "@downloadStatusVerifying": {
+    "description": "Download task status while verifying hash"
+  },
+  "downloadStatusCompleted": "Completed",
+  "@downloadStatusCompleted": {
+    "description": "Download task status when completed"
+  },
+  "downloadStatusFailed": "Failed",
+  "@downloadStatusFailed": {
+    "description": "Download task status when failed"
+  },
+  "downloadStatusCancelled": "Cancelled",
+  "@downloadStatusCancelled": {
+    "description": "Download task status when cancelled"
+  },
+  "errorTitleNoInternet": "No Internet Connection",
+  "@errorTitleNoInternet": {
+    "description": "Error card title for offline device"
+  },
+  "errorTitleCloudflare": "Access Blocked",
+  "@errorTitleCloudflare": {
+    "description": "Error card title for Cloudflare or DDoS block"
+  },
+  "errorTitleForbidden": "Access Forbidden",
+  "@errorTitleForbidden": {
+    "description": "Error card title for HTTP 403"
+  },
+  "errorTitleTimeout": "Connection Timed Out",
+  "@errorTitleTimeout": {
+    "description": "Error card title for request timeout"
+  },
+  "errorTitleServerUnavailable": "Service Unavailable",
+  "@errorTitleServerUnavailable": {
+    "description": "Error card title for HTTP 5xx"
+  },
+  "errorTitleRateLimited": "Too Many Requests",
+  "@errorTitleRateLimited": {
+    "description": "Error card title for HTTP 429"
+  },
+  "errorTitleDns": "DNS Resolution Failed",
+  "@errorTitleDns": {
+    "description": "Error card title for DNS errors"
+  },
+  "errorTitleSsl": "Secure Connection Failed",
+  "@errorTitleSsl": {
+    "description": "Error card title for TLS/SSL errors"
+  },
+  "errorTitleUnknown": "Something Went Wrong",
+  "@errorTitleUnknown": {
+    "description": "Fallback error card title"
+  },
+  "errorMsgRateLimited": "Too many requests (HTTP 429). Cooling down for {seconds}s without hammering mirrors.",
+  "@errorMsgRateLimited": {
+    "description": "Error message for HTTP 429 rate limiting",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "errorSolutionRateLimited": "• Wait for the cooldown timer to finish\n• Try selecting an alternate source (LibGen or Z-Library)\n• Avoid rapid repeated searches",
+  "@errorSolutionRateLimited": {
+    "description": "Suggested solutions for HTTP 429 rate limiting"
+  },
+  "errorSolutionNoInternet": "• Check Wi-Fi or mobile data connectivity\n• If behind a proxy or VPN, confirm it is active",
+  "@errorSolutionNoInternet": {
+    "description": "Suggested solutions when offline"
+  },
+  "errorSolutionCloudflare": "• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked",
+  "@errorSolutionCloudflare": {
+    "description": "Suggested solutions for DDoS/Cloudflare blocks"
+  },
+  "errorSolutionTimeout": "• Probe mirrors in Settings > Mirrors to skip timed-out hosts\n• Add a reachable custom mirror in Settings > Mirrors",
+  "@errorSolutionTimeout": {
+    "description": "Suggested solutions for timeout errors"
+  },
+  "errorSolutionDns": "• Domain may be unreachable or DNS-poisoned on this network\n• Probe mirrors or add a custom mirror in Settings > Mirrors",
+  "@errorSolutionDns": {
+    "description": "Suggested solutions for DNS resolution errors"
+  },
+  "suggestedSolutions": "Suggested Solutions",
+  "@suggestedSolutions": {
+    "description": "Heading above troubleshooting steps"
+  },
+  "technicalDetailsLabel": "Error: {details}",
+  "@technicalDetailsLabel": {
+    "description": "Technical error details line in dialog",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "mirrorAlreadyExists": "Mirror pinned with top priority",
+  "@mirrorAlreadyExists": {
+    "description": "Snackbar confirming custom mirror priority"
+  },
+  "customMirrorUrlHint": "e.g. z-lib.example.com or https://mirror.example",
+  "@customMirrorUrlHint": {
+    "description": "Hint showing accepted custom mirror URL formats"
+  },
+  "zlibAccountTitle": "Z-Library Account & Quota",
+  "@zlibAccountTitle": {
+    "description": "Settings title and sheet label for Z-Library account"
+  },
+  "zlibNotSignedIn": "Z-Library: Guest mode (tap to sign in for quota)",
+  "@zlibNotSignedIn": {
+    "description": "Quota capsule text when not signed in to Z-Library"
+  },
+  "zlibLoginTitle": "Sign in to Z-Library",
+  "@zlibLoginTitle": {
+    "description": "Title of the Z-Library login screen"
+  },
+  "zlibEmailLabel": "Email",
+  "@zlibEmailLabel": {
+    "description": "Email input field label"
+  },
+  "zlibPasswordLabel": "Password",
+  "@zlibPasswordLabel": {
+    "description": "Password input field label"
+  },
+  "zlibSignInButton": "Sign in",
+  "@zlibSignInButton": {
+    "description": "Submit login button"
+  },
+  "zlibSignOutButton": "Sign out",
+  "@zlibSignOutButton": {
+    "description": "Sign out button on account screen"
+  },
+  "zlibWebLoginTab": "WebView",
+  "@zlibWebLoginTab": {
+    "description": "Tab title for browser cookie capture login"
+  },
+  "zlibTokenLoginTab": "Token",
+  "@zlibTokenLoginTab": {
+    "description": "Tab title for manual remix_userid/remix_userkey login"
+  },
+  "zlibPasswordLoginTab": "Password",
+  "@zlibPasswordLoginTab": {
+    "description": "Tab title for email/password login"
+  },
+  "zlibUserIdLabel": "User ID (remix_userid)",
+  "@zlibUserIdLabel": {
+    "description": "Manual token user ID field label"
+  },
+  "zlibUserKeyLabel": "User Key (remix_userkey)",
+  "@zlibUserKeyLabel": {
+    "description": "Manual token user key field label"
+  },
+  "zlibQuotaSummary": "Remaining: {remaining} / {limit} today (used {used})",
+  "@zlibQuotaSummary": {
+    "description": "Quota capsule label for standard account",
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "zlibQuotaPremiumSummary": "Premium · Remaining: {remaining} / {limit} today (used {used})",
+  "@zlibQuotaPremiumSummary": {
+    "description": "Quota capsule label for Premium account",
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "zlibQuotaStaleTag": "cached",
+  "@zlibQuotaStaleTag": {
+    "description": "Tag shown when cached quota needs refresh"
+  },
+  "zlibQuotaExhaustedHint": "Today's quota exhausted — use LibGen or wait for reset",
+  "@zlibQuotaExhaustedHint": {
+    "description": "Quota capsule text when daily downloads remaining is 0"
+  },
+  "zlibQuotaPending": "Signed in · Tap to refresh Z-Library quota",
+  "@zlibQuotaPending": {
+    "description": "Quota capsule label before first quota fetch completes"
+  },
+  "zlibLoginSuccess": "Signed in to Z-Library",
+  "@zlibLoginSuccess": {
+    "description": "Snackbar shown after Z-Library sign-in succeeds"
+  },
+  "zlibLoginFailed": "Sign-in failed: {error}",
+  "@zlibLoginFailed": {
+    "description": "Snackbar when Z-Library sign-in fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "zlibRefreshQuota": "Refresh quota",
+  "@zlibRefreshQuota": {
+    "description": "Tooltip/button to refresh /eapi/user/profile"
+  },
+  "zlibWebLoginHint": "Sign in on an available Z-Library mirror below. Credentials are saved encrypted via Android Keystore once login cookies appear.",
+  "@zlibWebLoginHint": {
+    "description": "Instructions on WebView login tab"
+  },
+  "zlibWebCheckCookieButton": "Read login session now",
+  "@zlibWebCheckCookieButton": {
+    "description": "Button on WebView login tab to read cookies immediately"
+  },
+  "zlibTokenLoginHint": "Paste your remix_userid and remix_userkey cookies directly. Stored encrypted on-device and never attached to CDN downloads.",
+  "@zlibTokenLoginHint": {
+    "description": "Instructions on Token login tab"
+  },
+  "zlibSignedInAccount": "Signed in: {account}",
+  "@zlibSignedInAccount": {
+    "description": "Header showing active Z-Library user",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "zlibRateLimitCooldown": "Z-Library cooldown: {seconds}s remaining",
+  "@zlibRateLimitCooldown": {
+    "description": "Capsule label during HTTP 429 cooldown",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "refusalTitleLoginRequired": "Z-Library requires sign-in",
+  "@refusalTitleLoginRequired": {
+    "description": "Action card title when Z-Library requests account login"
+  },
+  "refusalTitleDailyLimit": "Daily download quota reached",
+  "@refusalTitleDailyLimit": {
+    "description": "Action card title when daily download limit is exhausted"
+  },
+  "refusalTitleFirewall517": "Current mirror triggered firewall (517)",
+  "@refusalTitleFirewall517": {
+    "description": "Action card title when mirror returns HTTP 517"
+  },
+  "refusalTitleRateLimited": "Too many requests (429)",
+  "@refusalTitleRateLimited": {
+    "description": "Action card title when rate limited"
+  },
+  "refusalActionSignIn": "Sign in to Z-Library",
+  "@refusalActionSignIn": {
+    "description": "Action button opening Z-Library login"
+  },
+  "refusalActionSwitchLibgen": "Search free-quota LibGen",
+  "@refusalActionSwitchLibgen": {
+    "description": "Action button searching LibGen by title/author"
+  },
+  "refusalActionSwitchMirror": "Switch & probe mirrors",
+  "@refusalActionSwitchMirror": {
+    "description": "Action button opening Mirror management to switch mirror"
+  },
+  "refusalActionOpenMirrors": "Open Mirror Settings",
+  "@refusalActionOpenMirrors": {
+    "description": "Secondary button for Mirror settings"
+  },
+  "einkModeTitle": "E-Ink Display Mode",
+  "@einkModeTitle": {
+    "description": "Settings switch title enabling monochrome E-Ink optimizations"
+  },
+  "einkModeSubtitle": "Pure white & black contrast, no animations, paginated lists, 3s progress throttle",
+  "@einkModeSubtitle": {
+    "description": "Settings switch subtitle for E-Ink mode"
+  },
+  "reduceAnimationsTitle": "Reduce Animations",
+  "@reduceAnimationsTitle": {
+    "description": "Settings switch title disabling transitions and ripples"
+  },
+  "reduceAnimationsSubtitle": "Disable page transitions, ripples, and continuous spinners",
+  "@reduceAnimationsSubtitle": {
+    "description": "Settings switch subtitle for animation reduction"
+  },
+  "reduceAnimationsAutoLowRam": "Enabled automatically for devices under 6 GB RAM",
+  "@reduceAnimationsAutoLowRam": {
+    "description": "Helper note showing low-RAM automatic rule"
+  },
+  "einkHideCoversTitle": "Hide Covers in E-Ink Mode",
+  "@einkHideCoversTitle": {
+    "description": "Settings switch title hiding covers in E-Ink lists"
+  },
+  "einkHideCoversSubtitle": "Faster e-paper redraws and cleaner typography without cover bitmaps",
+  "@einkHideCoversSubtitle": {
+    "description": "Settings switch subtitle for E-Ink cover hiding"
+  },
+  "einkPageIndicator": "Page {current} / {total}",
+  "@einkPageIndicator": {
+    "description": "Pagination footer text in E-Ink results view",
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "einkPrevPage": "Prev",
+  "@einkPrevPage": {
+    "description": "Previous page button in E-Ink results view"
+  },
+  "einkNextPage": "Next",
+  "@einkNextPage": {
+    "description": "Next page button in E-Ink results view"
+  },
+  "einkDownloadedTag": "Downloaded",
+  "@einkDownloadedTag": {
+    "description": "High-contrast text badge on downloaded E-Ink cards"
+  },
+  "displayModeSetupTitle": "Choose Display Mode",
+  "@displayModeSetupTitle": {
+    "description": "Onboarding display mode heading"
+  },
+  "displayModeColorOption": "Color Phone / Tablet",
+  "@displayModeColorOption": {
+    "description": "Onboarding display option for color screens"
+  },
+  "displayModeEinkOption": "E-Ink Reader (Boox / iReader / Kindle-like)",
+  "@displayModeEinkOption": {
+    "description": "Onboarding display option for E-Ink readers"
+  },
+  "useDefaultFolderFallback": "Use app default folder",
+  "@useDefaultFolderFallback": {
+    "description": "Fallback storage button on first-launch folder step"
+  },
+  "storageFolderRequiredHint": "Pick a visible folder (e.g. Books or Download/BookFinder) so other reader apps can open downloaded books.",
+  "@storageFolderRequiredHint": {
+    "description": "Explanation on first-launch storage step"
+  },
+  "storageSelectedSafHint": "Selected folder is persisted via Android SAF with external reader access.",
+  "@storageSelectedSafHint": {
+    "description": "Helper note when SAF tree URI is chosen"
+  },
+  "probeLocalReachable": "Reachable",
+  "@probeLocalReachable": {
+    "description": "Local mirror probe badge label when mirror responds 200 directly"
+  },
+  "probeChallengeSolvable": "Challenge solvable",
+  "@probeChallengeSolvable": {
+    "description": "Local mirror probe badge label when mirror presents solvable PoW/browser challenge"
+  },
+  "probeFirewall517": "Firewall (517)",
+  "@probeFirewall517": {
+    "description": "Local mirror probe badge label when mirror responds HTTP 517"
+  },
+  "manualVerifyBanner": "Complete verification below. If it doesn't return automatically after passing, tap Done.",
+  "@manualVerifyBanner": {
+    "description": "Instruction banner shown above the manual challenge solver WebView"
+  },
+  "manualVerifyMirrorTooltip": "Manual WebView verification",
+  "@manualVerifyMirrorTooltip": {
+    "description": "Tooltip for button that opens the mirror in the manual verification WebView"
+  },
+  "manualVerifySuccess": "Verification completed; mirror promoted to top priority.",
+  "@manualVerifySuccess": {
+    "description": "SnackBar shown after user completes manual WebView verification on a mirror"
+  },
+  "downloadPreparing": "Preparing download link, please wait...",
+  "@downloadPreparing": {
+    "description": "Immediate snackbar shown when tapping Download before link resolution finishes"
+  },
+  "downloadPreparingButton": "Preparing...",
+  "@downloadPreparingButton": {
+    "description": "Download button label while resolving mirror links"
+  },
+  "downloadInProgressPercent": "Downloading {percent}%",
+  "@downloadInProgressPercent": {
+    "description": "Download button label showing live progress percentage",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAlreadyInProgress": "This book is already downloading",
+  "@downloadAlreadyInProgress": {
+    "description": "Snackbar shown when user tries to start a duplicate download"
+  },
+  "fastDownloadStartedBackground": "Fast download started in background",
+  "@fastDownloadStartedBackground": {
+    "description": "Snackbar when a fast/direct download starts in background"
+  },
+  "manualDownload": "Manual Download",
+  "@manualDownload": {
+    "description": "Button label for opening WebView manual download page"
+  },
+  "emptyDownloadHistory": "No downloaded books yet",
+  "@emptyDownloadHistory": {
+    "description": "Empty state message on Downloads History page"
+  },
+  "noMatchingDownloads": "No downloads match your search",
+  "@noMatchingDownloads": {
+    "description": "Message when download history search returns no items"
+  },
+  "openWithReader": "Open with reader",
+  "@openWithReader": {
+    "description": "Menu item to open a downloaded book with an external reader app"
+  },
+  "viewDetails": "View details",
+  "@viewDetails": {
+    "description": "Menu item to open the stored book details page"
+  },
+  "sortDateNewest": "Newest first",
+  "@sortDateNewest": {
+    "description": "Sort download history by newest first"
+  },
+  "sortDateOldest": "Oldest first",
+  "@sortDateOldest": {
+    "description": "Sort download history by oldest first"
+  },
+  "sortTitleAZ": "Title (A-Z)",
+  "@sortTitleAZ": {
+    "description": "Sort download history alphabetically by title ascending"
+  },
+  "sortTitleZA": "Title (Z-A)",
+  "@sortTitleZA": {
+    "description": "Sort download history alphabetically by title descending"
+  },
+  "sortAuthorAZ": "Author (A-Z)",
+  "@sortAuthorAZ": {
+    "description": "Sort download history alphabetically by author"
+  },
+  "sortSizeLargest": "Size (largest)",
+  "@sortSizeLargest": {
+    "description": "Sort download history by largest file size"
+  },
+  "sortSizeSmallest": "Size (smallest)",
+  "@sortSizeSmallest": {
+    "description": "Sort download history by smallest file size"
+  },
+  "bookLanguageLabel": "Language",
+  "@bookLanguageLabel": {
+    "description": "Metadata field label for a book's language on book cards"
+  },
+  "providerStatusChallenge": "Verify",
+  "@providerStatusChallenge": {
+    "description": "Search provider status badge when browser/captcha verification is required"
+  },
+  "providerHaodooSubtitle": "Free Traditional Chinese classics & wuxia (no login, direct EPUB)",
+  "@providerHaodooSubtitle": {
+    "description": "Subtitle for Haodoo search provider toggle"
+  },
+  "providerKgbookSubtitle": "Modern Simplified Chinese books (no login, direct EPUB/PDF)",
+  "@providerKgbookSubtitle": {
+    "description": "Subtitle for KGbook search provider toggle"
+  },
+  "downloadWaitingQueueSeconds": "Queueing ({seconds}s)...",
+  "@downloadWaitingQueueSeconds": {
+    "description": "Status and button label when waiting in slow-download queue countdown",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "waitInBackground": "Wait in Background",
+  "@waitInBackground": {
+    "description": "Button to move Anna's Archive waitlist countdown back into background"
+  },
+  "waitInBackgroundBanner": "Verified · Queueing (~{seconds}s left). You can wait in background.",
+  "@waitInBackgroundBanner": {
+    "description": "Banner shown above WebView once CAPTCHA passes and countdown is known",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "waitInBackgroundBannerUnknown": "Verified · Waiting for download link. You can wait in background.",
+  "@waitInBackgroundBannerUnknown": {
+    "description": "Banner shown above WebView once waitlist page is detected without explicit seconds"
+  },
+  "backgroundWaitResumed": "Continuing waitlist in background",
+  "@backgroundWaitResumed": {
+    "description": "Snackbar shown after handing a slow-download waitlist back to background"
+  },
+  "downloadQueueWaiting": "Waiting {seconds}s — you can keep browsing",
+  "@downloadQueueWaiting": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    },
+    "description": "Queue countdown shown while download link is being prepared"
+  },
+  "downloadWaitInBackground": "Wait in background",
+  "@downloadWaitInBackground": {
+    "description": "Continue the same download queue WebView session in the background"
+  },
+  "navRankings": "Rankings",
+  "@navRankings": {
+    "description": "Bottom navigation label for the rankings and categories tab"
+  },
+  "edit": "Edit",
+  "@edit": {
+    "description": "Action button to toggle editing mode"
+  },
+  "mirrorTestButton": "Test",
+  "@mirrorTestButton": {
+    "description": "Top-right button in Settings to open the mirror test and node page"
+  },
+  "mirrorTestTitle": "Mirror Test & Nodes",
+  "@mirrorTestTitle": {
+    "description": "Title of the mirror testing and node management page"
+  },
+  "sourceDisabledLabel": "Disabled",
+  "@sourceDisabledLabel": {
+    "description": "Status label when a search source is turned off"
+  },
+  "mirrorStatusReady": "Available",
+  "@mirrorStatusReady": {
+    "description": "Short status badge when a source has at least one locally reachable mirror"
+  },
+  "mirrorStatusOnline": "Online",
+  "@mirrorStatusOnline": {
+    "description": "Short status badge when mirrors are listed online without a local probe result"
+  },
+  "mirrorStatusUntested": "Untested",
+  "@mirrorStatusUntested": {
+    "description": "Short status badge when mirror availability has not been probed yet"
+  },
+  "mirrorStatusRestricted": "Unavailable",
+  "@mirrorStatusRestricted": {
+    "description": "Short status badge when no mirrors are currently reachable"
+  },
+  "mirrorSummaryReachable": "{reachable}/{total} reachable · {latency}ms",
+  "@mirrorSummaryReachable": {
+    "description": "Summary of locally reachable mirrors and best latency",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} reachable",
+  "@mirrorSummaryReachableNoLatency": {
+    "description": "Summary of locally reachable mirrors without latency measurement",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSummaryChallenge": "{count}/{total} mirrors need verification",
+  "@mirrorSummaryChallenge": {
+    "description": "Summary when enabled mirrors currently require anti-bot verification",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSummaryOnline": "{count}/{total} mirrors listed",
+  "@mirrorSummaryOnline": {
+    "description": "Summary of active catalog mirrors before local speed testing",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "directSiteReachable": "Direct · {host} · {latency}ms",
+  "@directSiteReachable": {
+    "description": "Summary for a direct non-mirror source that passed local probing",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "directSiteUntested": "Direct · {host}",
+  "@directSiteUntested": {
+    "description": "Summary for a direct non-mirror source before local probing",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "directSiteUnreachable": "Direct · {host} unreachable",
+  "@directSiteUnreachable": {
+    "description": "Summary for a direct non-mirror source that failed local probing",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "directSourcesSection": "Direct Chinese Sources",
+  "@directSourcesSection": {
+    "description": "Section header for direct Chinese ebook sites on the mirror test page"
+  },
+  "searchFiltersTitle": "Search Filters",
+  "@searchFiltersTitle": {
+    "description": "Header for the search filter card"
+  },
+  "accountAndDownloadsSection": "Account & Downloads",
+  "@accountAndDownloadsSection": {
+    "description": "Settings section header covering account, storage, and download behavior"
+  },
+  "descriptionHeading": "Description",
+  "@descriptionHeading": {
+    "description": "Heading above a book's description on the detail page"
+  },
+  "runSpeedTest": "Run Speed Test",
+  "@runSpeedTest": {
+    "description": "Primary action button to run a local connectivity and speed test on all sources"
+  }
+}
