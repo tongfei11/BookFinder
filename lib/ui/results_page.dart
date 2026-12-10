@@ -3,8 +3,6 @@ import 'dart:math' as math;
 
 // Flutter imports:
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,10 +10,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/annas_archieve.dart' show BookData;
 import 'package:openlib/services/database.dart';
-import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/network_error.dart';
+import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/state/state.dart' as app_state;
 import 'package:openlib/ui/book_info_page.dart';
 import 'package:openlib/ui/challenge_solver_page.dart';
@@ -23,10 +22,6 @@ import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
 
-// A constant for the 'No Results Found' text color for better theming/readability.
-const Color _kNoResultsTextColor = Color(0xFF4D4D4D);
-
-// Custom extension for String to add the missing capitalizeFirst method
 extension StringExtension on String {
   String get capitalizeFirst {
     if (isEmpty) return this;
@@ -36,7 +31,7 @@ extension StringExtension on String {
 
 /// Search results with pagination: the first page loads with the page,
 /// and scrolling near the bottom quietly fetches the next one and
-/// appends it. Anna's Archive serves 50 results per page.
+/// appends it.
 class ResultPage extends StatefulWidget {
   const ResultPage({
     super.key,
@@ -55,16 +50,20 @@ class _SourceSelectionState extends State<ResultPage> {
 
   @override
   Widget build(BuildContext context) => _SourceResultPage(
-    key: ValueKey((widget.searchQuery, _source)),
-    searchQuery: widget.searchQuery,
-    source: _source,
-    onSourceChanged: (source) => setState(() => _source = source),
-  );
+        key: ValueKey((widget.searchQuery, _source)),
+        searchQuery: widget.searchQuery,
+        source: _source,
+        onSourceChanged: (source) => setState(() => _source = source),
+      );
 }
 
 class _SourceResultPage extends ConsumerStatefulWidget {
-  const _SourceResultPage({super.key, required this.searchQuery,
-    required this.source, required this.onSourceChanged});
+  const _SourceResultPage({
+    super.key,
+    required this.searchQuery,
+    required this.source,
+    required this.onSourceChanged,
+  });
   final String searchQuery;
   final SearchProviderId? source;
   final ValueChanged<SearchProviderId?> onSourceChanged;
@@ -75,24 +74,18 @@ class _SourceResultPage extends ConsumerStatefulWidget {
 
 class _ResultPageState extends ConsumerState<_SourceResultPage> {
   final _scrollController = ScrollController();
-  final _keyboardFocusNode = FocusNode();
   int _einkPageIndex = 0;
 
-  /// Results from page 1 (streaming) plus appended pagination pages.
   final List<BookData> _pageOneBooks = [];
   final List<BookData> _extraPageBooks = [];
   SearchStreamUpdate? _latestStreamUpdate;
 
   List<BookData> get _allBooks => [..._pageOneBooks, ..._extraPageBooks];
 
-  /// Pages fully merged into [_allBooks]; the next fetch starts at +1.
   int _loadedPages = 0;
   bool _fetchingNextPage = false;
   Object? _paginationError;
   bool _paginationErrorDismissed = false;
-
-  /// A page that returned nothing stops the pager - there is no page
-  /// after the last one, and endless empty fetches would spin forever.
   bool _reachedEnd = false;
 
   @override
@@ -125,25 +118,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
 
   @override
   void dispose() {
-    _keyboardFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _scrollViewportBy(int direction, {required bool animate}) {
-    if (!_scrollController.hasClients) return;
-    final pos = _scrollController.position;
-    final step = pos.viewportDimension * 0.8 * direction;
-    final target = (pos.pixels + step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
-    if (animate) {
-      _scrollController.animateTo(
-        target,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
-    } else {
-      _scrollController.jumpTo(target);
-    }
   }
 
   void _goEinkPrevPage() {
@@ -191,8 +167,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     final page = _loadedPages + 1;
     try {
       final nextPage = await ref.read(app_state
-        .searchProvider(app_state.SearchPageKey(widget.searchQuery, page, source: widget.source))
-        .future);
+          .searchProvider(app_state.SearchPageKey(widget.searchQuery, page,
+              source: widget.source))
+          .future);
 
       if (!mounted) return;
       setState(() {
@@ -223,7 +200,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
 
   void _retryNextPage() {
     ref.invalidate(app_state.searchProvider(app_state.SearchPageKey(
-      widget.searchQuery, _loadedPages + 1, source: widget.source,
+      widget.searchQuery,
+      _loadedPages + 1,
+      source: widget.source,
     )));
     _loadNextPage();
   }
@@ -307,7 +286,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
       padding: const EdgeInsets.only(top: 6),
       child: Wrap(
         spacing: 6,
-        runSpacing: 4,
+        runSpacing: 6,
         children: [
           for (final status in update.providerStatuses.values)
             _providerChip(
@@ -329,20 +308,21 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     app_state.SearchPageKey page1Key, {
     bool einkMode = false,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     final (IconData icon, Color color, String label) = switch (status.phase) {
       ProviderSearchPhase.idle || ProviderSearchPhase.searching => (
           Icons.sync,
-          einkMode ? Colors.black : Theme.of(context).colorScheme.secondary,
+          einkMode ? Colors.black : scheme.primary,
           '${status.displayName} · ${l10n.providerStatusSearching}',
         ),
       ProviderSearchPhase.completed => (
           Icons.check_circle_outline,
-          einkMode ? Colors.black : Colors.green,
+          einkMode ? Colors.black : Colors.green.shade700,
           '${status.displayName} · ${l10n.providerStatusResults(status.resultCount)}',
         ),
       ProviderSearchPhase.failed => (
           Icons.error_outline,
-          einkMode ? Colors.black : Colors.orange,
+          einkMode ? Colors.black : scheme.error,
           '${status.displayName} · ${l10n.providerStatusFailed}',
         ),
       ProviderSearchPhase.rateLimited => (
@@ -357,7 +337,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         ),
     };
 
-    final radius = BorderRadius.circular(einkMode ? 4 : 12);
+    final radius = BorderRadius.circular(einkMode ? 4 : 10);
     final blockedUrl = status.blockedUrl;
     final canSolveManually =
         status.phase == ProviderSearchPhase.challengeRequired &&
@@ -365,7 +345,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             blockedUrl.isNotEmpty;
 
     final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: einkMode ? Colors.white : color.withValues(alpha: 0.1),
         borderRadius: radius,
@@ -377,7 +357,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: 13, color: color),
           const SizedBox(width: 4),
           Text(
             label,
@@ -388,8 +368,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             ),
           ),
           if (canSolveManually) ...[
-            const SizedBox(width: 3),
-            Icon(Icons.open_in_new, size: 11, color: color),
+            const SizedBox(width: 4),
+            Icon(Icons.open_in_new, size: 12, color: color),
           ],
         ],
       ),
@@ -412,23 +392,19 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source);
     final firstPageStream = ref.watch(app_state.searchStreamProvider(page1Key));
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final String capitalizedQuery = widget.searchQuery.capitalizeFirst;
     final filtersSummary = _activeFiltersSummary(l10n);
     final visibleBooks = _allBooks;
     final einkMode = ref.watch(app_state.einkModeProvider);
     final reduceAnimations = ref.watch(app_state.reduceAnimationsProvider);
-    final volumeKeyPaging = ref.watch(app_state.volumeKeyPagingProvider);
     final hideCovers = ref.watch(app_state.einkHideCoversProvider);
-    final fontScale = ref.watch(app_state.fontSizeScaleProvider);
+    final fontScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.resultsFor(capitalizedQuery)),
-        titleTextStyle: Theme.of(context)
-            .textTheme
-            .titleLarge
-            ?.copyWith(fontWeight: FontWeight.bold),
-        backgroundColor: Theme.of(context).colorScheme.surface,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(68),
           child: Padding(
@@ -439,9 +415,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: l10n.searchSource,
-                border: const OutlineInputBorder(),
+                isDense: true,
                 contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
               hint: Text(l10n.automaticSource),
               items: [
@@ -482,11 +458,10 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 page1Key: page1Key,
                 hideCovers: hideCovers,
                 fontScale: fontScale,
-                volumeKeyPaging: volumeKeyPaging,
               );
             }
-            final scrollView = Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: CustomScrollView(
                 controller: _scrollController,
                 slivers: <Widget>[
@@ -500,13 +475,15 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                             children: [
                               Expanded(child: TitleText(l10n.results)),
                               if (!isComplete && !reduceAnimations)
-                                const Padding(
-                                  padding: EdgeInsets.only(right: 6),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
                                   child: SizedBox(
-                                    width: 14,
-                                    height: 14,
+                                    width: 16,
+                                    height: 16,
                                     child: CircularProgressIndicator(
-                                        strokeWidth: 2),
+                                      strokeWidth: 2,
+                                      color: scheme.primary,
+                                    ),
                                   ),
                                 ),
                             ],
@@ -516,12 +493,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(
                                 l10n.searchingOn(update.resultSource),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurfaceVariant,
                                 ),
                               ),
                             ),
@@ -533,11 +507,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                                   Expanded(
                                     child: Text(
                                       l10n.activeFiltersBar(filtersSummary),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: scheme.onSurfaceVariant,
                                       ),
                                     ),
                                   ),
@@ -595,23 +566,37 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                         child: Column(
                           children: [
                             if (!_paginationErrorDismissed)
-                              Row(
-                                key: const Key('pagination-error'),
-                                children: [
-                                  Expanded(
-                                    child: Text((_paginationError is NetworkError
-                                            ? _paginationError as NetworkError
-                                            : NetworkError.fromException(
-                                                _paginationError))
-                                        .userMessage),
+                              Card(
+                                color: scheme.errorContainer,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                                  child: Row(
+                                    key: const Key('pagination-error'),
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          (_paginationError is NetworkError
+                                                  ? _paginationError
+                                                      as NetworkError
+                                                  : NetworkError.fromException(
+                                                      _paginationError))
+                                              .userMessage,
+                                          style: TextStyle(
+                                            color: scheme.onErrorContainer,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: l10n.close,
+                                        icon: Icon(Icons.close_rounded,
+                                            color: scheme.onErrorContainer),
+                                        onPressed: () => setState(() =>
+                                            _paginationErrorDismissed = true),
+                                      ),
+                                    ],
                                   ),
-                                  IconButton(
-                                    tooltip: l10n.close,
-                                    icon: const Icon(Icons.close_rounded),
-                                    onPressed: () => setState(() =>
-                                        _paginationErrorDismissed = true),
-                                  ),
-                                ],
+                                ),
                               ),
                             TextButton(
                               onPressed: _retryNextPage,
@@ -628,36 +613,23 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                         child: Center(
                           child: reduceAnimations
                               ? Text(l10n.loading)
-                              : const SizedBox(
+                              : SizedBox(
                                   width: 22,
                                   height: 22,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2.5),
+                                    strokeWidth: 2.5,
+                                    color: scheme.primary,
+                                  ),
                                 ),
                         ),
                       ),
                     ),
-                  if (!_fetchingNextPage && !_reachedEnd && _paginationError == null)
+                  if (!_fetchingNextPage &&
+                      !_reachedEnd &&
+                      _paginationError == null)
                     const SliverToBoxAdapter(child: SizedBox(height: 54)),
                 ],
               ),
-            );
-            if (!volumeKeyPaging) return scrollView;
-            return KeyboardListener(
-              focusNode: _keyboardFocusNode,
-              autofocus: true,
-              onKeyEvent: (event) {
-                if (event is! KeyDownEvent) return;
-                final key = event.logicalKey;
-                if (key == LogicalKeyboardKey.audioVolumeDown ||
-                    key == LogicalKeyboardKey.pageDown) {
-                  _scrollViewportBy(1, animate: !reduceAnimations);
-                } else if (key == LogicalKeyboardKey.audioVolumeUp ||
-                    key == LogicalKeyboardKey.pageUp) {
-                  _scrollViewportBy(-1, animate: !reduceAnimations);
-                }
-              },
-              child: scrollView,
             );
           }
 
@@ -673,7 +645,6 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             );
           }
 
-          // No Results Found UI
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(32.0),
@@ -690,15 +661,13 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                       fit: BoxFit.contain,
                     ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 24),
                   Text(
                     l10n.noResultsFound,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 18,
+                    style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: einkMode ? Colors.black : _kNoResultsTextColor,
-                      overflow: TextOverflow.ellipsis,
+                      color: einkMode ? Colors.black : scheme.onSurfaceVariant,
                     ),
                   ),
                   if (filtersSummary.isNotEmpty) ...[
@@ -755,17 +724,18 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     required app_state.SearchPageKey page1Key,
     required bool hideCovers,
     required double fontScale,
-    required bool volumeKeyPaging,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
         const headerAndFooterReserve = 165.0;
         final approxItemHeight =
             (hideCovers ? 118.0 : 154.0) * fontScale.clamp(0.85, 1.5);
-        final usableHeight =
-            (constraints.maxHeight - headerAndFooterReserve).clamp(130.0, 2400.0);
-        final itemsPerPage = math.max(1, (usableHeight / approxItemHeight).floor());
-        final totalPages = math.max(1, (visibleBooks.length / itemsPerPage).ceil());
+        final usableHeight = (constraints.maxHeight - headerAndFooterReserve)
+            .clamp(130.0, 2400.0);
+        final itemsPerPage =
+            math.max(1, (usableHeight / approxItemHeight).floor());
+        final totalPages =
+            math.max(1, (visibleBooks.length / itemsPerPage).ceil());
         final safePage = _einkPageIndex.clamp(0, totalPages - 1);
         final start = safePage * itemsPerPage;
         final end = math.min(start + itemsPerPage, visibleBooks.length);
@@ -773,7 +743,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
         final canGoNext = safePage + 1 < totalPages ||
             (!_reachedEnd && isComplete && !_fetchingNextPage);
 
-        final body = Padding(
+        return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -812,7 +782,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                       Expanded(
                         child: Text(
                           l10n.activeFiltersBar(filtersSummary),
-                          style: const TextStyle(fontSize: 12, color: Colors.black),
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.black),
                         ),
                       ),
                       TextButton(
@@ -875,9 +846,11 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                         child: Text(
                           (_paginationError is NetworkError
                                   ? _paginationError as NetworkError
-                                  : NetworkError.fromException(_paginationError))
+                                  : NetworkError.fromException(
+                                      _paginationError))
                               .userMessage,
-                          style: const TextStyle(fontSize: 12, color: Colors.black),
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.black),
                         ),
                       ),
                       TextButton(
@@ -891,7 +864,8 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: const BoxDecoration(
                   color: Colors.white,
-                  border: Border(top: BorderSide(color: Colors.black, width: 1.5)),
+                  border:
+                      Border(top: BorderSide(color: Colors.black, width: 1.5)),
                 ),
                 child: Row(
                   children: [
@@ -913,32 +887,16 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                     ),
                     OutlinedButton(
                       key: const Key('eink-next-page'),
-                      onPressed: canGoNext ? () => _goEinkNextPage(totalPages) : null,
-                      child: Text(_fetchingNextPage ? l10n.loading : l10n.einkNextPage),
+                      onPressed:
+                          canGoNext ? () => _goEinkNextPage(totalPages) : null,
+                      child: Text(
+                          _fetchingNextPage ? l10n.loading : l10n.einkNextPage),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-        );
-
-        if (!volumeKeyPaging) return body;
-        return KeyboardListener(
-          focusNode: _keyboardFocusNode,
-          autofocus: true,
-          onKeyEvent: (event) {
-            if (event is! KeyDownEvent) return;
-            final key = event.logicalKey;
-            if (key == LogicalKeyboardKey.audioVolumeDown ||
-                key == LogicalKeyboardKey.pageDown) {
-              _goEinkNextPage(totalPages);
-            } else if (key == LogicalKeyboardKey.audioVolumeUp ||
-                key == LogicalKeyboardKey.pageUp) {
-              _goEinkPrevPage();
-            }
-          },
-          child: body,
         );
       },
     );
@@ -953,13 +911,13 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     bool einkMode = false,
     bool reduceAnimations = false,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding:
-              const EdgeInsets.only(left: 10, right: 10, top: 10, bottom: 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -970,9 +928,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: einkMode
-                      ? Colors.black
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: einkMode ? Colors.black : scheme.onSurfaceVariant,
                 ),
               ),
               if (filtersSummary.isNotEmpty)
@@ -982,7 +938,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                     l10n.activeFiltersBar(filtersSummary),
                     style: TextStyle(
                       fontSize: 12,
-                      color: einkMode ? Colors.black : null,
+                      color: einkMode ? Colors.black : scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -1007,10 +963,10 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                     ),
                   )
                 : SizedBox(
-                    width: 25,
-                    height: 25,
+                    width: 26,
+                    height: 26,
                     child: CircularProgressIndicator(
-                      color: Theme.of(context).colorScheme.secondary,
+                      color: scheme.primary,
                       strokeWidth: 3.0,
                     ),
                   ),

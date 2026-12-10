@@ -1198,13 +1198,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Меньше мерцания и быстрая перерисовка текста';
 
   @override
-  String get volumeKeyPagingTitle => 'Листание кнопками громкости';
-
-  @override
-  String get volumeKeyPagingSubtitle =>
-      'Использовать кнопки громкости в результатах и карточке книги';
-
-  @override
   String einkPageIndicator(int current, int total) {
     return 'Стр. $current / $total';
   }
@@ -1353,4 +1346,81 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get downloadWaitInBackground => 'Wait in background';
+
+  @override
+  String get navRankings => 'Рейтинги';
+
+  @override
+  String get edit => 'Изменить';
+
+  @override
+  String get mirrorTestButton => 'Тест';
+
+  @override
+  String get mirrorTestTitle => 'Тест зеркал и узлов';
+
+  @override
+  String get sourceDisabledLabel => 'Отключен';
+
+  @override
+  String get mirrorStatusReady => 'Доступен';
+
+  @override
+  String get mirrorStatusOnline => 'В сети';
+
+  @override
+  String get mirrorStatusUntested => 'Не проверен';
+
+  @override
+  String get mirrorStatusRestricted => 'Недоступен';
+
+  @override
+  String mirrorSummaryReachable(int reachable, int total, int latency) {
+    return '$reachable/$total доступно · ${latency}ms';
+  }
+
+  @override
+  String mirrorSummaryReachableNoLatency(int reachable, int total) {
+    return '$reachable/$total доступно';
+  }
+
+  @override
+  String mirrorSummaryChallenge(int count, int total) {
+    return '$count/$total узлов требуют проверки';
+  }
+
+  @override
+  String mirrorSummaryOnline(int count, int total) {
+    return '$count/$total узлов в списке';
+  }
+
+  @override
+  String directSiteReachable(String host, int latency) {
+    return 'Прямой · $host · ${latency}ms';
+  }
+
+  @override
+  String directSiteUntested(String host) {
+    return 'Прямой сайт · $host';
+  }
+
+  @override
+  String directSiteUnreachable(String host) {
+    return 'Прямой · $host недоступен';
+  }
+
+  @override
+  String get directSourcesSection => 'Прямые китайские источники';
+
+  @override
+  String get searchFiltersTitle => 'Фильтры поиска';
+
+  @override
+  String get accountAndDownloadsSection => 'Аккаунт и загрузки';
+
+  @override
+  String get descriptionHeading => 'Описание';
+
+  @override
+  String get runSpeedTest => 'Проверить скорость';
 }

@@ -130,6 +130,12 @@ class InstanceManager {
   final bool _autoProbeOnRefresh;
   final AppLogger _logger = AppLogger();
   final Map<String, ProbeResult> _probeResults = {};
+  final Map<String, ProbeResult> _directProbeResults = {};
+
+  static const Map<String, String> directSiteUrls = {
+    'haodoo': 'https://www.haodoo.net',
+    'kgbook': 'https://kgbook.com',
+  };
 
   static const String _autoModeKey = 'instance_auto_mode';
   static const String _orderKey = 'instance_manual_order';
@@ -323,6 +329,25 @@ class InstanceManager {
     return _probeResults[_probeKey(service, _authorityKey(hostOrUrl))];
   }
 
+  ProbeResult? directProbeResultFor(String siteKey) =>
+      _directProbeResults[siteKey];
+
+  /// Probes built-in direct Chinese ebook sources (Haodoo, KGbook) concurrently
+  /// and caches their latest local probe results.
+  Future<Map<String, ProbeResult>> probeDirectSites() async {
+    final entries = directSiteUrls.entries.toList(growable: false);
+    final results = await Future.wait([
+      for (final entry in entries) _prober.probeGeneric(entry.value),
+    ]);
+    final batch = <String, ProbeResult>{};
+    for (var i = 0; i < entries.length; i++) {
+      final key = entries[i].key;
+      _directProbeResults[key] = results[i];
+      batch[key] = results[i];
+    }
+    return batch;
+  }
+
   /// Records that the user manually solved an interactive shield/CAPTCHA for
   /// [mirrorUrl] in the visible WebView, clearing any circuit break and
   /// promoting the mirror as locally reachable.
@@ -381,6 +406,7 @@ class InstanceManager {
     await Future.wait([
       for (final service in MirrorService.values)
         probeService(service, forceCatalogue: forceCatalogue),
+      probeDirectSites(),
     ]);
   }
 
@@ -388,19 +414,31 @@ class InstanceManager {
   // The mirror list itself.
   // ------------------------------------------------------------------
 
+  /// Cached mirror views for [service] without performing network requests.
+  Future<List<InstanceView>> cachedInstances(MirrorService service) {
+    return _buildInstanceViews(service, _catalogue.cachedSites(service));
+  }
+
   /// Every mirror of [service] in display order, including down, blocked,
   /// circuit-open, and disabled ones.
   ///
   /// Custom mirrors always keep highest priority and are never downgraded.
   Future<List<InstanceView>> instances(MirrorService service,
       {bool force = false}) async {
+    final catalogueSites = await _catalogue.sites(service, force: force);
+    return _buildInstanceViews(service, catalogueSites);
+  }
+
+  Future<List<InstanceView>> _buildInstanceViews(
+    MirrorService service,
+    List<SlumSite> catalogueSites,
+  ) async {
     final customList = await customMirrors(service);
     final customByKey = {
       for (final c in customList)
         mirrorAuthorityForUrl(c.url, fallbackHost: c.host): c,
     };
 
-    final catalogueSites = await _catalogue.sites(service, force: force);
     final nonCustomSites = <SlumSite>[
       for (final site in catalogueSites)
         if (!customByKey.containsKey(
@@ -614,8 +652,12 @@ class InstanceManager {
     try {
       await _catalogue.restore();
       await _catalogue.fetchAll();
-      if (_autoProbeOnRefresh && _catalogue.lastFetchSucceeded) {
-        await probeAll();
+      if (_autoProbeOnRefresh) {
+        if (_catalogue.lastFetchSucceeded) {
+          await probeAll();
+        } else {
+          await probeDirectSites();
+        }
       }
     } catch (e) {
       _logger.warning('Startup mirror refresh failed',

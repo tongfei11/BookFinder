@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 
 class AppNavigationBar extends StatelessWidget {
-  const AppNavigationBar(
-      {super.key, required this.selectedIndex, required this.onSelected});
+  const AppNavigationBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -12,73 +14,48 @@ class AppNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
-    final icons = [
-      Icons.trending_up,
-      Icons.search,
-      Icons.download_done_rounded,
-      Icons.settings,
-    ];
-    final labels = [
-      l10n.navHome,
-      l10n.navSearch,
-      l10n.navMyLibrary,
-      l10n.navSettings,
-    ];
+    final isEink = theme.colorScheme.primary == Colors.black &&
+        theme.scaffoldBackgroundColor == Colors.white;
+    final noMotion = isEink || MediaQuery.disableAnimationsOf(context);
+    final clampedIndex = selectedIndex.clamp(0, 2);
 
-    return SafeArea(
-      child: RepaintBoundary(
-        child: ColoredBox(
-          color: isDark ? const Color(0xFF141414) : Colors.white,
-          // Keep GNav's original pills and hidden labels. Its container blocks
-          // every tap until an animation ends; direct GButtons stay responsive.
-          // The row keeps its natural size when it fits and scales down as a
-          // whole on narrow screens or with large text, so no label is clipped.
-          child: Center(
-            heightFactor: 1,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < icons.length; i++)
-                    GButton(
-                      active: selectedIndex == i,
-                      icon: icons[i],
-                      text: labels[i],
-                      semanticLabel: labels[i],
-                      haptic: true,
-                      debug: false,
-                      borderRadius: BorderRadius.circular(50),
-                      activeBorder:
-                          Border.all(color: theme.colorScheme.secondary),
-                      margin: const EdgeInsets.fromLTRB(6, 12, 6, 12),
-                      // A symmetric curve keeps expand/collapse motion
-                      // consistent when GButton flips its curve, including
-                      // mid-animation taps.
-                      curve: Curves.easeInOutCubic,
-                      duration: duration,
-                      gap: 8,
-                      iconColor: isDark ? Colors.white : Colors.black,
-                      iconActiveColor: Colors.white,
-                      textColor: Colors.white,
-                      iconSize: 20,
-                      backgroundColor: theme.colorScheme.secondary,
-                      rippleColor: Colors.transparent,
-                      hoverColor: Colors.transparent,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
-                      onPressed: () => onSelected(i),
-                    ),
-                ],
-              ),
-            ),
-          ),
+    final navBar = NavigationBar(
+      selectedIndex: clampedIndex,
+      onDestinationSelected: onSelected,
+      animationDuration:
+          noMotion ? Duration.zero : const Duration(milliseconds: 220),
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      destinations: [
+        NavigationDestination(
+          icon: const Icon(Icons.home_outlined),
+          selectedIcon: const Icon(Icons.home),
+          label: l10n.navHome,
         ),
+        NavigationDestination(
+          icon: const Icon(Icons.leaderboard_outlined),
+          selectedIcon: const Icon(Icons.leaderboard),
+          label: l10n.navRankings,
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.settings_outlined),
+          selectedIcon: const Icon(Icons.settings),
+          label: l10n.navSettings,
+        ),
+      ],
+    );
+
+    if (!isEink) {
+      return RepaintBoundary(child: navBar);
+    }
+
+    return RepaintBoundary(
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Colors.black, width: 1)),
+        ),
+        child: navBar,
       ),
     );
   }

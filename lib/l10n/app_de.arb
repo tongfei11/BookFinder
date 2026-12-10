@@ -407,8 +407,6 @@
   "reduceAnimationsAutoLowRam": "Automatisch aktiviert bei unter 6 GB RAM",
   "einkHideCoversTitle": "Cover im E-Ink-Modus ausblenden",
   "einkHideCoversSubtitle": "Schnellerer Bildaufbau ohne Cover-Bitmaps",
-  "volumeKeyPagingTitle": "Blättern mit Lautstärketasten",
-  "volumeKeyPagingSubtitle": "Hardware-Lautstärketasten zum Blättern verwenden",
   "einkPageIndicator": "Seite {current} / {total}",
   "einkPrevPage": "Zurück",
   "einkNextPage": "Weiter",
@@ -463,5 +461,26 @@
   "downloadWaitInBackground": "Wait in background",
   "@downloadWaitInBackground": {
     "description": "Continue the same download queue WebView session in the background"
-  }
+  },
+  "navRankings": "Bestenlisten",
+  "edit": "Bearbeiten",
+  "mirrorTestButton": "Testen",
+  "mirrorTestTitle": "Mirror-Test & Knoten",
+  "sourceDisabledLabel": "Deaktiviert",
+  "mirrorStatusReady": "Verfügbar",
+  "mirrorStatusOnline": "Online",
+  "mirrorStatusUntested": "Ungetestet",
+  "mirrorStatusRestricted": "Nicht verfügbar",
+  "mirrorSummaryReachable": "{reachable}/{total} erreichbar · {latency}ms",
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} erreichbar",
+  "mirrorSummaryChallenge": "{count}/{total} Spiegel erfordern Prüfung",
+  "mirrorSummaryOnline": "{count}/{total} Spiegel gelistet",
+  "directSiteReachable": "Direkt · {host} · {latency}ms",
+  "directSiteUntested": "Direkt · {host}",
+  "directSiteUnreachable": "Direkt · {host} nicht erreichbar",
+  "directSourcesSection": "Direkte chinesische Quellen",
+  "searchFiltersTitle": "Suchfilter",
+  "accountAndDownloadsSection": "Konto & Downloads",
+  "descriptionHeading": "Beschreibung",
+  "runSpeedTest": "Geschwindigkeitstest"
 }

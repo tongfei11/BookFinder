@@ -113,6 +113,10 @@ class SlumCatalogue {
   bool get _isFresh =>
       _fetchedAt != null && DateTime.now().difference(_fetchedAt!) < ttl;
 
+  /// Snapshot of cached mirrors for [service] without triggering any network I/O.
+  List<SlumSite> cachedSites(MirrorService service) =>
+      List.unmodifiable(_cache[service] ?? const []);
+
   /// The mirrors of one service, in SLUM's page order. Ordering (see
   /// [SlumCatalogue.sortAuto]) is applied by [InstanceManager.instances].
   /// Returns an empty list when SLUM is unreachable and nothing is cached.

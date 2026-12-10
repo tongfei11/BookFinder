@@ -10,17 +10,8 @@ import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/challenge_solver_page.dart';
-import 'package:openlib/ui/components/page_title_widget.dart';
 
-/// Settings > Mirrors.
-///
-/// Every mirror the app can talk to, per service, exactly as
-/// open-slum.org reports it - the app hardcodes no mirror URLs. Each row
-/// shows SLUM's status, the protection gate and its latency, and can be
-/// switched off. Ordering is automatic by default (easiest protection
-/// first, then fastest); flipping the switch to manual lets the user
-/// drag the order themselves. A mirror SLUM reports DOWN is shown greyed
-/// out and is never contacted.
+/// Mirror Test & Nodes management page.
 class InstancesPage extends ConsumerStatefulWidget {
   const InstancesPage({super.key});
 
@@ -35,9 +26,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   @override
   void initState() {
     super.initState();
-    // The manager persists the mode; the switch must show the value the
-    // manager will actually apply, or a restart in manual mode displays
-    // "Automatic mirror order" while using the user's pinned order.
     ref.read(instanceManagerProvider).isAutoMode().then((auto) {
       if (mounted && auto != ref.read(instanceAutoModeProvider)) {
         ref.read(instanceAutoModeProvider.notifier).state = auto;
@@ -57,6 +45,11 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     MirrorService.annasArchive: "Anna's Archive",
   };
 
+  static const _directSites = [
+    (key: 'haodoo', name: '好读网 (Haodoo)', host: 'www.haodoo.net'),
+    (key: 'kgbook', name: '苦瓜书盘 (KGbook)', host: 'kgbook.com'),
+  ];
+
   static String _serviceSubtitle(AppLocalizations l10n, MirrorService service) {
     switch (service) {
       case MirrorService.libgen:
@@ -68,6 +61,10 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     }
   }
 
+  void _bumpRevision() {
+    ref.read(mirrorStatusRevisionProvider.notifier).state++;
+  }
+
   Future<void> _refresh() async {
     if (_refreshing) return;
     setState(() => _refreshing = true);
@@ -76,11 +73,13 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     final errorColor = Theme.of(context).colorScheme.error;
     try {
       final result = await ref.read(instanceManagerProvider).refresh();
+      await ref.read(instanceManagerProvider).probeDirectSites();
       if (!mounted) return;
       for (final service in _serviceOrder) {
         ref.invalidate(serviceInstancesProvider(service));
       }
       ref.invalidate(annaArchiveBaseUrlProvider);
+      _bumpRevision();
       if (!result.hasMirrorList) {
         messenger.showSnackBar(SnackBar(
           content: Text(l10n.mirrorCatalogUnreachable),
@@ -119,9 +118,12 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
 
     try {
       final manager = ref.read(instanceManagerProvider);
-      final batches = await Future.wait([
+      final serviceBatchesFuture = Future.wait([
         for (final service in _serviceOrder) manager.probeService(service),
       ]);
+      final directBatchFuture = manager.probeDirectSites();
+      final batches = await serviceBatchesFuture;
+      final directBatch = await directBatchFuture;
       if (!mounted) return;
 
       var total = 0;
@@ -132,11 +134,16 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           if (res.reachable) reachable++;
         }
       }
+      total += directBatch.length;
+      for (final res in directBatch.values) {
+        if (res.reachable) reachable++;
+      }
 
       for (final service in _serviceOrder) {
         ref.invalidate(serviceInstancesProvider(service));
       }
       ref.invalidate(annaArchiveBaseUrlProvider);
+      _bumpRevision();
 
       messenger.showSnackBar(SnackBar(
         content: Text(l10n.probeSummary(reachable, total)),
@@ -174,6 +181,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         );
     ref.invalidate(serviceInstancesProvider(service));
     ref.invalidate(annaArchiveBaseUrlProvider);
+    _bumpRevision();
     messenger.showSnackBar(SnackBar(
       content: Text(l10n.manualVerifySuccess),
       duration: const Duration(seconds: 2),
@@ -251,6 +259,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     if (!mounted) return;
     ref.invalidate(serviceInstancesProvider(service));
     ref.invalidate(annaArchiveBaseUrlProvider);
+    _bumpRevision();
 
     messenger.showSnackBar(SnackBar(
       content: Text(l10n.mirrorAlreadyExists),
@@ -290,6 +299,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     if (!mounted) return;
     ref.invalidate(serviceInstancesProvider(service));
     ref.invalidate(annaArchiveBaseUrlProvider);
+    _bumpRevision();
 
     messenger.showSnackBar(SnackBar(
       content: Text(l10n.mirrorDeleted),
@@ -301,10 +311,12 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   Widget build(BuildContext context) {
     final autoMode = ref.watch(instanceAutoModeProvider);
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: TitleText(l10n.mirrorsTitle),
+        title: Text(l10n.mirrorTestTitle),
         actions: [
           IconButton(
             icon: _probing
@@ -327,18 +339,66 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
           children: [
+            _buildTestActionCard(l10n, scheme),
+            const SizedBox(height: 10),
             _buildModeCard(l10n, autoMode),
             for (final service in _serviceOrder) ...[
               _sectionHeader(context, l10n, service),
-              _serviceList(context, l10n, service, autoMode),
+              _serviceCard(context, l10n, service, autoMode),
             ],
+            _directSourcesHeader(context, l10n),
+            _directSourcesCard(context, l10n),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: const EdgeInsets.fromLTRB(4, 14, 4, 16),
               child: Text(
                 l10n.mirrorFooterNote,
-                style: const TextStyle(fontSize: 12),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTestActionCard(AppLocalizations l10n, ColorScheme scheme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                key: const Key('run-speed-test-button'),
+                onPressed: _probing ? null : _probeAll,
+                icon: _probing
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.onPrimary,
+                        ),
+                      )
+                    : const Icon(Icons.speed_rounded, size: 18),
+                label: Text(l10n.runSpeedTest),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('refresh-mirrors-button'),
+                onPressed: _refreshing ? null : _refresh,
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(l10n.reloadHealthData),
               ),
             ),
           ],
@@ -349,7 +409,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
 
   Widget _buildModeCard(AppLocalizations l10n, bool autoMode) {
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
         value: autoMode,
         onChanged: (value) async {
@@ -358,6 +418,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           for (final service in _serviceOrder) {
             ref.invalidate(serviceInstancesProvider(service));
           }
+          _bumpRevision();
         },
         title: Text(l10n.automaticMirrorOrder),
         subtitle: Text(autoMode
@@ -375,7 +436,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   ) {
     final title = _serviceTitles[service] ?? service.name;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 8, 4),
+      padding: const EdgeInsets.fromLTRB(4, 18, 0, 6),
       child: Row(
         children: [
           Expanded(
@@ -384,7 +445,9 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                 ),
                 Text(
                   _serviceSubtitle(l10n, service),
@@ -403,45 +466,121 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
-  Widget _serviceList(
+  Widget _serviceCard(
     BuildContext context,
     AppLocalizations l10n,
     MirrorService service,
     bool autoMode,
   ) {
     final async = ref.watch(serviceInstancesProvider(service));
+    final scheme = Theme.of(context).colorScheme;
 
-    return async.when(
-      data: (views) {
-        if (views.isEmpty) {
-          return ListTile(
-            dense: true,
-            leading: const Icon(Icons.cloud_off),
-            title: Text(l10n.noMirrorsReported),
-            subtitle: Text(l10n.noMirrorsReportedSubtitle),
-            trailing: IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: _refresh,
-            ),
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: async.when(
+        data: (views) {
+          if (views.isEmpty) {
+            return ListTile(
+              dense: true,
+              leading: const Icon(Icons.cloud_off),
+              title: Text(l10n.noMirrorsReported),
+              subtitle: Text(l10n.noMirrorsReportedSubtitle),
+              trailing: IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: _refresh,
+              ),
+            );
+          }
+          return Column(
+            children: [
+              for (var i = 0; i < views.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: scheme.outlineVariant,
+                  ),
+                _mirrorTile(context, l10n, service, views[i], i, views.length,
+                    autoMode),
+              ],
+            ],
           );
-        }
-        return Column(
-          children: [
-            for (var i = 0; i < views.length; i++)
-              _mirrorTile(context, l10n, service, views[i], i, views.length,
-                  autoMode),
-          ],
-        );
-      },
-      loading: () => const Padding(
-        padding: EdgeInsets.all(16),
-        child: Center(child: CircularProgressIndicator()),
+        },
+        loading: () => const Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (error, _) => ListTile(
+          dense: true,
+          leading: const Icon(Icons.error_outline),
+          title: Text(l10n.couldNotLoadMirrors),
+          subtitle: Text('$error'),
+        ),
       ),
-      error: (error, _) => ListTile(
-        dense: true,
-        leading: const Icon(Icons.error_outline),
-        title: Text(l10n.couldNotLoadMirrors),
-        subtitle: Text('$error'),
+    );
+  }
+
+  Widget _directSourcesHeader(BuildContext context, AppLocalizations l10n) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
+      child: Text(
+        l10n.directSourcesSection,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+      ),
+    );
+  }
+
+  Widget _directSourcesCard(BuildContext context, AppLocalizations l10n) {
+    ref.watch(mirrorStatusRevisionProvider);
+    final manager = ref.watch(instanceManagerProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < _directSites.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 16,
+                endIndent: 16,
+                color: scheme.outlineVariant,
+              ),
+            Builder(builder: (context) {
+              final site = _directSites[i];
+              final probe = manager.directProbeResultFor(site.key);
+              final Icon icon;
+              final String subtitle;
+              if (probe == null) {
+                icon = const Icon(Icons.help_outline, color: Colors.grey);
+                subtitle = l10n.directSiteUntested(site.host);
+              } else if (probe.reachable) {
+                icon = const Icon(Icons.check_circle, color: Colors.green);
+                subtitle = probe.latencyMs != null && probe.latencyMs! > 0
+                    ? l10n.directSiteReachable(site.host, probe.latencyMs!)
+                    : '${l10n.probeLocalReachable} · ${site.host}';
+              } else if (probe.needsChallenge) {
+                icon = const Icon(Icons.verified_user_outlined,
+                    color: Colors.blue);
+                subtitle = '${l10n.probeChallengeSolvable} · ${site.host}';
+              } else {
+                icon = const Icon(Icons.error_outline, color: Colors.redAccent);
+                subtitle = l10n.directSiteUnreachable(site.host);
+              }
+
+              return ListTile(
+                dense: true,
+                leading: icon,
+                title: Text(site.name),
+                subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+              );
+            }),
+          ],
+        ],
       ),
     );
   }
@@ -534,6 +673,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                             .read(instanceManagerProvider)
                             .move(service, site.host, -1);
                         ref.invalidate(serviceInstancesProvider(service));
+                        _bumpRevision();
                       },
               ),
               IconButton(
@@ -547,6 +687,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                             .read(instanceManagerProvider)
                             .move(service, site.host, 1);
                         ref.invalidate(serviceInstancesProvider(service));
+                        _bumpRevision();
                       },
               ),
             ],
@@ -559,6 +700,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                           .read(instanceManagerProvider)
                           .setEnabled(service, site.host, value);
                       ref.invalidate(serviceInstancesProvider(service));
+                      _bumpRevision();
                     },
             ),
           ],

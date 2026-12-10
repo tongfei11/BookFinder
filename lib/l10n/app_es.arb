@@ -407,8 +407,6 @@
   "reduceAnimationsAutoLowRam": "Activado automáticamente en dispositivos con menos de 6 GB RAM",
   "einkHideCoversTitle": "Ocultar portadas en modo E-Ink",
   "einkHideCoversSubtitle": "Redibujo más rápido sin imágenes de portada",
-  "volumeKeyPagingTitle": "Pasar página con teclas de volumen",
-  "volumeKeyPagingSubtitle": "Usa las teclas físicas de volumen en resultados y detalles",
   "einkPageIndicator": "Página {current} / {total}",
   "einkPrevPage": "Anterior",
   "einkNextPage": "Siguiente",
@@ -463,5 +461,26 @@
   "downloadWaitInBackground": "Wait in background",
   "@downloadWaitInBackground": {
     "description": "Continue the same download queue WebView session in the background"
-  }
+  },
+  "navRankings": "Rankings",
+  "edit": "Editar",
+  "mirrorTestButton": "Probar",
+  "mirrorTestTitle": "Prueba de espejos y nodos",
+  "sourceDisabledLabel": "Desactivado",
+  "mirrorStatusReady": "Disponible",
+  "mirrorStatusOnline": "En línea",
+  "mirrorStatusUntested": "Sin probar",
+  "mirrorStatusRestricted": "No disponible",
+  "mirrorSummaryReachable": "{reachable}/{total} disponibles · {latency}ms",
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} disponibles",
+  "mirrorSummaryChallenge": "{count}/{total} espejos requieren verificación",
+  "mirrorSummaryOnline": "{count}/{total} espejos en línea",
+  "directSiteReachable": "Directo · {host} · {latency}ms",
+  "directSiteUntested": "Sitio directo · {host}",
+  "directSiteUnreachable": "Directo · {host} inaccesible",
+  "directSourcesSection": "Fuentes chinas directas",
+  "searchFiltersTitle": "Filtros de búsqueda",
+  "accountAndDownloadsSection": "Cuenta y descargas",
+  "descriptionHeading": "Descripción",
+  "runSpeedTest": "Probar velocidad"
 }

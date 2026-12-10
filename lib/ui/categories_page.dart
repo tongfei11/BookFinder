@@ -1,16 +1,13 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 // Package imports:
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/ui/extensions.dart';
-import 'package:openlib/ui/results_page.dart';
-import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/state/state.dart'
     show
         einkHideCoversProvider,
@@ -18,6 +15,8 @@ import 'package:openlib/state/state.dart'
         enableFiltersState,
         getSubCategoryTypeList,
         reduceAnimationsProvider;
+import 'package:openlib/ui/components/error_widget.dart';
+import 'package:openlib/ui/results_page.dart';
 
 class CategoryBook {
   final String title;
@@ -235,135 +234,26 @@ class GenresPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final langCode = Localizations.localeOf(context).languageCode;
     final einkMode = ref.watch(einkModeProvider);
     final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
 
     if (langCode.toLowerCase().startsWith('zh')) {
-      return Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.only(left: 5, right: 5, top: 10),
-          child: CustomScrollView(
-            slivers: <Widget>[
-              SliverPadding(
-                padding: const EdgeInsets.only(left: 5, right: 5, top: 10),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) {
-                      final category = chineseCategories[index];
-                      return InkWell(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (BuildContext context) {
-                                return CategoryListingPage(
-                                  url: category.tag,
-                                  title: category.title,
-                                );
-                              },
-                            ),
-                          );
-                        },
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 14),
-                          decoration: BoxDecoration(
-                            color: einkMode
-                                ? Colors.white
-                                : Theme.of(context)
-                                    .colorScheme
-                                    .tertiaryContainer,
-                            borderRadius: BorderRadius.circular(einkMode ? 4 : 8),
-                            border: einkMode
-                                ? Border.all(color: Colors.black, width: 1)
-                                : null,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                category.icon,
-                                size: 30,
-                                color: einkMode
-                                    ? Colors.black
-                                    : Theme.of(context).colorScheme.secondary,
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      category.title,
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.bold,
-                                        color: einkMode
-                                            ? Colors.black
-                                            : Theme.of(context)
-                                                .colorScheme
-                                                .tertiary,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      category.subtitle,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: einkMode
-                                            ? Colors.black
-                                            : Theme.of(context)
-                                                .textTheme
-                                                .headlineMedium
-                                                ?.color,
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right,
-                                color: einkMode ? Colors.black : null,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                    childCount: chineseCategories.length,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final categories = categoriesTypeValues;
-    return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.only(left: 5, right: 5, top: 10),
-        child: CustomScrollView(
-          slivers: <Widget>[
-            SliverPadding(
-              padding: const EdgeInsets.only(left: 5, right: 5, top: 10),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (BuildContext context, int index) {
-                    final category = categories[index];
-                    return BookInfoCard(
-                      title: category.title,
-                      thumbnail: category.thumbnail,
-                      info: category.info,
-                      einkMode: einkMode,
-                      hideCover: hideCovers,
-                      onClick: () {
+      return CustomScrollView(
+        slivers: <Widget>[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (BuildContext context, int index) {
+                  final category = chineseCategories[index];
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -376,28 +266,132 @@ class GenresPage extends ConsumerWidget {
                           ),
                         );
                       },
-                    );
-                  },
-                  childCount: categories.length,
-                ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: einkMode
+                                    ? Colors.white
+                                    : scheme.primaryContainer,
+                                borderRadius:
+                                    BorderRadius.circular(einkMode ? 4 : 12),
+                                border: einkMode
+                                    ? Border.all(color: Colors.black, width: 1)
+                                    : null,
+                              ),
+                              child: Icon(
+                                category.icon,
+                                size: 24,
+                                color: einkMode
+                                    ? Colors.black
+                                    : scheme.onPrimaryContainer,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    category.title,
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
+                                      color: einkMode
+                                          ? Colors.black
+                                          : scheme.onSurface,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    category.subtitle,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: einkMode
+                                          ? Colors.black
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right,
+                              color: einkMode
+                                  ? Colors.black
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                childCount: chineseCategories.length,
               ),
             ),
-          ],
+          ),
+        ],
+      );
+    }
+
+    final categories = categoriesTypeValues;
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (BuildContext context, int index) {
+                final category = categories[index];
+                return BookInfoCard(
+                  title: category.title,
+                  thumbnail: category.thumbnail,
+                  info: category.info,
+                  einkMode: einkMode,
+                  hideCover: hideCovers,
+                  onClick: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (BuildContext context) {
+                          return CategoryListingPage(
+                            url: category.tag,
+                            title: category.title,
+                          );
+                        },
+                      ),
+                    );
+                  },
+                );
+              },
+              childCount: categories.length,
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
 
 class BookInfoCard extends StatelessWidget {
-  const BookInfoCard(
-      {super.key,
-      required this.title,
-      required this.thumbnail,
-      required this.info,
-      required this.onClick,
-      this.einkMode = false,
-      this.hideCover = false});
+  const BookInfoCard({
+    super.key,
+    required this.title,
+    required this.thumbnail,
+    required this.info,
+    required this.onClick,
+    this.einkMode = false,
+    this.hideCover = false,
+  });
 
   final String title;
   final String thumbnail;
@@ -408,104 +402,89 @@ class BookInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onClick,
-      child: Container(
-        width: double.infinity,
-        height: hideCover ? null : 120,
-        constraints: hideCover ? const BoxConstraints(minHeight: 88) : null,
-        decoration: BoxDecoration(
-          color: einkMode ? Colors.white : null,
-          borderRadius: BorderRadius.circular(einkMode ? 4 : 5),
-          border: einkMode ? Border.all(color: Colors.black, width: 1) : null,
-        ),
-        margin: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            if (!hideCover)
-              CachedNetworkImage(
-                height: 120,
-                width: 90,
-                imageUrl: thumbnail,
-                imageBuilder: (context, imageProvider) => Container(
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.all(Radius.circular(5)),
-                    image: DecorationImage(
-                      image: imageProvider,
-                      fit: BoxFit.fill,
-                    ),
-                  ),
-                ),
-                placeholder: (context, url) => Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
-                    color: einkMode ? Colors.white : "#F8C0C8".toColor(),
-                    border: einkMode
-                        ? Border.all(color: Colors.black, width: 1)
-                        : null,
-                  ),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final coverRadius = BorderRadius.circular(einkMode ? 4 : 12);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onClick,
+        child: SizedBox(
+          height: hideCover ? null : 120,
+          child: Row(
+            children: [
+              if (!hideCover)
+                CachedNetworkImage(
                   height: 120,
-                  width: 90,
-                ),
-                errorWidget: (context, url, error) {
-                  return Container(
+                  width: 88,
+                  imageUrl: thumbnail,
+                  imageBuilder: (context, imageProvider) => Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(5),
-                      color: einkMode ? Colors.white : "#F8C0C8".toColor(),
-                      border: einkMode
-                          ? Border.all(color: Colors.black, width: 1)
-                          : null,
+                      borderRadius: BorderRadius.only(
+                        topLeft: coverRadius.topLeft,
+                        bottomLeft: coverRadius.bottomLeft,
+                      ),
+                      image: DecorationImage(
+                        image: imageProvider,
+                        fit: BoxFit.cover,
+                      ),
                     ),
+                  ),
+                  placeholder: (context, url) => Container(
+                    color: einkMode
+                        ? Colors.white
+                        : scheme.surfaceContainerHighest,
                     height: 120,
-                    width: 90,
+                    width: 88,
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    color: einkMode
+                        ? Colors.white
+                        : scheme.surfaceContainerHighest,
+                    height: 120,
+                    width: 88,
                     child: Center(
                       child: Icon(
                         Icons.image_rounded,
-                        color: einkMode ? Colors.black : null,
+                        color: einkMode ? Colors.black : scheme.onSurfaceVariant,
                       ),
                     ),
-                  );
-                },
-              ),
-            Expanded(
+                  ),
+                ),
+              Expanded(
                 child: Padding(
-              padding: EdgeInsets.all(hideCover ? 10 : 5),
-              child: SizedBox(
-                width: double.infinity,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        color: einkMode
-                            ? Colors.black
-                            : Theme.of(context).colorScheme.tertiary,
+                  padding: EdgeInsets.all(hideCover ? 14 : 12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: einkMode ? Colors.black : scheme.onSurface,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 2,
                       ),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 2,
-                    ),
-                    Text(
-                      info,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: einkMode
-                            ? Colors.black
-                            : Theme.of(context).textTheme.headlineMedium?.color,
+                      const SizedBox(height: 6),
+                      Text(
+                        info,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color:
+                              einkMode ? Colors.black : scheme.onSurfaceVariant,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 3,
                       ),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 3,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ))
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -515,295 +494,268 @@ class BookInfoCard extends StatelessWidget {
 class CategoryListingPage extends ConsumerWidget {
   const CategoryListingPage(
       {super.key, required this.url, required this.title});
-  final double imageHeight = 145;
+  final double imageHeight = 148;
   final double imageWidth = 105;
   final String url;
   final String title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final booksBasedOnGenre = ref.watch(getSubCategoryTypeList(url));
     final einkMode = ref.watch(einkModeProvider);
     final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
 
     return Scaffold(
-        appBar: AppBar(
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(title),
-          titleTextStyle: Theme.of(context).textTheme.displayLarge,
-        ),
-        body: booksBasedOnGenre.when(
-            skipLoadingOnRefresh: false,
-            data: (data) {
-              return Padding(
-                padding: const EdgeInsets.only(left: 5, right: 5, top: 10),
-                child: CustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.all(5),
-                      sliver: hideCovers
-                          ? SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (BuildContext context, int index) {
-                                  final item = data[index];
-                                  final query =
-                                      (item.searchQuery?.isNotEmpty == true)
-                                          ? item.searchQuery!
-                                          : (item.title ?? '');
-                                  return InkWell(
-                                    onTap: () {
-                                      ref
-                                          .read(enableFiltersState.notifier)
-                                          .state = false;
-                                      Navigator.push(context, MaterialPageRoute(
-                                          builder: (BuildContext context) {
-                                        return ResultPage(searchQuery: query);
-                                      }));
-                                    },
-                                    child: Container(
-                                      margin: const EdgeInsets.only(bottom: 8),
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        border: Border.all(
-                                            color: Colors.black, width: 1),
-                                        borderRadius: BorderRadius.circular(4),
+      appBar: AppBar(
+        title: Text(title),
+      ),
+      body: booksBasedOnGenre.when(
+        skipLoadingOnRefresh: false,
+        data: (data) {
+          return CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
+                sliver: hideCovers
+                    ? SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) {
+                            final item = data[index];
+                            final query =
+                                (item.searchQuery?.isNotEmpty == true)
+                                    ? item.searchQuery!
+                                    : (item.title ?? '');
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  ref
+                                      .read(enableFiltersState.notifier)
+                                      .state = false;
+                                  Navigator.push(context, MaterialPageRoute(
+                                      builder: (BuildContext context) {
+                                    return ResultPage(searchQuery: query);
+                                  }));
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 12),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.title ?? '',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.black,
+                                        ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.title ?? '',
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.black,
-                                            ),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
+                                      if (item.author != null &&
+                                          item.author!.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          item.author!,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.black,
                                           ),
-                                          if (item.author != null &&
-                                              item.author!.isNotEmpty) ...[
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              item.author!,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: Colors.black,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ],
-                                        ],
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          childCount: data.length,
+                        ),
+                      )
+                    : SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 12.0,
+                          crossAxisSpacing: 12.0,
+                          mainAxisExtent: 206,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) {
+                            final item = data[index];
+                            final query =
+                                (item.searchQuery?.isNotEmpty == true)
+                                    ? item.searchQuery!
+                                    : (item.title ?? '');
+                            final coverUrl = item.thumbnail ?? '';
+                            final coverRadius =
+                                BorderRadius.circular(einkMode ? 4 : 12);
+                            return InkWell(
+                              borderRadius: coverRadius,
+                              onTap: () {
+                                ref.read(enableFiltersState.notifier).state =
+                                    false;
+                                Navigator.push(context, MaterialPageRoute(
+                                    builder: (BuildContext context) {
+                                  return ResultPage(searchQuery: query);
+                                }));
+                              },
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  if (coverUrl.isNotEmpty)
+                                    CachedNetworkImage(
+                                      height: imageHeight,
+                                      width: imageWidth,
+                                      imageUrl: coverUrl,
+                                      httpHeaders: item.coverHeaders,
+                                      imageBuilder: (context, imageProvider) =>
+                                          Container(
+                                        decoration: BoxDecoration(
+                                          border: einkMode
+                                              ? Border.all(
+                                                  color: Colors.black, width: 1)
+                                              : Border.all(
+                                                  color: scheme.outlineVariant
+                                                      .withValues(alpha: 0.4),
+                                                  width: 1),
+                                          borderRadius: coverRadius,
+                                          image: DecorationImage(
+                                            image: imageProvider,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                      ),
+                                      placeholder: (context, url) => Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius: coverRadius,
+                                          color: einkMode
+                                              ? Colors.white
+                                              : scheme.surfaceContainerHighest,
+                                          border: einkMode
+                                              ? Border.all(
+                                                  color: Colors.black, width: 1)
+                                              : null,
+                                        ),
+                                        height: imageHeight,
+                                        width: imageWidth,
+                                      ),
+                                      errorWidget: (context, url, error) =>
+                                          Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius: coverRadius,
+                                          color: einkMode
+                                              ? Colors.white
+                                              : scheme.surfaceContainerHighest,
+                                          border: einkMode
+                                              ? Border.all(
+                                                  color: Colors.black, width: 1)
+                                              : null,
+                                        ),
+                                        height: imageHeight,
+                                        width: imageWidth,
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.menu_book_outlined,
+                                            color: einkMode
+                                                ? Colors.black
+                                                : scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius: coverRadius,
+                                        color: einkMode
+                                            ? Colors.white
+                                            : scheme.surfaceContainerHighest,
+                                        border: einkMode
+                                            ? Border.all(
+                                                color: Colors.black, width: 1)
+                                            : null,
+                                      ),
+                                      height: imageHeight,
+                                      width: imageWidth,
+                                      child: Center(
+                                        child: Icon(
+                                          Icons.book_outlined,
+                                          color: einkMode
+                                              ? Colors.black
+                                              : scheme.onSurfaceVariant,
+                                        ),
                                       ),
                                     ),
-                                  );
-                                },
-                                childCount: data.length,
-                              ),
-                            )
-                          : SliverGrid(
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                mainAxisSpacing: 10.0,
-                                crossAxisSpacing: 13.0,
-                                mainAxisExtent: 205,
-                              ),
-                              delegate: SliverChildBuilderDelegate(
-                                (BuildContext context, int index) {
-                                  final item = data[index];
-                                  final query =
-                                      (item.searchQuery?.isNotEmpty == true)
-                                          ? item.searchQuery!
-                                          : (item.title ?? '');
-                                  final coverUrl = item.thumbnail ?? '';
-                                  return InkWell(
-                                    onTap: () {
-                                      ref
-                                          .read(enableFiltersState.notifier)
-                                          .state = false;
-                                      Navigator.push(context, MaterialPageRoute(
-                                          builder: (BuildContext context) {
-                                        return ResultPage(searchQuery: query);
-                                      }));
-                                    },
-                                    child: SizedBox(
-                                      width: double.infinity,
-                                      height: double.infinity,
-                                      child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.start,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            if (coverUrl.isNotEmpty)
-                                              CachedNetworkImage(
-                                                height: imageHeight,
-                                                width: imageWidth,
-                                                imageUrl: coverUrl,
-                                                httpHeaders: item.coverHeaders,
-                                                imageBuilder: (context,
-                                                        imageProvider) =>
-                                                    Container(
-                                                  decoration: BoxDecoration(
-                                                    boxShadow: einkMode
-                                                        ? null
-                                                        : const [
-                                                            BoxShadow(
-                                                                color:
-                                                                    Colors.grey,
-                                                                spreadRadius:
-                                                                    0.1,
-                                                                blurRadius: 1)
-                                                          ],
-                                                    border: einkMode
-                                                        ? Border.all(
-                                                            color: Colors.black,
-                                                            width: 1)
-                                                        : null,
-                                                    borderRadius:
-                                                        const BorderRadius.all(
-                                                            Radius.circular(5)),
-                                                    image: DecorationImage(
-                                                      image: imageProvider,
-                                                      fit: BoxFit.fill,
-                                                    ),
-                                                  ),
-                                                ),
-                                                placeholder: (context, url) =>
-                                                    Container(
-                                                  decoration: BoxDecoration(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            5),
-                                                    color: einkMode
-                                                        ? Colors.white
-                                                        : "#E3E8E9".toColor(),
-                                                    border: einkMode
-                                                        ? Border.all(
-                                                            color: Colors.black,
-                                                            width: 1)
-                                                        : null,
-                                                  ),
-                                                  height: imageHeight,
-                                                  width: imageWidth,
-                                                ),
-                                                errorWidget:
-                                                    (context, url, error) {
-                                                  return Container(
-                                                    decoration: BoxDecoration(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              5),
-                                                      color: einkMode
-                                                          ? Colors.white
-                                                          : Colors.grey,
-                                                      border: einkMode
-                                                          ? Border.all(
-                                                              color:
-                                                                  Colors.black,
-                                                              width: 1)
-                                                          : null,
-                                                    ),
-                                                    height: imageHeight,
-                                                    width: imageWidth,
-                                                    child: Center(
-                                                      child: Icon(
-                                                        Icons.image_rounded,
-                                                        color: einkMode
-                                                            ? Colors.black
-                                                            : null,
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
-                                              )
-                                            else
-                                              Container(
-                                                decoration: BoxDecoration(
-                                                  borderRadius:
-                                                      BorderRadius.circular(5),
-                                                  color: einkMode
-                                                      ? Colors.white
-                                                      : "#E3E8E9".toColor(),
-                                                  border: einkMode
-                                                      ? Border.all(
-                                                          color: Colors.black,
-                                                          width: 1)
-                                                      : null,
-                                                ),
-                                                height: imageHeight,
-                                                width: imageWidth,
-                                                child: Center(
-                                                  child: Icon(
-                                                    Icons.book_outlined,
-                                                    color: einkMode
-                                                        ? Colors.black
-                                                        : null,
-                                                  ),
-                                                ),
-                                              ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.only(top: 4),
-                                              child: SizedBox(
-                                                width: imageWidth,
-                                                child: Text(
-                                                  item.title ?? '',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .displayMedium,
-                                                  maxLines: 2,
-                                                ),
-                                              ),
-                                            ),
-                                          ]),
+                                  const SizedBox(height: 6),
+                                  SizedBox(
+                                    width: imageWidth,
+                                    child: Text(
+                                      item.title ?? '',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: einkMode
+                                            ? Colors.black
+                                            : scheme.onSurface,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  );
-                                },
-                                childCount: data.length,
+                                  ),
+                                ],
                               ),
-                            ),
-                    ),
-                  ],
-                ),
-              );
+                            );
+                          },
+                          childCount: data.length,
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+        error: (error, _) {
+          return CustomErrorWidget(
+            error: error,
+            stackTrace: StackTrace.empty,
+            onRefresh: () {
+              ref.invalidate(getSubCategoryTypeList(url));
             },
-            error: (error, _) {
-              return CustomErrorWidget(
-                error: error,
-                stackTrace: StackTrace.empty,
-                onRefresh: () {
-                  ref.invalidate(getSubCategoryTypeList(url));
-                },
-              );
-            },
-            loading: () {
-              if (einkMode || reduceAnimations) {
-                return Center(
-                  child: Text(
-                    AppLocalizations.of(context).loading,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: einkMode ? Colors.black : null,
-                    ),
-                  ),
-                );
-              }
-              return Center(
-                  child: SizedBox(
-                width: 25,
-                height: 25,
-                child: CircularProgressIndicator(
-                  color: Theme.of(context).colorScheme.secondary,
-                  strokeCap: StrokeCap.round,
+          );
+        },
+        loading: () {
+          if (einkMode || reduceAnimations) {
+            return Center(
+              child: Text(
+                AppLocalizations.of(context).loading,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: einkMode ? Colors.black : null,
                 ),
-              ));
-            }));
+              ),
+            );
+          }
+          return Center(
+            child: SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(
+                color: scheme.primary,
+                strokeCap: StrokeCap.round,
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 }

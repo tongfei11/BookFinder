@@ -1,12 +1,12 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
-import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_file/open_file.dart';
 
 // Project imports:
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/files.dart'
     show
         getFilePath,
@@ -24,32 +24,28 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
   final String? fileName;
   final Function onDelete;
 
-  const FileOpenAndDeleteButtons(
-      {super.key,
-      required this.id,
-      required this.format,
-      this.fileName,
-      required this.onDelete});
+  const FileOpenAndDeleteButtons({
+    super.key,
+    required this.id,
+    required this.format,
+    this.fileName,
+    required this.onDelete,
+  });
 
-  // Get actual filename - uses fileName if provided, otherwise falls back to id.format
   String get actualFileName => fileName ?? "$id.$format";
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final isEink = scheme.primary == Colors.black &&
+        Theme.of(context).scaffoldBackgroundColor == Colors.white;
+
     return Padding(
-      padding: const EdgeInsets.only(top: 21, bottom: 21),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextButton(
-            style: TextButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.secondary,
-                textStyle: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                  color: Theme.of(context).colorScheme.primary,
-                )),
+          FilledButton.icon(
             onPressed: () async {
               await openBookExternally(
                 fileName: actualFileName,
@@ -58,48 +54,33 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
                 ref: ref,
               );
             },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(17, 8, 17, 8),
-              child: Text(AppLocalizations.of(context).open),
-            ),
+            icon: const Icon(Icons.menu_book_rounded, size: 18),
+            label: Text(l10n.open),
           ),
-          const SizedBox(
-            width: 10,
-          ),
-          TextButton(
-            style: ButtonStyle(
-              shape: WidgetStateProperty.all(
-                RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(50.0),
-                  side: BorderSide(
-                      width: 3, color: Theme.of(context).colorScheme.secondary),
-                ),
+          const SizedBox(width: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: isEink ? Colors.black : scheme.error,
+              side: BorderSide(
+                color: isEink ? Colors.black : scheme.error.withValues(alpha: 0.6),
               ),
             ),
             onPressed: () {
               showDialog(
-                  context: context,
-                  barrierDismissible: false,
-                  builder: (BuildContext context) {
-                    return ShowDeleteDialog(
-                      id: id,
-                      format: format,
-                      fileName: fileName,
-                      onDelete: onDelete,
-                    );
-                  });
+                context: context,
+                barrierDismissible: false,
+                builder: (BuildContext context) {
+                  return ShowDeleteDialog(
+                    id: id,
+                    format: format,
+                    fileName: fileName,
+                    onDelete: onDelete,
+                  );
+                },
+              );
             },
-            child: Padding(
-              padding: const EdgeInsets.all(5.3),
-              child: Text(
-                AppLocalizations.of(context).delete,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.tertiary,
-                ),
-              ),
-            ),
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: Text(l10n.delete),
           ),
         ],
       ),

@@ -8,7 +8,6 @@ class DisplaySettings {
     this.einkMode = false,
     this.reduceAnimations = false,
     this.einkHideCovers = true,
-    this.volumeKeyPaging = false,
     this.totalRamBytes,
     this.hasManualAnimationOverride = false,
   });
@@ -16,7 +15,6 @@ class DisplaySettings {
   final bool einkMode;
   final bool reduceAnimations;
   final bool einkHideCovers;
-  final bool volumeKeyPaging;
   final int? totalRamBytes;
   final bool hasManualAnimationOverride;
 }

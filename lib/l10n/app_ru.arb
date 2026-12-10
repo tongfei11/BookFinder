@@ -401,8 +401,6 @@
   "reduceAnimationsAutoLowRam": "Включено автоматически при ОЗУ менее 6 ГБ",
   "einkHideCoversTitle": "Скрывать обложки в режиме E-Ink",
   "einkHideCoversSubtitle": "Меньше мерцания и быстрая перерисовка текста",
-  "volumeKeyPagingTitle": "Листание кнопками громкости",
-  "volumeKeyPagingSubtitle": "Использовать кнопки громкости в результатах и карточке книги",
   "einkPageIndicator": "Стр. {current} / {total}",
   "einkPrevPage": "Назад",
   "einkNextPage": "Далее",
@@ -457,5 +455,26 @@
   "downloadWaitInBackground": "Wait in background",
   "@downloadWaitInBackground": {
     "description": "Continue the same download queue WebView session in the background"
-  }
+  },
+  "navRankings": "Рейтинги",
+  "edit": "Изменить",
+  "mirrorTestButton": "Тест",
+  "mirrorTestTitle": "Тест зеркал и узлов",
+  "sourceDisabledLabel": "Отключен",
+  "mirrorStatusReady": "Доступен",
+  "mirrorStatusOnline": "В сети",
+  "mirrorStatusUntested": "Не проверен",
+  "mirrorStatusRestricted": "Недоступен",
+  "mirrorSummaryReachable": "{reachable}/{total} доступно · {latency}ms",
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} доступно",
+  "mirrorSummaryChallenge": "{count}/{total} узлов требуют проверки",
+  "mirrorSummaryOnline": "{count}/{total} узлов в списке",
+  "directSiteReachable": "Прямой · {host} · {latency}ms",
+  "directSiteUntested": "Прямой сайт · {host}",
+  "directSiteUnreachable": "Прямой · {host} недоступен",
+  "directSourcesSection": "Прямые китайские источники",
+  "searchFiltersTitle": "Фильтры поиска",
+  "accountAndDownloadsSection": "Аккаунт и загрузки",
+  "descriptionHeading": "Описание",
+  "runSpeedTest": "Проверить скорость"
 }

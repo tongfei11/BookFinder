@@ -2248,18 +2248,6 @@ abstract class AppLocalizations {
   /// **'Faster e-paper redraws and cleaner typography without cover bitmaps'**
   String get einkHideCoversSubtitle;
 
-  /// Settings switch title enabling volume up/down page turning
-  ///
-  /// In en, this message translates to:
-  /// **'Volume Keys Turn Pages'**
-  String get volumeKeyPagingTitle;
-
-  /// Settings switch subtitle for hardware volume key paging
-  ///
-  /// In en, this message translates to:
-  /// **'Use hardware volume keys to step pages on results and details'**
-  String get volumeKeyPagingSubtitle;
-
   /// Pagination footer text in E-Ink results view
   ///
   /// In en, this message translates to:
@@ -2523,6 +2511,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wait in background'**
   String get downloadWaitInBackground;
+
+  /// Bottom navigation label for the rankings and categories tab
+  ///
+  /// In en, this message translates to:
+  /// **'Rankings'**
+  String get navRankings;
+
+  /// Action button to toggle editing mode
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get edit;
+
+  /// Top-right button in Settings to open the mirror test and node page
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get mirrorTestButton;
+
+  /// Title of the mirror testing and node management page
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror Test & Nodes'**
+  String get mirrorTestTitle;
+
+  /// Status label when a search source is turned off
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get sourceDisabledLabel;
+
+  /// Short status badge when a source has at least one locally reachable mirror
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get mirrorStatusReady;
+
+  /// Short status badge when mirrors are listed online without a local probe result
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get mirrorStatusOnline;
+
+  /// Short status badge when mirror availability has not been probed yet
+  ///
+  /// In en, this message translates to:
+  /// **'Untested'**
+  String get mirrorStatusUntested;
+
+  /// Short status badge when no mirrors are currently reachable
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get mirrorStatusRestricted;
+
+  /// Summary of locally reachable mirrors and best latency
+  ///
+  /// In en, this message translates to:
+  /// **'{reachable}/{total} reachable · {latency}ms'**
+  String mirrorSummaryReachable(int reachable, int total, int latency);
+
+  /// Summary of locally reachable mirrors without latency measurement
+  ///
+  /// In en, this message translates to:
+  /// **'{reachable}/{total} reachable'**
+  String mirrorSummaryReachableNoLatency(int reachable, int total);
+
+  /// Summary when enabled mirrors currently require anti-bot verification
+  ///
+  /// In en, this message translates to:
+  /// **'{count}/{total} mirrors need verification'**
+  String mirrorSummaryChallenge(int count, int total);
+
+  /// Summary of active catalog mirrors before local speed testing
+  ///
+  /// In en, this message translates to:
+  /// **'{count}/{total} mirrors listed'**
+  String mirrorSummaryOnline(int count, int total);
+
+  /// Summary for a direct non-mirror source that passed local probing
+  ///
+  /// In en, this message translates to:
+  /// **'Direct · {host} · {latency}ms'**
+  String directSiteReachable(String host, int latency);
+
+  /// Summary for a direct non-mirror source before local probing
+  ///
+  /// In en, this message translates to:
+  /// **'Direct · {host}'**
+  String directSiteUntested(String host);
+
+  /// Summary for a direct non-mirror source that failed local probing
+  ///
+  /// In en, this message translates to:
+  /// **'Direct · {host} unreachable'**
+  String directSiteUnreachable(String host);
+
+  /// Section header for direct Chinese ebook sites on the mirror test page
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Chinese Sources'**
+  String get directSourcesSection;
+
+  /// Header for the search filter card
+  ///
+  /// In en, this message translates to:
+  /// **'Search Filters'**
+  String get searchFiltersTitle;
+
+  /// Settings section header covering account, storage, and download behavior
+  ///
+  /// In en, this message translates to:
+  /// **'Account & Downloads'**
+  String get accountAndDownloadsSection;
+
+  /// Heading above a book's description on the detail page
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get descriptionHeading;
+
+  /// Primary action button to run a local connectivity and speed test on all sources
+  ///
+  /// In en, this message translates to:
+  /// **'Run Speed Test'**
+  String get runSpeedTest;
 }
 
 class _AppLocalizationsDelegate

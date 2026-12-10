@@ -1,10 +1,3 @@
-// Builds the real SettingsPage with a real (ffi-backed) database and provider
-// scope. Regression coverage on the page structure: every section header and
-// tile renders, and the theme dropdown commits through to the provider.
-// The DB persistence of setTheme itself is covered by a plain (real-zone)
-// test below, because real sqlite I/O freezes inside the widget-test fake
-// async zone.
-
 // Dart imports:
 import 'dart:io';
 
@@ -18,10 +11,14 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // Project imports:
-import 'package:openlib/services/database.dart';
-import 'package:openlib/state/state.dart';
-import 'package:openlib/ui/settings_page.dart';
+import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/services/database.dart';
+import 'package:openlib/services/search_manager.dart';
+import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/instances_page.dart';
+import 'package:openlib/ui/settings_page.dart';
+import 'package:openlib/ui/themes.dart';
 
 class _FakePathProvider extends PathProviderPlatform {
   static const base = '/tmp/openlib_settings_test';
@@ -47,43 +44,51 @@ void main() {
     Directory(_FakePathProvider.base).createSync(recursive: true);
   });
 
-  Future<void> pumpPage(WidgetTester tester) async {
+  Future<void> pumpPage(WidgetTester tester, {Locale? locale}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          // Reader preference persistence is covered in reader_preferences_test.
-          // Keep sqlite/plugin work out of this page-structure test's fake zone.
           readerPreferenceProvider.overrideWith((ref, format) async => 'ask'),
           installedReadersProvider.overrideWith((ref, format) async => []),
+          serviceInstancesProvider
+              .overrideWith((ref, service) async => const []),
+          providerMirrorSummaryProvider.overrideWith((ref, id) async {
+            return ProviderMirrorSummary(
+              providerId: id,
+              level: ProviderHealthLevel.reachable,
+              totalMirrors: 3,
+              reachableMirrors: 2,
+              bestLatencyMs: 95,
+              host: id == SearchProviderId.haodoo
+                  ? 'www.haodoo.net'
+                  : (id == SearchProviderId.kgbook ? 'kgbook.com' : null),
+            );
+          }),
         ],
         child: MaterialApp(
+          locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          theme: ThemeData.light(),
-          darkTheme: ThemeData.dark(),
+          theme: lightTheme,
+          darkTheme: darkTheme,
           home: const Scaffold(body: SettingsPage()),
         ),
       ),
     );
-    // Bounded pumping: the page starts async work (instance providers,
-    // PackageInfo) that can keep animations running, so pumpAndSettle is
-    // not reliable here.
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(seconds: 2));
   }
 
-  testWidgets('renders all sections and tiles', (tester) async {
+  testWidgets('renders streamlined MD3 sections, tiles, and hides removed bloat',
+      (tester) async {
     await pumpPage(tester);
 
     for (final label in [
       'Search Providers',
-      'Library & Instances',
-      'Appearance',
-      'General',
+      'Account & Downloads',
       'Reader',
-      'Advanced',
-      'Updates',
+      'Appearance',
       'About',
     ]) {
       expect(find.text(label), findsOneWidget,
@@ -91,23 +96,62 @@ void main() {
     }
 
     for (final label in [
-      'Mirrors & Providers',
-      'Theme',
-      'Font Size',
+      'Z-Library Account & Quota',
       'Storage Location',
-      'PDF reader',
-      'EPUB reader',
+      'Verify challenges in background',
       'Manual Download Button',
       "Anna's Archive Donation Key",
-      'Include Beta Updates',
-      'Check for Updates',
+      'EPUB reader',
+      'PDF reader',
+      'Language',
+      'Theme',
+      'E-Ink Display Mode',
+      'Reduce Animations',
       'About OpenlibExtended',
-      'Redo Onboarding',
       'Export Logs',
     ]) {
       expect(find.text(label), findsOneWidget,
           reason: 'tile "$label" must render');
     }
+
+    for (final removed in [
+      'Volume Keys Turn Pages',
+      'Font Size',
+      'Check for Updates',
+      'Redo Onboarding',
+      'Export Backup',
+    ]) {
+      expect(find.text(removed), findsNothing,
+          reason: 'removed tile "$removed" must not render');
+    }
+  });
+
+  testWidgets(
+      'displays mirror status by default, unlocks source switches on Edit, and opens mirror test',
+      (tester) async {
+    await pumpPage(tester);
+
+    expect(find.byKey(const Key('mirror-test-button')), findsOneWidget);
+    expect(find.byKey(const Key('edit-providers-button')), findsOneWidget);
+
+    expect(find.byKey(const Key('provider-status-annasArchive')), findsOneWidget);
+    expect(find.byKey(const Key('provider-status-zlibrary')), findsOneWidget);
+    expect(find.byKey(const Key('provider-switch-zlibrary')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('edit-providers-button')));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byKey(const Key('provider-switch-zlibrary')), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('edit-providers-button')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byKey(const Key('provider-switch-zlibrary')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('mirror-test-button')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(InstancesPage), findsOneWidget);
   });
 
   testWidgets('renders on compact phone widths without overflowing',
@@ -139,25 +183,19 @@ void main() {
     expect(title.hitTestable(), findsOneWidget);
   });
 
-  testWidgets('theme dropdown updates the provider state', (tester) async {
+  testWidgets('theme segmented button updates the provider state',
+      (tester) async {
     await pumpPage(tester);
 
-    // The provider defaults to light mode, so the closed dropdown shows
-    // "Light theme". The search-provider section pushed it below the
-    // default test viewport - drag it into view first.
+    final selector = find.byKey(const Key('theme-mode-selector'));
     await tester.scrollUntilVisible(
-      find.text('Light theme'),
+      selector,
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Light theme'));
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('Dark theme'));
+    await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Dark theme').last);
-    await tester.pump(const Duration(milliseconds: 600));
-
-    // The state change inside setTheme is synchronous; only the disk write
-    // would freeze in the fake async zone.
     final element = tester.element(find.byType(SettingsPage));
     final container = ProviderScope.containerOf(element);
     expect(container.read(themeModeProvider), ThemeMode.dark,

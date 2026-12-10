@@ -1206,13 +1206,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Rafraîchissement plus rapide sans images de couverture';
 
   @override
-  String get volumeKeyPagingTitle => 'Touches de volume pour tourner les pages';
-
-  @override
-  String get volumeKeyPagingSubtitle =>
-      'Utiliser les touches volume sur les listes et fiches';
-
-  @override
   String einkPageIndicator(int current, int total) {
     return 'Page $current / $total';
   }
@@ -1364,4 +1357,81 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get downloadWaitInBackground => 'Wait in background';
+
+  @override
+  String get navRankings => 'Classements';
+
+  @override
+  String get edit => 'Modifier';
+
+  @override
+  String get mirrorTestButton => 'Tester';
+
+  @override
+  String get mirrorTestTitle => 'Test des miroirs et nœuds';
+
+  @override
+  String get sourceDisabledLabel => 'Désactivé';
+
+  @override
+  String get mirrorStatusReady => 'Disponible';
+
+  @override
+  String get mirrorStatusOnline => 'En ligne';
+
+  @override
+  String get mirrorStatusUntested => 'Non testé';
+
+  @override
+  String get mirrorStatusRestricted => 'Indisponible';
+
+  @override
+  String mirrorSummaryReachable(int reachable, int total, int latency) {
+    return '$reachable/$total joignables · ${latency}ms';
+  }
+
+  @override
+  String mirrorSummaryReachableNoLatency(int reachable, int total) {
+    return '$reachable/$total joignables';
+  }
+
+  @override
+  String mirrorSummaryChallenge(int count, int total) {
+    return '$count/$total miroirs nécessitent une vérification';
+  }
+
+  @override
+  String mirrorSummaryOnline(int count, int total) {
+    return '$count/$total miroirs en ligne';
+  }
+
+  @override
+  String directSiteReachable(String host, int latency) {
+    return 'Direct · $host · ${latency}ms';
+  }
+
+  @override
+  String directSiteUntested(String host) {
+    return 'Site direct · $host';
+  }
+
+  @override
+  String directSiteUnreachable(String host) {
+    return 'Direct · $host inaccessible';
+  }
+
+  @override
+  String get directSourcesSection => 'Sources chinoises directes';
+
+  @override
+  String get searchFiltersTitle => 'Filtres de recherche';
+
+  @override
+  String get accountAndDownloadsSection => 'Compte et téléchargements';
+
+  @override
+  String get descriptionHeading => 'Description';
+
+  @override
+  String get runSpeedTest => 'Lancer le test';
 }

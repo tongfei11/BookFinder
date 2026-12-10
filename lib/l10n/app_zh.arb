@@ -357,8 +357,6 @@
   "reduceAnimationsAutoLowRam": "检测到低于 6 GB 运行内存，已默认关闭系统动画",
   "einkHideCoversTitle": "墨水屏列表隐藏封面",
   "einkHideCoversSubtitle": "以纯文字高对比排版显示，大幅减少残影与刷新闪烁",
-  "volumeKeyPagingTitle": "音量键翻页",
-  "volumeKeyPagingSubtitle": "在搜索结果列表与详情页启用实体音量键翻页",
   "einkPageIndicator": "第 {current} / {total} 页",
   "einkPrevPage": "上一页",
   "einkNextPage": "下一页",
@@ -413,5 +411,26 @@
   "downloadWaitInBackground": "后台等待",
   "@downloadWaitInBackground": {
     "description": "Continue the same download queue WebView session in the background"
-  }
+  },
+  "navRankings": "榜单",
+  "edit": "编辑",
+  "mirrorTestButton": "测试",
+  "mirrorTestTitle": "镜像测试与节点",
+  "sourceDisabledLabel": "已停用",
+  "mirrorStatusReady": "可用",
+  "mirrorStatusOnline": "在线",
+  "mirrorStatusUntested": "待测速",
+  "mirrorStatusRestricted": "不可用",
+  "mirrorSummaryReachable": "{reachable}/{total} 个镜像可用 · {latency}ms",
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} 个镜像可用",
+  "mirrorSummaryChallenge": "{count}/{total} 个节点需人机验证",
+  "mirrorSummaryOnline": "{count}/{total} 个节点在线",
+  "directSiteReachable": "直连 · {host} · {latency}ms",
+  "directSiteUntested": "直连站点 · {host}",
+  "directSiteUnreachable": "直连异常 · {host}",
+  "directSourcesSection": "直连中文书源",
+  "searchFiltersTitle": "检索筛选",
+  "accountAndDownloadsSection": "账号与下载",
+  "descriptionHeading": "简介",
+  "runSpeedTest": "开始测速"
 }

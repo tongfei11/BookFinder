@@ -128,7 +128,8 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
       String? userId;
       String? userKey;
       for (final c in cookies) {
-        if (c.name == 'remix_userid' && (c.value?.toString().isNotEmpty ?? false)) {
+        if (c.name == 'remix_userid' &&
+            (c.value?.toString().isNotEmpty ?? false)) {
           userId = c.value.toString();
         } else if (c.name == 'remix_userkey' &&
             (c.value?.toString().isNotEmpty ?? false)) {
@@ -148,7 +149,8 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
       ref.invalidate(zlibCredentialsProvider);
       ref.read(zlibQuotaProvider.notifier).setQuota(res.quota);
       showSnackBar(
-          context: context, message: AppLocalizations.of(context).zlibLoginSuccess);
+          context: context,
+          message: AppLocalizations.of(context).zlibLoginSuccess);
       Navigator.of(context).pop(true);
     } catch (_) {
       // Cookie might not be ready yet; manual button can retry.
@@ -172,6 +174,8 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final credsAsync = ref.watch(zlibCredentialsProvider);
     final quotaAsync = ref.watch(zlibQuotaProvider);
     final webSupported = Platform.isAndroid || Platform.isIOS;
@@ -182,6 +186,9 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
         appBar: AppBar(
           title: Text(l10n.zlibLoginTitle),
           bottom: TabBar(
+            labelColor: scheme.primary,
+            unselectedLabelColor: scheme.onSurfaceVariant,
+            indicatorColor: scheme.primary,
             tabs: [
               Tab(text: l10n.zlibPasswordLoginTab),
               Tab(text: l10n.zlibWebLoginTab),
@@ -192,59 +199,59 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
         body: Column(
           children: [
             if (credsAsync.valueOrNull != null)
-              Container(
+              Card(
                 margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                      color: Theme.of(context).colorScheme.outline),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.zlibSignedInAccount(
-                              credsAsync.valueOrNull!.email ??
-                                  credsAsync.valueOrNull!.userId,
-                            ),
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          if (quotaAsync.valueOrNull != null) ...[
-                            const SizedBox(height: 4),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              quotaAsync.valueOrNull!.isPremium
-                                  ? l10n.zlibQuotaPremiumSummary(
-                                      quotaAsync.valueOrNull!.used,
-                                      quotaAsync.valueOrNull!.limit,
-                                      quotaAsync.valueOrNull!.remaining,
-                                    )
-                                  : l10n.zlibQuotaSummary(
-                                      quotaAsync.valueOrNull!.used,
-                                      quotaAsync.valueOrNull!.limit,
-                                      quotaAsync.valueOrNull!.remaining,
-                                    ),
-                              style: const TextStyle(fontSize: 12),
+                              l10n.zlibSignedInAccount(
+                                credsAsync.valueOrNull!.email ??
+                                    credsAsync.valueOrNull!.userId,
+                              ),
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
+                            if (quotaAsync.valueOrNull != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                quotaAsync.valueOrNull!.isPremium
+                                    ? l10n.zlibQuotaPremiumSummary(
+                                        quotaAsync.valueOrNull!.used,
+                                        quotaAsync.valueOrNull!.limit,
+                                        quotaAsync.valueOrNull!.remaining,
+                                      )
+                                    : l10n.zlibQuotaSummary(
+                                        quotaAsync.valueOrNull!.used,
+                                        quotaAsync.valueOrNull!.limit,
+                                        quotaAsync.valueOrNull!.remaining,
+                                      ),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.zlibRefreshQuota,
-                      icon: const Icon(Icons.refresh),
-                      onPressed: _busy
-                          ? null
-                          : () => ref.read(zlibQuotaProvider.notifier).refresh(),
-                    ),
-                    TextButton(
-                      onPressed: _busy ? null : _signOut,
-                      child: Text(l10n.zlibSignOutButton),
-                    ),
-                  ],
+                      IconButton(
+                        tooltip: l10n.zlibRefreshQuota,
+                        icon: const Icon(Icons.refresh),
+                        onPressed: _busy
+                            ? null
+                            : () =>
+                                ref.read(zlibQuotaProvider.notifier).refresh(),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _signOut,
+                        child: Text(l10n.zlibSignOutButton),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             Expanded(
@@ -271,11 +278,10 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        ElevatedButton(
+                        FilledButton(
                           onPressed: _busy ? null : _submitPassword,
-                          child: Text(_busy
-                              ? l10n.loading
-                              : l10n.zlibSignInButton),
+                          child: Text(
+                              _busy ? l10n.loading : l10n.zlibSignInButton),
                         ),
                       ],
                     ),
@@ -289,7 +295,7 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                           children: [
                             Text(
                               l10n.zlibWebLoginHint,
-                              style: const TextStyle(fontSize: 12),
+                              style: theme.textTheme.bodySmall,
                             ),
                             const SizedBox(height: 8),
                             OutlinedButton(
@@ -326,7 +332,7 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                       children: [
                         Text(
                           l10n.zlibTokenLoginHint,
-                          style: const TextStyle(fontSize: 12),
+                          style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 12),
                         TextField(
@@ -343,11 +349,10 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        ElevatedButton(
+                        FilledButton(
                           onPressed: _busy ? null : _submitToken,
-                          child: Text(_busy
-                              ? l10n.loading
-                              : l10n.zlibSignInButton),
+                          child: Text(
+                              _busy ? l10n.loading : l10n.zlibSignInButton),
                         ),
                       ],
                     ),

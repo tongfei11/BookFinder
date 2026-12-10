@@ -1,6 +1,5 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
-import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,31 +7,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/annas_archieve.dart';
-import 'package:openlib/services/download_target.dart';
-import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/download_manager.dart';
+import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/platform_utils.dart';
+import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/share_book.dart';
-import 'package:openlib/ui/components/book_info_widget.dart';
-import 'package:openlib/ui/components/error_widget.dart';
-import 'package:openlib/ui/components/file_buttons_widget.dart';
-import 'package:openlib/ui/components/snack_bar_widget.dart';
-import 'package:openlib/ui/webview_page.dart';
 import 'package:openlib/state/state.dart'
     show
         activeDownloadsProvider,
         bookInfoProvider,
         checkIdExists,
+        donationKeyProvider,
+        downloadManagerProvider,
+        einkModeProvider,
         getBookByIdProvider,
         libraryBooksProvider,
         myLibraryProvider,
-        showManualDownloadButtonProvider,
-        downloadManagerProvider,
-        donationKeyProvider,
-        einkModeProvider,
         reduceAnimationsProvider,
+        showManualDownloadButtonProvider,
         zlibQuotaProvider;
+import 'package:openlib/ui/components/book_info_widget.dart';
+import 'package:openlib/ui/components/error_widget.dart';
+import 'package:openlib/ui/components/file_buttons_widget.dart';
+import 'package:openlib/ui/components/snack_bar_widget.dart';
+import 'package:openlib/ui/webview_page.dart';
 
 class BookInfoPage extends ConsumerWidget {
   const BookInfoPage({super.key, required this.url});
@@ -44,31 +44,31 @@ class BookInfoPage extends ConsumerWidget {
     final bookInfo = ref.watch(bookInfoProvider(url));
     final einkMode = ref.watch(einkModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surface,
         actions: [
-          bookInfo.maybeWhen(data: (data) {
-            return IconButton(
-              icon: Icon(
-                Icons.share_sharp,
-                color: Theme.of(context).colorScheme.tertiary,
-              ),
-              iconSize: 19.0,
-              onPressed: () async {
-                final outcome = await shareBook(
-                    data.title, data.link, data.thumbnail ?? '',
-                    format: data.format);
-                if (context.mounted && outcome == ShareOutcome.pathCopied) {
-                  showSnackBar(
-                      context: context,
-                      message: AppLocalizations.of(context).copiedBookLink);
-                }
-              },
-            );
-          }, orElse: () {
-            return const SizedBox.shrink();
-          })
+          bookInfo.maybeWhen(
+            data: (data) {
+              return IconButton(
+                icon: Icon(
+                  Icons.share_outlined,
+                  color: einkMode ? Colors.black : scheme.onSurface,
+                ),
+                onPressed: () async {
+                  final outcome = await shareBook(
+                      data.title, data.link, data.thumbnail ?? '',
+                      format: data.format);
+                  if (context.mounted && outcome == ShareOutcome.pathCopied) {
+                    showSnackBar(
+                        context: context,
+                        message: AppLocalizations.of(context).copiedBookLink);
+                  }
+                },
+              );
+            },
+            orElse: () => const SizedBox.shrink(),
+          ),
         ],
       ),
       body: bookInfo.when(
@@ -97,10 +97,10 @@ class BookInfoPage extends ConsumerWidget {
                     ),
                   )
                 : SizedBox(
-                    width: 25,
-                    height: 25,
+                    width: 26,
+                    height: 26,
                     child: CircularProgressIndicator(
-                      color: Theme.of(context).colorScheme.secondary,
+                      color: scheme.primary,
                       strokeCap: StrokeCap.round,
                     ),
                   ),
@@ -136,8 +136,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
     return null;
   }
 
-  /// Starts a background download with [mirrors] and reports it. Shared by
-  /// the manual WebView result and the direct-link shortcut.
   Future<void> _startDownload(List<String> mirrors) async {
     final l10n = AppLocalizations.of(context);
     final downloadManager = ref.read(downloadManagerProvider);
@@ -185,17 +183,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       String? downloadUrl = widget.data.mirror;
       bool isFastDownload = widget.data.isFastDownload;
 
-      // Libgen serves its files directly (get.php -> CDN);
-      // no mirror scraping or donation key applies.
       var isDirectLink = isDirectFileUrl(downloadUrl);
       if (isDirectLink) {
         isFastDownload = true;
       }
 
-      // Z-Library /dl/ links sit behind a DiamWall
-      // proof-of-work and a 302 to a signed CDN URL, and
-      // some ids answer 204 forever; re-fetch the page for
-      // the live ids and resolve the first working one.
       final isZlib = downloadUrl != null && downloadUrl.contains('/dl/');
       String? zlibRefusal;
       ZlibraryRefusalKind? zlibRefusalKind;
@@ -212,12 +204,10 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             zlibRefusalKind = resolved.kind;
           }
         } catch (e) {
-          // Fall through to the slow AA-style flow, which
-          // cannot work for zlib; the snackbar below fires.
+          // Fall through
         }
       }
 
-      // Try to fetch fast download link if key is present and not already fast
       final donationKey = isDirectLink ? '' : ref.read(donationKeyProvider);
       var donationFastLink = false;
       if (donationKey.isNotEmpty && !isFastDownload) {
@@ -235,11 +225,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         }
       }
 
-      // Every route has run. A mirror that stated why it
-      // withheld the file ("daily limit reached", "sign in
-      // required") only wins when nothing else produced a
-      // link - starting a download against the refused /dl/
-      // hop could only fail, hiding that message.
       final target = chooseDownloadTarget(
         url: downloadUrl,
         fast: isDirectLink || donationFastLink,
@@ -249,8 +234,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
 
       if (target.hasUrl) {
         final effectiveUrl = downloadUrl!;
-        // On Linux, use WebView UI flow since headless webview is not supported
-        // Unless it is a fast download (isDirectLink), which doesn't need scraping
         if (PlatformUtils.isLinux && !isFastDownload) {
           if (!mounted) return;
           final List<String>? mirrors = await Navigator.push(
@@ -290,10 +273,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                   : (isFastDownload
                       ? l10n.fastDownloadStartedBackground
                       : l10n.downloadStartedBackground);
-              showSnackBar(
-                context: context,
-                message: message,
-              );
+              showSnackBar(context: context, message: message);
               if (started) {
                 ref.invalidate(myLibraryProvider);
                 ref.invalidate(libraryBooksProvider);
@@ -301,7 +281,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             }
           }
         } else {
-          // Other platforms (or fast download on Linux): use background fetch
           final downloadManager = ref.read(downloadManagerProvider);
           final task = DownloadTask(
             id: '${widget.data.md5}_${DateTime.now().millisecondsSinceEpoch}',
@@ -314,7 +293,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             format: widget.data.format ?? '',
             description: widget.data.description,
             link: widget.data.link,
-            mirrors: [], // Will be fetched in background
+            mirrors: [],
             mirrorUrl: effectiveUrl,
             isDirectLink: isFastDownload,
             linkRefresher: isZlib
@@ -340,10 +319,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                 : (isFastDownload
                     ? l10n.fastDownloadStartedBackground
                     : l10n.downloadStartedBackground);
-            showSnackBar(
-              context: context,
-              message: message,
-            );
+            showSnackBar(context: context, message: message);
             if (started) {
               ref.invalidate(myLibraryProvider);
               ref.invalidate(libraryBooksProvider);
@@ -389,15 +365,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
 
     setState(() => _isStartingDownload = true);
     try {
-      // A direct file link cannot be scraped in a WebView
-      // (see isDirectFileUrl); hand it to the download
-      // manager instead of leaving the overlay up.
       if (isDirectFileUrl(mirror)) {
         await _startDownload([mirror]);
         return;
       }
 
-      // Navigate to webview page
       final List<String>? mirrors = await Navigator.push(
         context,
         MaterialPageRoute(
@@ -407,12 +379,8 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       if (!mounted) return;
 
       if (mirrors != null && mirrors.isNotEmpty) {
-        // Start download in background with fetched mirrors
         await _startDownload(mirrors);
       } else if (mirrors != null) {
-        // The page never produced a link (timeout or an
-        // empty page): say so instead of silently staying
-        // on the book page.
         showSnackBar(context: context, message: l10n.downloadLinksFailed);
       }
     } finally {
@@ -425,6 +393,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final isBookExist = ref.watch(checkIdExists(widget.data.md5));
     final bookData = ref.watch(getBookByIdProvider(widget.data.md5));
     final einkMode = ref.watch(einkModeProvider);
@@ -455,7 +424,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
     return isBookExist.when(
       data: (isExists) {
         if (isExists) {
-          // Get fileName from database for existing books
           final fileName = bookData.whenOrNull(data: (book) => book?.fileName);
           return FileOpenAndDeleteButtons(
             id: widget.data.md5,
@@ -491,96 +459,54 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
           }
 
           return Padding(
-            padding: const EdgeInsets.only(top: 21, bottom: 21),
+            padding: const EdgeInsets.symmetric(vertical: 14),
             child: Wrap(
-              spacing: 8,
+              spacing: 10,
               runSpacing: 8,
               children: [
-                // Primary download action button
-                TextButton(
-                  style: TextButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.secondary,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: einkMode
-                        ? Colors.black12
-                        : Theme.of(context)
-                            .colorScheme
-                            .secondary
-                            .withValues(alpha: 0.65),
-                    disabledForegroundColor:
-                        einkMode ? Colors.black : Colors.white,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    textStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+                FilledButton.icon(
                   onPressed: isBusy ? null : _handlePrimaryDownload,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (isBusy && !noMotion) ...[
-                        const SizedBox(
-                          width: 12,
-                          height: 12,
+                  icon: (isBusy && !noMotion)
+                      ? SizedBox(
+                          width: 14,
+                          height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: einkMode ? Colors.black : scheme.onPrimary,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      Text(buttonLabel),
-                    ],
-                  ),
+                        )
+                      : const Icon(Icons.download_rounded, size: 18),
+                  label: Text(buttonLabel),
                 ),
-                // Button for "Manual Download" (opens webview for captcha) - only shown if setting is enabled
                 if (showManualButton)
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .tertiary
-                          .withValues(alpha: 0.2),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      textStyle: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
+                  FilledButton.tonalIcon(
                     onPressed: isBusy ? null : _handleManualDownload,
-                    child: Text(
-                      l10n.manualDownload,
-                      style: TextStyle(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .tertiary
-                            .withValues(alpha: isBusy ? 0.45 : 1.0),
-                      ),
-                    ),
-                  )
+                    icon: const Icon(Icons.open_in_browser_outlined, size: 18),
+                    label: Text(l10n.manualDownload),
+                  ),
               ],
             ),
           );
         }
       },
-      error: (error, stackTrace) {
-        return Text(error.toString());
-      },
+      error: (error, stackTrace) => Text(error.toString()),
       loading: () {
-        final noMotion = ref.watch(einkModeProvider) ||
-            ref.watch(reduceAnimationsProvider);
         if (noMotion) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(AppLocalizations.of(context).loading),
+            child: Text(l10n.loading),
           );
         }
-        return CircularProgressIndicator(
-          color: Theme.of(context).colorScheme.secondary,
-          strokeCap: StrokeCap.round,
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              color: scheme.primary,
+              strokeCap: StrokeCap.round,
+            ),
+          ),
         );
       },
     );

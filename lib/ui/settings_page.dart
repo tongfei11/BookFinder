@@ -1,11 +1,5 @@
 // Dart imports:
 import 'dart:io';
-import 'dart:convert';
-import 'dart:typed_data';
-import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:openlib/services/backup_service.dart';
 
 // Flutter imports:
 import 'package:flutter/material.dart';
@@ -14,43 +8,41 @@ import 'package:flutter/material.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/files.dart';
-import 'package:openlib/services/platform_utils.dart';
-import 'package:openlib/services/update_checker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/account/zlib_login_page.dart';
+import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
+import 'package:openlib/services/files.dart';
 import 'package:openlib/services/logger.dart';
+import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
-import 'package:openlib/ui/components/snack_bar_widget.dart';
-import 'package:openlib/ui/components/reader_app_setting.dart';
-import 'package:openlib/ui/about_page.dart';
-import 'package:openlib/ui/instances_page.dart';
-import 'package:openlib/ui/onboarding/onboarding_page.dart';
-
 import 'package:openlib/state/state.dart'
     show
-        themeModeProvider,
-        fontSizeScaleProvider,
-        showManualDownloadButtonProvider,
         backgroundVerificationProvider,
-        donationKeyProvider,
-        myLibraryProvider,
-        searchProviderToggles,
-        localeOverrideProvider,
-        einkModeProvider,
-        reduceAnimationsProvider,
-        einkHideCoversProvider,
-        volumeKeyPagingProvider,
         deviceTotalRamBytesProvider,
+        donationKeyProvider,
+        einkHideCoversProvider,
+        einkModeProvider,
+        localeOverrideProvider,
+        mirrorStatusRevisionProvider,
+        myLibraryProvider,
+        providerMirrorSummaryProvider,
+        reduceAnimationsProvider,
+        searchProviderToggles,
+        showManualDownloadButtonProvider,
+        themeModeProvider,
         zlibCredentialsProvider,
         zlibQuotaProvider;
+import 'package:openlib/ui/about_page.dart';
+import 'package:openlib/ui/components/reader_app_setting.dart';
+import 'package:openlib/ui/components/snack_bar_widget.dart';
+import 'package:openlib/ui/instances_page.dart';
 
 // Scans a directory for book files (epub, pdf) and imports them to the library database
 Future<void> scanAndImportBooks(
@@ -101,7 +93,6 @@ Future<void> scanAndImportBooks(
       }
     }
 
-    // Refresh the library provider to show new books
     if (importedCount > 0) {
       // ignore: unused_result
       ref.refresh(myLibraryProvider);
@@ -112,13 +103,10 @@ Future<void> scanAndImportBooks(
 }
 
 Future<void> requestStoragePermission() async {
-  // Desktop and non-Android platforms don't require Android runtime storage permissions.
   if (PlatformUtils.isDesktop || !Platform.isAndroid) return;
 
   final plugin = DeviceInfoPlugin();
   final android = await plugin.androidInfo;
-  // Legacy Android (<= Android 10 / API 29) uses scoped storage toggle;
-  // Android 11+ (API 30+) uses Storage Access Framework without MANAGE_EXTERNAL_STORAGE.
   if (android.version.sdkInt <= 29) {
     final result = await Permission.storage.request();
     if (result.isPermanentlyDenied) {
@@ -128,185 +116,105 @@ Future<void> requestStoragePermission() async {
 }
 
 // ---------------------------------------------------------------------------
-// Shared building blocks: every settings row renders through these, so all
-// sections share one card shape, spacing and typography.
+// Shared MD3 building blocks
 // ---------------------------------------------------------------------------
 
-/// Section label above a group of tiles.
 class _SettingsSectionHeader extends StatelessWidget {
-  const _SettingsSectionHeader(this.title);
+  const _SettingsSectionHeader(this.title, {this.trailing});
 
   final String title;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isEink = theme.colorScheme.primary == Colors.black &&
+        theme.scaffoldBackgroundColor == Colors.white;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10, left: 4, top: 4),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
-        ),
-      ),
-    );
-  }
-}
-
-/// Card wrapping an embedded control (dropdown, slider) with a bold label.
-class _SettingsCard extends StatelessWidget {
-  const _SettingsCard({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isEink = scheme.secondary == Colors.black &&
-        Theme.of(context).scaffoldBackgroundColor == Colors.white;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(isEink ? 4 : 12),
-        border: isEink ? Border.all(color: Colors.black, width: 1) : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      child: Row(
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          child,
+          Expanded(
+            child: Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: isEink ? Colors.black : theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          if (trailing != null) trailing!,
         ],
       ),
     );
   }
 }
 
-/// Tappable row with optional icon, subtitle and trailing element. Pass a
-/// [busy] flag to swap the trailing chevron for a progress spinner.
-class _SettingsTile extends StatelessWidget {
-  const _SettingsTile({
-    required this.title,
-    this.subtitle,
-    this.icon,
-    this.busy = false,
-    this.onTap,
-  });
+class _SettingsGroupCard extends StatelessWidget {
+  const _SettingsGroupCard({required this.children});
 
-  final String title;
-  final String? subtitle;
-  final IconData? icon;
-  final bool busy;
-  final VoidCallback? onTap;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isEink = scheme.secondary == Colors.black &&
-        Theme.of(context).scaffoldBackgroundColor == Colors.white;
-    final Widget resolvedTrailing = busy
-        ? const SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : const Icon(Icons.chevron_right);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: isEink
-          ? BoxDecoration(
-              border: Border.all(color: Colors.black, width: 1),
-              borderRadius: BorderRadius.circular(4),
-            )
-          : null,
-      child: Material(
-        color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(isEink ? 4 : 12),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          onTap: onTap,
-          leading: icon != null ? Icon(icon, color: scheme.secondary) : null,
-          title:
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: subtitle != null
-              ? Text(subtitle!, style: const TextStyle(fontSize: 12))
-              : null,
-          trailing: resolvedTrailing,
-        ),
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) {
+        items.add(Divider(
+          height: 1,
+          indent: 16,
+          endIndent: 16,
+          color: scheme.outlineVariant,
+        ));
+      }
+      items.add(children[i]);
+    }
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: items,
       ),
     );
   }
 }
 
-/// Switch row in the same card shape as [_SettingsTile].
-class _SettingsSwitchTile extends StatelessWidget {
-  const _SettingsSwitchTile({
-    required this.title,
-    this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isEink = scheme.secondary == Colors.black &&
-        Theme.of(context).scaffoldBackgroundColor == Colors.white;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: isEink
-          ? BoxDecoration(
-              border: Border.all(color: Colors.black, width: 1),
-              borderRadius: BorderRadius.circular(4),
-            )
-          : null,
-      child: Material(
-        color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(isEink ? 4 : 12),
-        clipBehavior: Clip.antiAlias,
-        child: SwitchListTile(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: scheme.secondary,
-          title:
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: subtitle != null
-              ? Text(subtitle!, style: const TextStyle(fontSize: 12))
-              : null,
-        ),
-      ),
-    );
-  }
-}
-
-class SettingsPage extends ConsumerWidget {
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  bool _editingProviders = false;
+
+  Future<void> _openMirrorTestPage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const InstancesPage()),
+    );
+    if (!mounted) return;
+    ref.read(mirrorStatusRevisionProvider.notifier).state++;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // Watch useful providers
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final themeMode = ref.watch(themeModeProvider);
     final showManualDownload = ref.watch(showManualDownloadButtonProvider);
     final backgroundVerification = ref.watch(backgroundVerificationProvider);
-    final fontSizeScale = ref.watch(fontSizeScaleProvider);
     final einkMode = ref.watch(einkModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final einkHideCovers = ref.watch(einkHideCoversProvider);
-    final volumeKeyPaging = ref.watch(volumeKeyPagingProvider);
     final totalRamBytes = ref.watch(deviceTotalRamBytesProvider);
-    final isLowRamDevice =
-        totalRamBytes != null && totalRamBytes > 0 && totalRamBytes < kLowRamThresholdBytes;
+    final isLowRamDevice = totalRamBytes != null &&
+        totalRamBytes > 0 &&
+        totalRamBytes < kLowRamThresholdBytes;
+
     final zlibCreds = ref.watch(zlibCredentialsProvider).valueOrNull;
     final zlibQuota = ref.watch(zlibQuotaProvider).valueOrNull;
     final String zlibAccountSubtitle;
@@ -318,8 +226,9 @@ class SettingsPage extends ConsumerWidget {
               zlibQuota.used, zlibQuota.limit, zlibQuota.remaining)
           : l10n.zlibQuotaSummary(
               zlibQuota.used, zlibQuota.limit, zlibQuota.remaining);
-      zlibAccountSubtitle =
-          zlibQuota.stale ? '$baseSummary · ${l10n.zlibQuotaStaleTag}' : baseSummary;
+      zlibAccountSubtitle = zlibQuota.stale
+          ? '$baseSummary · ${l10n.zlibQuotaStaleTag}'
+          : baseSummary;
     } else {
       final label = (zlibCreds?.email?.isNotEmpty == true)
           ? zlibCreds!.email!
@@ -327,306 +236,379 @@ class SettingsPage extends ConsumerWidget {
       zlibAccountSubtitle = l10n.zlibSignedInAccount(label);
     }
 
-    MyLibraryDb dataBase = MyLibraryDb.instance;
+    final MyLibraryDb dataBase = MyLibraryDb.instance;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 7),
-          child: Text(l10n.settingsTitle,
-              style: Theme.of(context).textTheme.displayLarge),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Text(
+            l10n.settingsTitle,
+            style: theme.textTheme.displayLarge,
+          ),
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 13, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _SettingsSectionHeader(l10n.searchProvidersSection),
-                const _SearchProvidersWidget(),
-                _SettingsSectionHeader(l10n.libraryInstancesSection),
-                _SettingsTile(
-                  title: l10n.mirrorsAndProviders,
-                  icon: Icons.dns,
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => const InstancesPage()));
-                  },
-                ),
-                _SettingsTile(
-                  title: l10n.zlibAccountTitle,
-                  subtitle: zlibAccountSubtitle,
-                  icon: Icons.account_circle_outlined,
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ZlibraryLoginPage(),
+                _SettingsSectionHeader(
+                  l10n.searchProvidersSection,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        key: const Key('mirror-test-button'),
+                        onPressed: _openMirrorTestPage,
+                        icon: const Icon(Icons.speed_rounded, size: 18),
+                        label: Text(l10n.mirrorTestButton),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                        ),
                       ),
-                    );
-                    ref.invalidate(zlibCredentialsProvider);
-                  },
-                ),
-                const SizedBox(height: 20),
-                _SettingsSectionHeader(l10n.appearanceSection),
-                _SettingsCard(
-                  title: l10n.languageSetting,
-                  child: _LanguageSelectorWidget(),
-                ),
-                _SettingsCard(
-                  title: l10n.themeTitle,
-                  child: DropdownButtonFormField<ThemeMode>(
-                    initialValue: themeMode,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                          value: ThemeMode.system,
-                          child: Text(l10n.followSystem)),
-                      DropdownMenuItem(
-                          value: ThemeMode.light, child: Text(l10n.lightTheme)),
-                      DropdownMenuItem(
-                          value: ThemeMode.dark, child: Text(l10n.darkTheme)),
+                      const SizedBox(width: 4),
+                      if (_editingProviders)
+                        FilledButton.tonalIcon(
+                          key: const Key('edit-providers-button'),
+                          onPressed: () {
+                            setState(() => _editingProviders = false);
+                          },
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: Text(l10n.done),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                          ),
+                        )
+                      else
+                        TextButton.icon(
+                          key: const Key('edit-providers-button'),
+                          onPressed: () {
+                            setState(() => _editingProviders = true);
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: Text(l10n.edit),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                          ),
+                        ),
                     ],
-                    onChanged: (ThemeMode? val) {
-                      if (val != null) {
-                        ref.read(themeModeProvider.notifier).setTheme(val);
-                      }
-                    },
                   ),
                 ),
-                _SettingsCard(
-                  title: l10n.fontSizeTitle,
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.scaleValue(fontSizeScale.toStringAsFixed(1)),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                _SearchProvidersSection(
+                  editing: _editingProviders,
+                  onOpenMirrorTest: _openMirrorTestPage,
+                ),
+                _SettingsSectionHeader(l10n.accountAndDownloadsSection),
+                _SettingsGroupCard(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.account_circle_outlined,
+                          color: einkMode ? Colors.black : scheme.primary),
+                      title: Text(l10n.zlibAccountTitle,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(zlibAccountSubtitle,
+                          style: theme.textTheme.bodySmall),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ZlibraryLoginPage(),
                           ),
-                          Text(l10n.preview,
-                              textScaler: TextScaler.linear(fontSizeScale)),
+                        );
+                        ref.invalidate(zlibCredentialsProvider);
+                      },
+                    ),
+                    FutureBuilder<dynamic>(
+                      future: dataBase.getPreference('bookStorageDirectory'),
+                      builder: (context, snapshot) {
+                        String subtitle = l10n.selectFolder;
+                        if (snapshot.hasData && snapshot.data is String) {
+                          final rawPath = snapshot.data as String;
+                          if (rawPath.isNotEmpty) {
+                            subtitle = formatStorageDirectoryLabel(rawPath);
+                          }
+                        }
+                        return ListTile(
+                          leading: Icon(Icons.folder_outlined,
+                              color: einkMode ? Colors.black : scheme.primary),
+                          title: Text(l10n.storageLocation,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle:
+                              Text(subtitle, style: theme.textTheme.bodySmall),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () async {
+                            final currentDirectory = await dataBase
+                                .getPreference('bookStorageDirectory');
+                            String? pickedDirectory =
+                                await pickSafOrStorageDirectory();
+                            if (pickedDirectory == null) return;
+                            if (!pickedDirectory.startsWith('content://')) {
+                              await requestStoragePermission();
+                            }
+
+                            final oldStr = currentDirectory?.toString() ?? '';
+                            if (oldStr.isNotEmpty &&
+                                oldStr != pickedDirectory &&
+                                !oldStr.startsWith('content://') &&
+                                !pickedDirectory.startsWith('content://')) {
+                              await moveLibraryFiles(oldStr, pickedDirectory);
+                            }
+
+                            await dataBase.savePreference(
+                                'bookStorageDirectory', pickedDirectory);
+                            if (!pickedDirectory.startsWith('content://')) {
+                              await scanAndImportBooks(
+                                  pickedDirectory, dataBase, ref);
+                            }
+                            // ignore: unused_result
+                            ref.refresh(myLibraryProvider);
+                            if (context.mounted) {
+                              (context as Element).markNeedsBuild();
+                            }
+                          },
+                        );
+                      },
+                    ),
+                    SwitchListTile(
+                      title: Text(l10n.backgroundVerification,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.backgroundVerificationHint,
+                          style: theme.textTheme.bodySmall),
+                      value: backgroundVerification,
+                      onChanged: (val) {
+                        ref
+                            .read(backgroundVerificationProvider.notifier)
+                            .state = val;
+                        WebviewChallengeSolver.headlessEnabled = val;
+                        dataBase.savePreference(
+                            'backgroundVerification', val ? 1 : 0);
+                      },
+                    ),
+                    SwitchListTile(
+                      title: Text(l10n.manualDownloadButton,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.showManualDownloadHint,
+                          style: theme.textTheme.bodySmall),
+                      value: showManualDownload,
+                      onChanged: (val) {
+                        ref
+                            .read(showManualDownloadButtonProvider.notifier)
+                            .state = val;
+                        dataBase.savePreference(
+                            'showManualDownloadButton', val);
+                      },
+                    ),
+                    ListTile(
+                      leading: Icon(Icons.key_outlined,
+                          color: einkMode ? Colors.black : scheme.primary),
+                      title: Text(l10n.donationKeyTitle,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.enterKeyForFasterDownloads,
+                          style: theme.textTheme.bodySmall),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          _showDonationKeyDialog(context, ref, dataBase),
+                    ),
+                  ],
+                ),
+                _SettingsSectionHeader(l10n.readerSection),
+                const _SettingsGroupCard(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
+                      child: ReaderAppSetting(format: 'epub'),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
+                      child: ReaderAppSetting(format: 'pdf'),
+                    ),
+                  ],
+                ),
+                _SettingsSectionHeader(l10n.appearanceSection),
+                _SettingsGroupCard(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.languageSetting,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          _LanguageSelectorWidget(),
                         ],
                       ),
-                      Slider(
-                        value: fontSizeScale,
-                        min: 0.8,
-                        max: 2.0,
-                        divisions: 12,
-                        label: fontSizeScale.toStringAsFixed(1),
-                        onChanged: (val) {
-                          ref.read(fontSizeScaleProvider.notifier).state = val;
-                        },
-                        onChangeEnd: (val) {
-                          dataBase.savePreference(
-                              'fontSizeScale', val.toString());
-                        },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.themeTitle,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              return FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                      minWidth: constraints.maxWidth),
+                                  child: SegmentedButton<ThemeMode>(
+                                    key: const Key('theme-mode-selector'),
+                                    showSelectedIcon: false,
+                                    segments: [
+                                      ButtonSegment<ThemeMode>(
+                                        value: ThemeMode.system,
+                                        icon: const Icon(
+                                            Icons.brightness_auto_outlined,
+                                            size: 16),
+                                        label: Text(l10n.followSystem),
+                                      ),
+                                      ButtonSegment<ThemeMode>(
+                                        value: ThemeMode.light,
+                                        icon: const Icon(
+                                            Icons.light_mode_outlined,
+                                            size: 16),
+                                        label: Text(l10n.lightTheme),
+                                      ),
+                                      ButtonSegment<ThemeMode>(
+                                        value: ThemeMode.dark,
+                                        icon: const Icon(
+                                            Icons.dark_mode_outlined,
+                                            size: 16),
+                                        label: Text(l10n.darkTheme),
+                                      ),
+                                    ],
+                                    selected: {themeMode},
+                                    onSelectionChanged: (selection) {
+                                      if (selection.isEmpty) return;
+                                      ref
+                                          .read(themeModeProvider.notifier)
+                                          .setTheme(selection.first);
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                _SettingsSwitchTile(
-                  title: l10n.einkModeTitle,
-                  subtitle: l10n.einkModeSubtitle,
-                  value: einkMode,
-                  onChanged: (val) {
-                    ref.read(einkModeProvider.notifier).state = val;
-                    DownloadManager().einkThrottleEnabled = val;
-                    dataBase.savePreference('einkMode', val ? 1 : 0);
-                    if (val) {
-                      ref.read(reduceAnimationsProvider.notifier).state = true;
-                      dataBase.savePreference('reduceAnimations', 1);
-                    } else {
-                      final restored = shouldAutoReduceAnimations(
-                        totalRamBytes: totalRamBytes,
-                        userOverride: null,
-                      );
-                      ref.read(reduceAnimationsProvider.notifier).state =
-                          restored;
-                      dataBase.savePreference(
-                          'reduceAnimations', restored ? 1 : 0);
-                    }
-                  },
-                ),
-                _SettingsSwitchTile(
-                  title: l10n.reduceAnimationsTitle,
-                  subtitle: isLowRamDevice
-                      ? '${l10n.reduceAnimationsSubtitle}\n${l10n.reduceAnimationsAutoLowRam}'
-                      : l10n.reduceAnimationsSubtitle,
-                  value: reduceAnimations,
-                  onChanged: (val) {
-                    ref.read(reduceAnimationsProvider.notifier).state = val;
-                    dataBase.savePreference('reduceAnimations', val ? 1 : 0);
-                  },
-                ),
-                _SettingsSwitchTile(
-                  title: l10n.einkHideCoversTitle,
-                  subtitle: l10n.einkHideCoversSubtitle,
-                  value: einkHideCovers,
-                  onChanged: (val) {
-                    ref.read(einkHideCoversProvider.notifier).state = val;
-                    dataBase.savePreference('einkHideCovers', val ? 1 : 0);
-                  },
-                ),
-                _SettingsSwitchTile(
-                  title: l10n.volumeKeyPagingTitle,
-                  subtitle: l10n.volumeKeyPagingSubtitle,
-                  value: volumeKeyPaging,
-                  onChanged: (val) {
-                    ref.read(volumeKeyPagingProvider.notifier).state = val;
-                    dataBase.savePreference('volumeKeyPaging', val ? 1 : 0);
-                  },
-                ),
-                const SizedBox(height: 20),
-                _SettingsSectionHeader(l10n.generalSection),
-                FutureBuilder<dynamic>(
-                  future: dataBase.getPreference('bookStorageDirectory'),
-                  builder: (context, snapshot) {
-                    String subtitle = "Change where books are saved";
-                    if (snapshot.hasData && snapshot.data is String) {
-                      final rawPath = snapshot.data as String;
-                      if (rawPath.isNotEmpty) {
-                        subtitle = formatStorageDirectoryLabel(rawPath);
-                      }
-                    }
-                    return _SettingsTile(
-                      title: l10n.storageLocation,
-                      subtitle: subtitle,
-                      icon: Icons.folder,
-                      onTap: () async {
-                        final currentDirectory = await dataBase
-                            .getPreference('bookStorageDirectory');
-                        String? pickedDirectory =
-                            await pickSafOrStorageDirectory();
-                        if (pickedDirectory == null) return;
-                        if (!pickedDirectory.startsWith('content://')) {
-                          await requestStoragePermission();
-                        }
-
-                        // Move the books from wherever they live now - only when
-                        // both old and new destinations are regular directories.
-                        final oldStr = currentDirectory?.toString() ?? '';
-                        if (oldStr.isNotEmpty &&
-                            oldStr != pickedDirectory &&
-                            !oldStr.startsWith('content://') &&
-                            !pickedDirectory.startsWith('content://')) {
-                          await moveLibraryFiles(oldStr, pickedDirectory);
-                        }
-
-                        await dataBase.savePreference(
-                            'bookStorageDirectory', pickedDirectory);
-                        if (!pickedDirectory.startsWith('content://')) {
-                          await scanAndImportBooks(
-                              pickedDirectory, dataBase, ref);
-                        }
-                        // ignore: unused_result
-                        ref.refresh(myLibraryProvider);
-                        // The FutureBuilder reads the db future directly, so
-                        // rebuild manually to show the new path immediately.
-                        if (context.mounted) {
-                          (context as Element).markNeedsBuild();
+                    ),
+                    SwitchListTile(
+                      title: Text(l10n.einkModeTitle,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.einkModeSubtitle,
+                          style: theme.textTheme.bodySmall),
+                      value: einkMode,
+                      onChanged: (val) {
+                        ref.read(einkModeProvider.notifier).state = val;
+                        DownloadManager().einkThrottleEnabled = val;
+                        dataBase.savePreference('einkMode', val ? 1 : 0);
+                        if (val) {
+                          ref.read(reduceAnimationsProvider.notifier).state =
+                              true;
+                          dataBase.savePreference('reduceAnimations', 1);
+                        } else {
+                          final restored = shouldAutoReduceAnimations(
+                            totalRamBytes: totalRamBytes,
+                            userOverride: null,
+                          );
+                          ref.read(reduceAnimationsProvider.notifier).state =
+                              restored;
+                          dataBase.savePreference(
+                              'reduceAnimations', restored ? 1 : 0);
                         }
                       },
-                    );
-                  },
+                    ),
+                    if (einkMode)
+                      SwitchListTile(
+                        title: Text(l10n.einkHideCoversTitle,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text(l10n.einkHideCoversSubtitle,
+                            style: theme.textTheme.bodySmall),
+                        value: einkHideCovers,
+                        onChanged: (val) {
+                          ref.read(einkHideCoversProvider.notifier).state = val;
+                          dataBase.savePreference(
+                              'einkHideCovers', val ? 1 : 0);
+                        },
+                      ),
+                    SwitchListTile(
+                      title: Text(l10n.reduceAnimationsTitle,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        isLowRamDevice
+                            ? '${l10n.reduceAnimationsSubtitle}\n${l10n.reduceAnimationsAutoLowRam}'
+                            : l10n.reduceAnimationsSubtitle,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      value: reduceAnimations,
+                      onChanged: (val) {
+                        ref.read(reduceAnimationsProvider.notifier).state = val;
+                        dataBase.savePreference(
+                            'reduceAnimations', val ? 1 : 0);
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                _SettingsSectionHeader(l10n.readerSection),
-                const ReaderAppSetting(format: 'epub'),
-                const ReaderAppSetting(format: 'pdf'),
-                const SizedBox(height: 20),
-                _SettingsSectionHeader(l10n.advancedSection),
-                _SettingsSwitchTile(
-                  title: l10n.manualDownloadButton,
-                  subtitle: l10n.showManualDownloadHint,
-                  value: showManualDownload,
-                  onChanged: (val) {
-                    ref.read(showManualDownloadButtonProvider.notifier).state =
-                        val;
-                    dataBase.savePreference('showManualDownloadButton', val);
-                  },
-                ),
-                _SettingsSwitchTile(
-                  title: l10n.backgroundVerification,
-                  subtitle: l10n.backgroundVerificationHint,
-                  value: backgroundVerification,
-                  onChanged: (val) {
-                    ref.read(backgroundVerificationProvider.notifier).state =
-                        val;
-                    WebviewChallengeSolver.headlessEnabled = val;
-                    dataBase.savePreference(
-                        'backgroundVerification', val ? 1 : 0);
-                  },
-                ),
-                _SettingsTile(
-                  title: l10n.donationKeyTitle,
-                  subtitle: l10n.enterKeyForFasterDownloads,
-                  icon: Icons.key,
-                  onTap: () => _showDonationKeyDialog(context, ref, dataBase),
-                ),
-                const SizedBox(height: 20),
-                _SettingsSectionHeader(l10n.backupSection),
-                _BackupSettingsWidget(database: dataBase),
-                const SizedBox(height: 20),
-                _SettingsSectionHeader(l10n.updatesSection),
-                const _UpdateSettingsWidget(),
-                const SizedBox(height: 20),
                 _SettingsSectionHeader(l10n.aboutSection),
-                _SettingsTile(
-                  title: l10n.aboutOpenlib,
-                  icon: Icons.info_outline,
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => const AboutPage()));
-                  },
-                ),
-                _SettingsTile(
-                  title: l10n.redoOnboarding,
-                  subtitle: l10n.resetAppSetup,
-                  icon: Icons.restart_alt,
-                  onTap: () async {
-                    // Clear relevant preferences
-                    await dataBase.savePreference('onboardingCompleted', 0);
-
-                    if (context.mounted) {
-                      Navigator.of(context).pushAndRemoveUntil(
-                        MaterialPageRoute(
-                            builder: (context) => const OnboardingPage()),
-                        (route) => false,
-                      );
-                    }
-                  },
-                ),
-                _SettingsTile(
-                  title: l10n.exportLogs,
-                  subtitle: l10n.shareDiagnosticLogs,
-                  icon: Icons.bug_report,
-                  onTap: () async {
-                    final l10n = AppLocalizations.of(context);
-                    try {
-                      await AppLogger().exportLogs();
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.failedExportLogs('$e'))),
+                _SettingsGroupCard(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.info_outline,
+                          color: einkMode ? Colors.black : scheme.primary),
+                      title: Text(l10n.aboutOpenlib,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const AboutPage()),
                         );
-                      }
-                    }
-                  },
+                      },
+                    ),
+                    ListTile(
+                      leading: Icon(Icons.bug_report_outlined,
+                          color: einkMode ? Colors.black : scheme.primary),
+                      title: Text(l10n.exportLogs,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.shareDiagnosticLogs,
+                          style: theme.textTheme.bodySmall),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        final logL10n = AppLocalizations.of(context);
+                        try {
+                          await AppLogger().exportLogs();
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(logL10n.failedExportLogs('$e'))),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 FutureBuilder<PackageInfo>(
                   future: PackageInfo.fromPlatform(),
                   builder: (context, snapshot) {
@@ -634,17 +616,13 @@ class SettingsPage extends ConsumerWidget {
                       return Center(
                         child: Text(
                           "Version ${snapshot.data!.version}+${snapshot.data!.buildNumber}",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.tertiary,
-                            fontSize: 12,
-                          ),
+                          style: theme.textTheme.bodySmall,
                         ),
                       );
                     }
                     return const SizedBox.shrink();
                   },
                 ),
-                const SizedBox(height: 20),
               ],
             ),
           ),
@@ -661,7 +639,7 @@ class SettingsPage extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context).donationKeyDialog),
+        title: Text(dialogL10n.donationKeyDialog),
         content: TextField(
           controller: controller,
           decoration: InputDecoration(
@@ -674,7 +652,7 @@ class SettingsPage extends ConsumerWidget {
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(dialogL10n.cancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               final newKey = controller.text.trim();
               ref.read(donationKeyProvider.notifier).state = newKey;
@@ -689,287 +667,269 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-// Update settings widget with prerelease toggle and check button
-class _UpdateSettingsWidget extends StatefulWidget {
-  const _UpdateSettingsWidget();
+class _SearchProvidersSection extends ConsumerWidget {
+  const _SearchProvidersSection({
+    required this.editing,
+    required this.onOpenMirrorTest,
+  });
+
+  final bool editing;
+  final VoidCallback onOpenMirrorTest;
+
+  static List<(SearchProviderId, String, String Function(AppLocalizations))>
+      get _providers => [
+            (
+              SearchProviderId.annasArchive,
+              "Anna's Archive",
+              (l) => l.providerSourceOriginal,
+            ),
+            (
+              SearchProviderId.libgen,
+              'Library Genesis',
+              (l) => l.providerLibgenCatalog,
+            ),
+            (
+              SearchProviderId.zlibrary,
+              'Z-Library',
+              (l) => l.providerZlibMirrors,
+            ),
+            (
+              SearchProviderId.haodoo,
+              '好读网 (Haodoo)',
+              (l) => l.providerHaodooSubtitle,
+            ),
+            (
+              SearchProviderId.kgbook,
+              '苦瓜书盘 (KGbook)',
+              (l) => l.providerKgbookSubtitle,
+            ),
+          ];
 
   @override
-  State<_UpdateSettingsWidget> createState() => _UpdateSettingsWidgetState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final enabledAsync = ref.watch(searchProviderToggles);
+    final enabledIds = enabledAsync.valueOrNull ??
+        {for (final p in SearchProviderId.values) p};
+    final manager = SearchManager();
+
+    return _SettingsGroupCard(
+      children: [
+        for (final item in _providers)
+          if (editing)
+            SwitchListTile(
+              key: Key('provider-switch-${item.$1.name}'),
+              title: Text(
+                item.$2,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                item.$3(l10n),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              value: enabledIds.contains(item.$1),
+              onChanged: (on) async {
+                if (!on && enabledIds.length == 1) {
+                  showSnackBar(
+                      context: context, message: l10n.atLeastOneSource);
+                  return;
+                }
+                await manager.setProviderEnabled(item.$1, on);
+                // ignore: unused_result
+                ref.refresh(searchProviderToggles);
+              },
+            )
+          else
+            _ProviderStatusTile(
+              providerId: item.$1,
+              title: item.$2,
+              enabled: enabledIds.contains(item.$1),
+              onTap: onOpenMirrorTest,
+            ),
+      ],
+    );
+  }
 }
 
-class _UpdateSettingsWidgetState extends State<_UpdateSettingsWidget> {
-  final UpdateCheckerService _updateChecker = UpdateCheckerService();
-  bool _includePrereleases = false;
-  bool _isChecking = false;
+class _ProviderStatusTile extends ConsumerWidget {
+  const _ProviderStatusTile({
+    required this.providerId,
+    required this.title,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final SearchProviderId providerId;
+  final String title;
+  final bool enabled;
+  final VoidCallback onTap;
 
   @override
-  void initState() {
-    super.initState();
-    _loadPreferences();
-  }
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final einkMode = ref.watch(einkModeProvider);
 
-  Future<void> _loadPreferences() async {
-    final value = await _updateChecker.getIncludePrereleases();
-    if (mounted) {
-      setState(() {
-        _includePrereleases = value;
-      });
-    }
-  }
+    final summary = ref.watch(providerMirrorSummaryProvider(providerId)).valueOrNull ??
+        ProviderMirrorSummary(
+          providerId: providerId,
+          level: ProviderHealthLevel.untested,
+        );
 
-  Future<void> _checkForUpdates() async {
-    final updateL10n = AppLocalizations.of(context);
-    setState(() {
-      _isChecking = true;
-    });
+    final effectiveLevel =
+        enabled ? summary.level : ProviderHealthLevel.disabled;
 
-    try {
-      final result = await _updateChecker.checkForUpdates(
-        includePrereleases: _includePrereleases,
-      );
+    final (IconData icon, Color color, String badge, String detail) =
+        _describeStatus(l10n, scheme, einkMode, effectiveLevel, summary);
 
-      if (!mounted) return;
-
-      if (result.updateAvailable && result.latestRelease != null) {
-        await _updateChecker.showUpdateDialog(context, result.latestRelease!);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(updateL10n.onLatestVersion(result.currentVersion)),
-            backgroundColor: Colors.green,
+    return ListTile(
+      key: Key('provider-status-${providerId.name}'),
+      onTap: onTap,
+      leading: Icon(icon, color: color),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: enabled
+              ? (einkMode ? Colors.black : scheme.onSurface)
+              : (einkMode ? Colors.black54 : scheme.onSurfaceVariant),
+        ),
+      ),
+      subtitle: Text(
+        detail,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: einkMode ? Colors.black87 : scheme.onSurfaceVariant,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: einkMode ? Colors.white : color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(einkMode ? 4 : 10),
+              border: Border.all(
+                color: einkMode ? Colors.black : color.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Text(
+              badge,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: einkMode ? Colors.black : color,
+              ),
+            ),
           ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(updateL10n.failedCheckUpdates(e.toString())),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isChecking = false;
-        });
-      }
-    }
+          const SizedBox(width: 4),
+          Icon(
+            Icons.chevron_right,
+            color: einkMode ? Colors.black : scheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      children: [
-        _SettingsSwitchTile(
-          title: l10n.includeBetaUpdates,
-          subtitle: l10n.getPreReleaseVersions,
-          value: _includePrereleases,
-          onChanged: (bool value) async {
-            setState(() {
-              _includePrereleases = value;
-            });
-            await _updateChecker.setIncludePrereleases(value);
-          },
-        ),
-        _SettingsTile(
-          title: l10n.checkForUpdates,
-          icon: Icons.refresh,
-          busy: _isChecking,
-          onTap: _isChecking ? null : _checkForUpdates,
-        ),
-      ],
-    );
+  (IconData, Color, String, String) _describeStatus(
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    bool einkMode,
+    ProviderHealthLevel level,
+    ProviderMirrorSummary summary,
+  ) {
+    final isDirect = providerId == SearchProviderId.haodoo ||
+        providerId == SearchProviderId.kgbook;
+    final defaultHost = providerId == SearchProviderId.haodoo
+        ? 'www.haodoo.net'
+        : 'kgbook.com';
+    final host = summary.host ?? defaultHost;
+
+    switch (level) {
+      case ProviderHealthLevel.disabled:
+        return (
+          Icons.pause_circle_outline,
+          einkMode ? Colors.black54 : scheme.onSurfaceVariant,
+          l10n.sourceDisabledLabel,
+          l10n.sourceDisabledLabel,
+        );
+      case ProviderHealthLevel.reachable:
+        final detail = isDirect
+            ? (summary.bestLatencyMs != null
+                ? l10n.directSiteReachable(host, summary.bestLatencyMs!)
+                : l10n.directSiteUntested(host))
+            : (summary.bestLatencyMs != null
+                ? l10n.mirrorSummaryReachable(
+                    summary.reachableMirrors,
+                    summary.totalMirrors,
+                    summary.bestLatencyMs!,
+                  )
+                : l10n.mirrorSummaryReachableNoLatency(
+                    summary.reachableMirrors,
+                    summary.totalMirrors,
+                  ));
+        return (
+          Icons.check_circle_outline,
+          einkMode ? Colors.black : Colors.green.shade700,
+          l10n.mirrorStatusReady,
+          detail,
+        );
+      case ProviderHealthLevel.challenge:
+        final detail = isDirect
+            ? l10n.directSiteUntested(host)
+            : l10n.mirrorSummaryChallenge(
+                summary.challengeMirrors,
+                summary.totalMirrors,
+              );
+        return (
+          Icons.verified_user_outlined,
+          einkMode ? Colors.black : Colors.orange.shade800,
+          l10n.providerStatusChallenge,
+          detail,
+        );
+      case ProviderHealthLevel.online:
+        final detail = isDirect
+            ? l10n.directSiteUntested(host)
+            : l10n.mirrorSummaryOnline(
+                summary.onlineMirrors,
+                summary.totalMirrors,
+              );
+        return (
+          Icons.cloud_done_outlined,
+          einkMode ? Colors.black : scheme.primary,
+          l10n.mirrorStatusOnline,
+          detail,
+        );
+      case ProviderHealthLevel.unavailable:
+        return (
+          Icons.error_outline,
+          einkMode ? Colors.black : scheme.error,
+          l10n.mirrorStatusRestricted,
+          isDirect
+              ? l10n.directSiteUnreachable(host)
+              : l10n.mirrorStatusRestricted,
+        );
+      case ProviderHealthLevel.untested:
+        return (
+          Icons.help_outline,
+          einkMode ? Colors.black : scheme.onSurfaceVariant,
+          l10n.mirrorStatusUntested,
+          isDirect ? l10n.directSiteUntested(host) : l10n.mirrorStatusUntested,
+        );
+    }
   }
 }
 
-/// Toggles which catalogs the search fans out to. Disabling the last
-/// source is refused - there is nothing to search without one.
-class _SearchProvidersWidget extends ConsumerWidget {
-  const _SearchProvidersWidget();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final enabled = ref.watch(searchProviderToggles);
-
-    return enabled.when(
-      data: (enabledIds) {
-        final manager = SearchManager();
-        return Column(
-          children: [
-            for (final provider in [
-              (
-                SearchProviderId.annasArchive,
-                "Anna's Archive",
-                l10n.providerSourceOriginal
-              ),
-              (
-                SearchProviderId.libgen,
-                'Library Genesis',
-                l10n.providerLibgenCatalog
-              ),
-              (
-                SearchProviderId.zlibrary,
-                'Z-Library',
-                l10n.providerZlibMirrors
-              ),
-              (
-                SearchProviderId.haodoo,
-                '好读网 (Haodoo)',
-                l10n.providerHaodooSubtitle
-              ),
-              (
-                SearchProviderId.kgbook,
-                '苦瓜书盘 (KGbook)',
-                l10n.providerKgbookSubtitle
-              ),
-            ])
-              _SettingsSwitchTile(
-                title: provider.$2,
-                subtitle: provider.$3,
-                value: enabledIds.contains(provider.$1),
-                onChanged: (on) async {
-                  if (!on && enabledIds.length == 1) {
-                    showSnackBar(
-                        context: context, message: l10n.atLeastOneSource);
-                    return;
-                  }
-                  await manager.setProviderEnabled(provider.$1, on);
-                  // ignore: unused_result
-                  ref.refresh(searchProviderToggles);
-                },
-              ),
-          ],
-        );
-      },
-      loading: () => const SizedBox.shrink(),
-      error: (e, _) => const SizedBox.shrink(),
-    );
-  }
-}
-
-/// Export/import the whole app state: settings, saved books, reading
-/// positions, instances. One JSON file, shareable or pickable.
-class _BackupSettingsWidget extends ConsumerWidget {
-  const _BackupSettingsWidget({required this.database});
-
-  final MyLibraryDb database;
-
-  Future<void> _export(BuildContext context) async {
-    final service = BackupService(database: database);
-    final exportL10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final json = await service.createBackupJson();
-      final timestamp = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .replaceAll('.', '-');
-      final fileName = 'openlib_backup_$timestamp.json';
-
-      if (PlatformUtils.isDesktop) {
-        final target = await FilePicker.saveFile(
-          dialogTitle: exportL10n.saveBackupTitle,
-          fileName: fileName,
-          type: FileType.custom,
-          allowedExtensions: ['json'],
-          bytes: Uint8List.fromList(utf8.encode(json)),
-        );
-        if (target == null) return;
-        if (context.mounted) {
-          showSnackBar(
-              context: context,
-              message: AppLocalizations.of(context).backupSaved);
-        }
-      } else {
-        final tempDir = await getTemporaryDirectory();
-        final file = File('${tempDir.path}/$fileName');
-        await file.writeAsString(json);
-        await SharePlus.instance.share(ShareParams(
-          files: [XFile(file.path)],
-          text: 'OpenlibExtended backup',
-        ));
-      }
-    } catch (e) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(exportL10n.failedExportBackup('$e'))));
-    }
-  }
-
-  Future<void> _import(BuildContext context, WidgetRef ref) async {
-    final service = BackupService(database: database);
-    final importL10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final files = await FilePicker.pickFiles(
-        dialogTitle: importL10n.pickBackupFile,
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
-      final path = files.single.path;
-      if (path == null) return;
-
-      final restored = await service.restoreBackupFile(path);
-      if (!restored) {
-        if (context.mounted) {
-          showSnackBar(context: context, message: importL10n.notABackup);
-        }
-        return;
-      }
-      // Imported preferences/instances must reach the live UI.
-      // ignore: unused_result
-      ref.refresh(myLibraryProvider);
-      // ignore: unused_result
-      ref.refresh(searchProviderToggles);
-      if (context.mounted) {
-        showSnackBar(
-            context: context,
-            message: AppLocalizations.of(context).backupRestored);
-      }
-    } catch (e) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(importL10n.failedImportBackup('$e'))));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      children: [
-        _SettingsTile(
-          title: l10n.exportBackupTitle,
-          subtitle: l10n.exportBackupSubtitle,
-          icon: Icons.file_upload_outlined,
-          onTap: () => _export(context),
-        ),
-        _SettingsTile(
-          title: l10n.importBackupTitle,
-          subtitle: l10n.importBackupSubtitle,
-          icon: Icons.file_download_outlined,
-          onTap: () => _import(context, ref),
-        ),
-      ],
-    );
-  }
-}
-
-// ====================================================================
-// LANGUAGE SELECTOR
-// Dropdown that pins the app to one of the supported locales, or
-// follows the system default. Choice persists in the preferences
-// table under the 'locale' key.
-// ====================================================================
 class _LanguageSelectorWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(localeOverrideProvider);
     final l10n = AppLocalizations.of(context);
 
-    // Native display names: a French user should see 'Francais' even
-    // while the app still renders in English.
     const nativeNames = {
       'en': 'English',
       'zh': '简体中文',
@@ -983,8 +943,8 @@ class _LanguageSelectorWidget extends ConsumerWidget {
       initialValue: locale,
       isExpanded: true,
       decoration: const InputDecoration(
-        border: InputBorder.none,
-        contentPadding: EdgeInsets.zero,
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       ),
       items: [
         DropdownMenuItem(

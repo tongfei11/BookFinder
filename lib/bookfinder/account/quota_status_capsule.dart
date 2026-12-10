@@ -12,7 +12,8 @@ import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/state/state.dart';
 
-/// Compact Z-Library quota / rate-limit / login capsule shown on SearchPage.
+/// Compact Z-Library quota / rate-limit / login capsule shown at the top of
+/// Download History.
 class QuotaStatusCapsule extends ConsumerWidget {
   const QuotaStatusCapsule({
     super.key,
@@ -30,8 +31,11 @@ class QuotaStatusCapsule extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final einkMode = ref.watch(einkModeProvider);
-    final creds = credentialsOverride ?? ref.watch(zlibCredentialsProvider).valueOrNull;
+    final creds =
+        credentialsOverride ?? ref.watch(zlibCredentialsProvider).valueOrNull;
     final quota = quotaOverride ?? ref.watch(zlibQuotaProvider).valueOrNull;
     final rateLimitRemaining = rateLimitRemainingOverride ??
         MirrorCircuitBreaker.instance
@@ -67,68 +71,75 @@ class QuotaStatusCapsule extends ConsumerWidget {
       isWarning = false;
     }
 
-    final borderColor = einkMode
-        ? Colors.black
-        : (isWarning
-            ? Colors.orange.shade700
-            : Theme.of(context).colorScheme.outline.withValues(alpha: 0.45));
+    final isHealthySignedIn = !isWarning && quota != null && quota.remaining > 0;
     final bgColor = einkMode
         ? Colors.white
         : (isWarning
-            ? Colors.orange.withValues(alpha: 0.08)
-            : Theme.of(context).colorScheme.surface);
-    final textColor = einkMode
+            ? scheme.errorContainer
+            : (isHealthySignedIn
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerHigh));
+    final fgColor = einkMode
         ? Colors.black
         : (isWarning
-            ? Colors.orange.shade900
-            : Theme.of(context).colorScheme.onSurface);
+            ? scheme.onErrorContainer
+            : (isHealthySignedIn
+                ? scheme.onSecondaryContainer
+                : scheme.onSurface));
+    final borderColor = einkMode
+        ? Colors.black
+        : (isWarning
+            ? scheme.error.withValues(alpha: 0.4)
+            : scheme.outlineVariant.withValues(alpha: 0.7));
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-      child: InkWell(
-        key: const Key('zlib-quota-capsule'),
-        onTap: onTapOverride ??
-            () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ZlibraryLoginPage()),
-              );
-            },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(einkMode ? 4 : 10),
-            border: Border.all(color: borderColor, width: einkMode ? 1.5 : 1),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: textColor),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(einkMode ? 4 : 14),
+          side: BorderSide(color: borderColor, width: einkMode ? 1.5 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('zlib-quota-capsule'),
+          onTap: onTapOverride ??
+              () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ZlibraryLoginPage()),
+                );
+              },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: fgColor),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: fgColor,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              if (creds != null)
-                IconButton(
-                  key: const Key('zlib-quota-refresh-btn'),
-                  constraints: const BoxConstraints(),
-                  padding: const EdgeInsets.only(left: 6),
-                  icon: Icon(Icons.refresh, size: 16, color: textColor),
-                  tooltip: l10n.zlibRefreshQuota,
-                  onPressed: () {
-                    ref.read(zlibQuotaProvider.notifier).refresh();
-                  },
-                ),
-            ],
+                if (creds != null)
+                  IconButton(
+                    key: const Key('zlib-quota-refresh-btn'),
+                    constraints: const BoxConstraints(),
+                    padding: const EdgeInsets.only(left: 8),
+                    icon: Icon(Icons.refresh, size: 18, color: fgColor),
+                    tooltip: l10n.zlibRefreshQuota,
+                    onPressed: () {
+                      ref.read(zlibQuotaProvider.notifier).refresh();
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ),

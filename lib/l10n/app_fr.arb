@@ -407,8 +407,6 @@
   "reduceAnimationsAutoLowRam": "Activé automatiquement sous 6 Go de RAM",
   "einkHideCoversTitle": "Masquer les couvertures en mode E-Ink",
   "einkHideCoversSubtitle": "Rafraîchissement plus rapide sans images de couverture",
-  "volumeKeyPagingTitle": "Touches de volume pour tourner les pages",
-  "volumeKeyPagingSubtitle": "Utiliser les touches volume sur les listes et fiches",
   "einkPageIndicator": "Page {current} / {total}",
   "einkPrevPage": "Préc.",
   "einkNextPage": "Suiv.",
@@ -463,5 +461,26 @@
   "downloadWaitInBackground": "Wait in background",
   "@downloadWaitInBackground": {
     "description": "Continue the same download queue WebView session in the background"
-  }
+  },
+  "navRankings": "Classements",
+  "edit": "Modifier",
+  "mirrorTestButton": "Tester",
+  "mirrorTestTitle": "Test des miroirs et nœuds",
+  "sourceDisabledLabel": "Désactivé",
+  "mirrorStatusReady": "Disponible",
+  "mirrorStatusOnline": "En ligne",
+  "mirrorStatusUntested": "Non testé",
+  "mirrorStatusRestricted": "Indisponible",
+  "mirrorSummaryReachable": "{reachable}/{total} joignables · {latency}ms",
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} joignables",
+  "mirrorSummaryChallenge": "{count}/{total} miroirs nécessitent une vérification",
+  "mirrorSummaryOnline": "{count}/{total} miroirs en ligne",
+  "directSiteReachable": "Direct · {host} · {latency}ms",
+  "directSiteUntested": "Site direct · {host}",
+  "directSiteUnreachable": "Direct · {host} inaccessible",
+  "directSourcesSection": "Sources chinoises directes",
+  "searchFiltersTitle": "Filtres de recherche",
+  "accountAndDownloadsSection": "Compte et téléchargements",
+  "descriptionHeading": "Description",
+  "runSpeedTest": "Lancer le test"
 }

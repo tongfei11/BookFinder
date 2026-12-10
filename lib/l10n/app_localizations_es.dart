@@ -1205,13 +1205,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Redibujo más rápido sin imágenes de portada';
 
   @override
-  String get volumeKeyPagingTitle => 'Pasar página con teclas de volumen';
-
-  @override
-  String get volumeKeyPagingSubtitle =>
-      'Usa las teclas físicas de volumen en resultados y detalles';
-
-  @override
   String einkPageIndicator(int current, int total) {
     return 'Página $current / $total';
   }
@@ -1361,4 +1354,81 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get downloadWaitInBackground => 'Wait in background';
+
+  @override
+  String get navRankings => 'Rankings';
+
+  @override
+  String get edit => 'Editar';
+
+  @override
+  String get mirrorTestButton => 'Probar';
+
+  @override
+  String get mirrorTestTitle => 'Prueba de espejos y nodos';
+
+  @override
+  String get sourceDisabledLabel => 'Desactivado';
+
+  @override
+  String get mirrorStatusReady => 'Disponible';
+
+  @override
+  String get mirrorStatusOnline => 'En línea';
+
+  @override
+  String get mirrorStatusUntested => 'Sin probar';
+
+  @override
+  String get mirrorStatusRestricted => 'No disponible';
+
+  @override
+  String mirrorSummaryReachable(int reachable, int total, int latency) {
+    return '$reachable/$total disponibles · ${latency}ms';
+  }
+
+  @override
+  String mirrorSummaryReachableNoLatency(int reachable, int total) {
+    return '$reachable/$total disponibles';
+  }
+
+  @override
+  String mirrorSummaryChallenge(int count, int total) {
+    return '$count/$total espejos requieren verificación';
+  }
+
+  @override
+  String mirrorSummaryOnline(int count, int total) {
+    return '$count/$total espejos en línea';
+  }
+
+  @override
+  String directSiteReachable(String host, int latency) {
+    return 'Directo · $host · ${latency}ms';
+  }
+
+  @override
+  String directSiteUntested(String host) {
+    return 'Sitio directo · $host';
+  }
+
+  @override
+  String directSiteUnreachable(String host) {
+    return 'Directo · $host inaccesible';
+  }
+
+  @override
+  String get directSourcesSection => 'Fuentes chinas directas';
+
+  @override
+  String get searchFiltersTitle => 'Filtros de búsqueda';
+
+  @override
+  String get accountAndDownloadsSection => 'Cuenta y descargas';
+
+  @override
+  String get descriptionHeading => 'Descripción';
+
+  @override
+  String get runSpeedTest => 'Probar velocidad';
 }

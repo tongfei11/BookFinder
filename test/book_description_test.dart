@@ -141,7 +141,7 @@ void main() {
     await tester.pump();
     expect(find.text('Open'), findsOneWidget);
     final open =
-        tester.widget<TextButton>(find.widgetWithText(TextButton, 'Open'));
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Open'));
     expect(open.onPressed, isNotNull);
     expect(find.text('No description available'), findsOneWidget);
     service.pending.complete(_book(description: 'Recovered blurb.'));

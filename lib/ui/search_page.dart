@@ -1,57 +1,56 @@
+// Dart imports:
+import 'dart:async';
+
 // Flutter imports:
 import 'package:flutter/material.dart';
-import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'dart:async'; // For Timer/Debounce
 
 // Project imports:
-import 'package:openlib/bookfinder/account/quota_status_capsule.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
-import 'package:openlib/ui/components/active_downloads_widget.dart';
-import 'package:openlib/ui/components/page_title_widget.dart';
-import 'package:openlib/ui/results_page.dart';
-import 'components/snack_bar_widget.dart';
-// Import the new API Service (adjust path as necessary)
 import 'package:openlib/services/google_suggest_api.dart';
-
 import 'package:openlib/state/state.dart'
     show
+        einkModeProvider,
+        enableFiltersState,
+        fileType,
+        languageValues,
+        reduceAnimationsProvider,
         searchAuthorProvider,
         searchPublisherProvider,
         searchQueryProvider,
-        selectedTypeState,
-        selectedSortState,
         selectedFileTypeState,
         selectedLanguageState,
+        selectedSortState,
+        selectedTypeState,
         selectedYearState,
-        typeValues,
-        fileType,
         sortValues,
-        languageValues,
-        yearValues,
-        enableFiltersState,
         syncTraditionalSimplifiedProvider,
-        einkModeProvider,
-        reduceAnimationsProvider;
+        typeValues,
+        yearValues;
+import 'package:openlib/ui/components/active_downloads_widget.dart';
+import 'package:openlib/ui/components/page_title_widget.dart';
+import 'package:openlib/ui/components/snack_bar_widget.dart';
+import 'package:openlib/ui/results_page.dart';
 
 // ====================================================================
-// Suggestion Providers (New)
+// Suggestion Providers
 // ====================================================================
 
-// Provider to hold the list of suggestions
 final searchSuggestionProvider = StateProvider<List<String>>((ref) => []);
-// Provider to show/hide the loading indicator
 final suggestionsLoadingProvider = StateProvider<bool>((ref) => false);
 
 // ====================================================================
-// SearchPage Implementation (Stateful Conversion for API & Debounce)
+// SearchPage Implementation
 // ====================================================================
 
 class SearchPage extends ConsumerStatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.showTitle = true});
+
+  final bool showTitle;
 
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
@@ -61,21 +60,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Timer? _debounce;
   late final TextEditingController _searchController;
   final TextEditingController _advancedController = TextEditingController();
-  final GoogleSuggestApi _apiService =
-      GoogleSuggestApi(); // Instantiate API service
+  final GoogleSuggestApi _apiService = GoogleSuggestApi();
 
   @override
   void initState() {
     super.initState();
-    // Initialize controller with current state value
     _searchController =
         TextEditingController(text: ref.read(searchQueryProvider));
 
-    // Listener to update the TextField when state changes (e.g., when a suggestion is tapped)
     ref.listenManual(searchQueryProvider, (previous, next) {
       if (_searchController.text != next) {
         _searchController.text = next;
-        // Move cursor to the end
         _searchController.selection =
             TextSelection.fromPosition(TextPosition(offset: next.length));
       }
@@ -90,7 +85,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
-  // *** API LOGIC ***
   Future<void> _fetchSuggestions(String query) async {
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) {
@@ -99,30 +93,31 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     }
 
     ref.read(suggestionsLoadingProvider.notifier).state = true;
-
-    // Call the Google Suggest API function
     final realSuggestions = await _apiService.fetchSuggestions(cleanQuery);
-
+    if (!mounted) return;
     ref.read(searchSuggestionProvider.notifier).state = realSuggestions;
     ref.read(suggestionsLoadingProvider.notifier).state = false;
   }
-  // *****************
 
   void _onSearchQueryChanged(String value) {
-    // 1. Update the Riverpod state immediately
     ref.read(searchQueryProvider.notifier).state = value;
-
-    // 2. Debounce the API call to limit requests while the user is typing
     if (_debounce?.isActive ?? false) _debounce!.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
       _fetchSuggestions(value);
     });
   }
 
+  void _clearSearchQuery() {
+    _debounce?.cancel();
+    _searchController.clear();
+    ref.read(searchQueryProvider.notifier).state = '';
+    ref.read(searchSuggestionProvider.notifier).state = [];
+    ref.read(suggestionsLoadingProvider.notifier).state = false;
+  }
+
   void onSubmit(BuildContext context) {
-    final searchQuery = ref.read(searchQueryProvider);
+    final searchQuery = ref.read(searchQueryProvider).trim();
     if (searchQuery.isNotEmpty) {
-      // Clear suggestions list before navigating
       ref.read(searchSuggestionProvider.notifier).state = [];
       ref.read(enableFiltersState.notifier).state = true;
       Navigator.push(context,
@@ -149,10 +144,217 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     MyLibraryDb.instance.savePreference('filterYear', 'All');
   }
 
+  Widget _buildFilterDropdown({
+    required BuildContext context,
+    required String label,
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+    required bool einkMode,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: theme.textTheme.labelMedium?.copyWith(
+          color: einkMode ? Colors.black : scheme.primary,
+          fontWeight: FontWeight.w600,
+        ),
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      ),
+      icon: const Icon(Icons.arrow_drop_down),
+      items: items,
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _buildFiltersCard(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final einkMode = ref.watch(einkModeProvider);
+    final dropdownTypeValue = ref.watch(selectedTypeState);
+    final dropdownSortValue = ref.watch(selectedSortState);
+    final dropDownFileTypeValue = ref.watch(selectedFileTypeState);
+    final dropdownLanguageValue = ref.watch(selectedLanguageState);
+    final dropdownYearValue = ref.watch(selectedYearState);
+
+    final dropdowns = [
+      _buildFilterDropdown(
+        context: context,
+        label: l10n.filterFileTypeLabel,
+        value: dropDownFileTypeValue,
+        einkMode: einkMode,
+        items: fileType
+            .map((value) => DropdownMenuItem(
+                  value: value,
+                  child: Text(
+                    LocalizedErrors.filterAllOrValue(l10n, value),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ))
+            .toList(),
+        onChanged: (val) {
+          ref.read(selectedFileTypeState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterFileType', val ?? 'All');
+        },
+      ),
+      _buildFilterDropdown(
+        context: context,
+        label: l10n.filterLanguageLabel,
+        value: dropdownLanguageValue,
+        einkMode: einkMode,
+        items: languageValues.keys
+            .map((value) => DropdownMenuItem(
+                  value: value,
+                  child: Text(
+                    LocalizedErrors.filterLanguage(l10n, value),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ))
+            .toList(),
+        onChanged: (val) {
+          ref.read(selectedLanguageState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterLanguage', val ?? 'All');
+        },
+      ),
+      _buildFilterDropdown(
+        context: context,
+        label: l10n.filterTypeLabel,
+        value: dropdownTypeValue,
+        einkMode: einkMode,
+        items: typeValues.keys
+            .map((value) => DropdownMenuItem(
+                  value: value,
+                  child: Text(
+                    LocalizedErrors.filterType(l10n, value),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ))
+            .toList(),
+        onChanged: (val) {
+          ref.read(selectedTypeState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterType', val ?? 'All');
+        },
+      ),
+      _buildFilterDropdown(
+        context: context,
+        label: l10n.filterYearLabel,
+        value: dropdownYearValue,
+        einkMode: einkMode,
+        items: yearValues
+            .map((value) => DropdownMenuItem(
+                  value: value,
+                  child: Text(
+                    LocalizedErrors.filterAllOrValue(l10n, value),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ))
+            .toList(),
+        onChanged: (val) {
+          ref.read(selectedYearState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterYear', val ?? 'All');
+        },
+      ),
+      _buildFilterDropdown(
+        context: context,
+        label: l10n.filterSortLabel,
+        value: dropdownSortValue,
+        einkMode: einkMode,
+        items: sortValues.keys
+            .map((value) => DropdownMenuItem(
+                  value: value,
+                  child: Text(
+                    LocalizedErrors.filterSort(l10n, value),
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ))
+            .toList(),
+        onChanged: (val) {
+          ref.read(selectedSortState.notifier).state = val ?? 'Most Relevant';
+          MyLibraryDb.instance
+              .savePreference('filterSort', val ?? 'Most Relevant');
+        },
+      ),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: einkMode ? Colors.black : scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  l10n.searchFiltersTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: einkMode ? Colors.black : scheme.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final twoColumns = constraints.maxWidth >= 340;
+                if (!twoColumns) {
+                  return Column(
+                    children: [
+                      for (var i = 0; i < dropdowns.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        dropdowns[i],
+                      ],
+                    ],
+                  );
+                }
+                final itemWidth = (constraints.maxWidth - 10) / 2;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 12,
+                  children: [
+                    for (var i = 0; i < dropdowns.length; i++)
+                      SizedBox(
+                        width: i == dropdowns.length - 1 &&
+                                dropdowns.length.isOdd
+                            ? constraints.maxWidth
+                            : itemWidth,
+                        child: dropdowns[i],
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Divider(color: scheme.outlineVariant),
+            _AdvancedSearchPanel(controller: _advancedController),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // WidgetRef is available via ConsumerState
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final dropdownTypeValue = ref.watch(selectedTypeState);
     final dropdownSortValue = ref.watch(selectedSortState);
     final dropDownFileTypeValue = ref.watch(selectedFileTypeState);
@@ -169,435 +371,204 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         ref.watch(searchAuthorProvider).isNotEmpty ||
         ref.watch(searchPublisherProvider).isNotEmpty;
 
-    // Watch suggestion states
-    final suggestions =
-        ref.watch(searchSuggestionProvider); // The list of titles
-    final isLoadingSuggestions =
-        ref.watch(suggestionsLoadingProvider); // Loading state
+    final suggestions = ref.watch(searchSuggestionProvider);
+    final isLoadingSuggestions = ref.watch(suggestionsLoadingProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 5, right: 5, top: 8),
-          child: TitleText(AppLocalizations.of(context).navSearch),
-        ),
+        if (widget.showTitle)
+          Padding(
+            padding: const EdgeInsets.only(left: 5, right: 5, top: 8),
+            child: TitleText(l10n.navSearch),
+          ),
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.vertical,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 5, right: 5),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const ActiveDownloadsWidget(),
-                  // Search Input Field
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7, right: 7, top: 10),
-                    child: TextField(
-                      controller: _searchController, // <--- Added controller
-                      showCursor: true,
-                      cursorColor: Theme.of(context).colorScheme.secondary,
-                      decoration: InputDecoration(
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(
-                              color: einkMode ? Colors.black : Colors.grey,
-                              width: 2),
-                          borderRadius:
-                              BorderRadius.all(Radius.circular(50)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderSide: BorderSide(
-                              color: einkMode
-                                  ? Colors.black
-                                  : Theme.of(context).colorScheme.tertiary,
-                              width: 2),
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(50)),
-                        ),
-                        suffixIcon: IconButton(
-                          padding: const EdgeInsets.only(right: 5),
-                          color: einkMode
-                              ? Colors.black
-                              : Theme.of(context).colorScheme.secondary,
-                          icon:
-                              isLoadingSuggestions // Show loading spinner if fetching suggestions
-                                  ? (reduceAnimations
-                                      ? const Icon(Icons.hourglass_empty,
-                                          size: 20)
-                                      : SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.0,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .secondary,
-                                          ),
-                                        ))
-                                  : const Icon(
-                                      Icons.search,
-                                      size: 23,
+          child: CustomScrollView(
+            slivers: [
+              const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _searchController,
+                        builder: (context, value, _) {
+                          return TextField(
+                            controller: _searchController,
+                            showCursor: true,
+                            cursorColor:
+                                einkMode ? Colors.black : scheme.primary,
+                            textInputAction: TextInputAction.search,
+                            decoration: InputDecoration(
+                              hintText: l10n.searchHint,
+                              hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                                color: einkMode
+                                    ? Colors.black54
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              filled: true,
+                              fillColor: einkMode
+                                  ? Colors.white
+                                  : scheme.surfaceContainerHigh,
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                color: einkMode
+                                    ? Colors.black
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              suffixIcon: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (value.text.isNotEmpty)
+                                    IconButton(
+                                      tooltip: l10n.close,
+                                      icon: const Icon(Icons.clear_rounded,
+                                          size: 20),
+                                      onPressed: _clearSearchQuery,
                                     ),
-                          onPressed: () =>
-                              onSubmit(context), // <--- Simplified call
-                        ),
-                        filled: !einkMode,
-                        fillColor: einkMode ? Colors.white : null,
-                        hintStyle: TextStyle(
-                            color: einkMode ? Colors.black54 : Colors.grey,
-                            fontWeight: FontWeight.bold),
-                        hintText: l10n.searchHint,
-                        // Remove explicit fillColor to use the theme default (Dark Grey in Dark Mode)
-                      ),
-                      onSubmitted: (String value) => onSubmit(context),
-                      style: TextStyle(
-                        color: einkMode
-                            ? Colors.black
-                            : Theme.of(context).colorScheme.tertiary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                      onChanged:
-                          _onSearchQueryChanged, // <--- Calls the debounced function
-                    ),
-                  ),
-                  const QuotaStatusCapsule(),
-
-                  // --- Suggestions List (NEW) ---
-                  if (suggestions.isNotEmpty &&
-                      _searchController.text.isNotEmpty)
-                    Padding(
-                      padding:
-                          const EdgeInsets.only(left: 15, right: 15, top: 8),
-                      child: Material(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        elevation: 2,
-                        clipBehavior: Clip.antiAlias,
-                        child: Container(
-                          constraints: const BoxConstraints(maxHeight: 250),
-                          child: ListView.builder(
-                            shrinkWrap: true,
-                            itemCount: suggestions.length,
-                            itemBuilder: (context, index) {
-                              final suggestion = suggestions[index];
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  suggestion,
-                                  style: TextStyle(
-                                      fontSize: 14,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface),
+                                  IconButton(
+                                    color: einkMode
+                                        ? Colors.black
+                                        : scheme.primary,
+                                    tooltip: l10n.navSearch,
+                                    icon: isLoadingSuggestions
+                                        ? (reduceAnimations
+                                            ? const Icon(Icons.hourglass_empty,
+                                                size: 20)
+                                            : SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2.0,
+                                                  color: scheme.primary,
+                                                ),
+                                              ))
+                                        : const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 22,
+                                          ),
+                                    onPressed: () => onSubmit(context),
+                                  ),
+                                ],
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderSide: BorderSide(
+                                  color: einkMode
+                                      ? Colors.black
+                                      : scheme.outlineVariant,
+                                  width: einkMode ? 1.5 : 1,
                                 ),
-                                leading: const Icon(Icons.book, size: 18),
-                                onTap: () {
-                                  // 1. Update the state with the selected suggestion
-                                  ref.read(searchQueryProvider.notifier).state =
-                                      suggestion;
-
-                                  // 2. Clear the suggestion list
-                                  ref
-                                      .read(searchSuggestionProvider.notifier)
-                                      .state = [];
-
-                                  // 3. Immediately perform search
-                                  onSubmit(context);
+                                borderRadius: BorderRadius.circular(
+                                    einkMode ? 4 : 28),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderSide: BorderSide(
+                                  color:
+                                      einkMode ? Colors.black : scheme.primary,
+                                  width: 2,
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                    einkMode ? 4 : 28),
+                              ),
+                            ),
+                            onSubmitted: (_) => onSubmit(context),
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: einkMode ? Colors.black : scheme.onSurface,
+                            ),
+                            onChanged: _onSearchQueryChanged,
+                          );
+                        },
+                      ),
+                      if (suggestions.isNotEmpty &&
+                          _searchController.text.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Card(
+                            clipBehavior: Clip.antiAlias,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 240),
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                itemCount: suggestions.length,
+                                separatorBuilder: (_, __) => Divider(
+                                  height: 1,
+                                  color: scheme.outlineVariant,
+                                ),
+                                itemBuilder: (context, index) {
+                                  final suggestion = suggestions[index];
+                                  return ListTile(
+                                    dense: true,
+                                    leading: const Icon(
+                                        Icons.menu_book_outlined,
+                                        size: 18),
+                                    title: Text(
+                                      suggestion,
+                                      style: theme.textTheme.bodyMedium,
+                                    ),
+                                    onTap: () {
+                                      ref
+                                          .read(searchQueryProvider.notifier)
+                                          .state = suggestion;
+                                      ref
+                                          .read(
+                                              searchSuggestionProvider.notifier)
+                                          .state = [];
+                                      onSubmit(context);
+                                    },
+                                  );
                                 },
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilterChip(
+                            key: const Key('sync-s2t-toggle'),
+                            selected: syncS2T,
+                            label: Text(
+                              l10n.syncTraditionalSimplified,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            tooltip: l10n.syncTraditionalSimplifiedHint,
+                            onSelected: (value) {
+                              ref
+                                  .read(syncTraditionalSimplifiedProvider
+                                      .notifier)
+                                  .state = value;
+                              MyLibraryDb.instance.savePreference(
+                                'syncTraditionalSimplified',
+                                value ? 1 : 0,
                               );
                             },
                           ),
-                        ),
-                      ),
-                    ),
-                  // -----------------------------
-
-                  // Compact Chinese S2T toggle & Clear Filters action
-                  Padding(
-                    padding: const EdgeInsets.only(left: 10, right: 10, top: 8),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        FilterChip(
-                          key: const Key('sync-s2t-toggle'),
-                          selected: syncS2T,
-                          label: Text(
-                            l10n.syncTraditionalSimplified,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          tooltip: l10n.syncTraditionalSimplifiedHint,
-                          onSelected: (value) {
-                            ref
-                                .read(syncTraditionalSimplifiedProvider.notifier)
-                                .state = value;
-                            MyLibraryDb.instance.savePreference(
-                              'syncTraditionalSimplified',
-                              value ? 1 : 0,
-                            );
-                          },
-                        ),
-                        if (hasAnyFilter)
-                          ActionChip(
-                            key: const Key('clear-filters-button'),
-                            avatar: const Icon(Icons.filter_alt_off, size: 16),
-                            label: Text(
-                              l10n.clearFilters,
-                              style: const TextStyle(fontSize: 12),
+                          if (hasAnyFilter)
+                            ActionChip(
+                              key: const Key('clear-filters-button'),
+                              avatar:
+                                  const Icon(Icons.filter_alt_off, size: 16),
+                              label: Text(
+                                l10n.clearFilters,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onPressed: _resetAllFilters,
                             ),
-                            onPressed: _resetAllFilters,
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  // --- Advanced Search Panel ---
-                  _AdvancedSearchPanel(controller: _advancedController),
-
-                  // Dropdown Filters (Unchanged)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7, right: 7, top: 19),
-                    child: SizedBox(
-                      width: 250,
-                      child: DropdownButtonFormField(
-                        decoration: InputDecoration(
-                          labelText: l10n.filterTypeLabel,
-                          labelStyle: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                          enabledBorder: const OutlineInputBorder(
-                            borderSide:
-                                BorderSide(color: Colors.grey, width: 2),
-                            borderRadius: BorderRadius.all(Radius.circular(50)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(
-                                color: Theme.of(context).colorScheme.tertiary,
-                                width: 2),
-                            borderRadius:
-                                const BorderRadius.all(Radius.circular(50)),
-                          ),
-                        ),
-                        icon: const Icon(Icons.arrow_drop_down),
-                        initialValue: dropdownTypeValue,
-                        items: typeValues.keys
-                            .toList()
-                            .map<DropdownMenuItem<String>>((String value) {
-                          return DropdownMenuItem<String>(
-                            value: value,
-                            child: Text(
-                              LocalizedErrors.filterType(l10n, value),
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (String? val) {
-                          ref.read(selectedTypeState.notifier).state =
-                              val ?? '';
-                          MyLibraryDb.instance
-                              .savePreference('filterType', val ?? 'All');
-                        },
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      _buildFiltersCard(context, l10n),
+                    ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7, right: 7, top: 19),
-                    child: SizedBox(
-                      width: 210,
-                      child: DropdownButtonFormField(
-                        decoration: InputDecoration(
-                          labelText: l10n.filterSortLabel,
-                          labelStyle: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                          enabledBorder: const OutlineInputBorder(
-                            borderSide:
-                                BorderSide(color: Colors.grey, width: 2),
-                            borderRadius: BorderRadius.all(Radius.circular(50)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(
-                                color: Theme.of(context).colorScheme.tertiary,
-                                width: 2),
-                            borderRadius:
-                                const BorderRadius.all(Radius.circular(50)),
-                          ),
-                        ),
-                        initialValue: dropdownSortValue,
-                        items: sortValues.keys
-                            .toList()
-                            .map<DropdownMenuItem<String>>((String value) {
-                          return DropdownMenuItem<String>(
-                            value: value,
-                            child: Text(
-                              LocalizedErrors.filterSort(l10n, value),
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (String? val) {
-                          ref.read(selectedSortState.notifier).state =
-                              val ?? '';
-                          MyLibraryDb.instance.savePreference(
-                              'filterSort', val ?? 'Most Relevant');
-                        },
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7, right: 7, top: 19),
-                    child: SizedBox(
-                      width: 165,
-                      child: DropdownButtonFormField(
-                        decoration: InputDecoration(
-                          labelText: l10n.filterFileTypeLabel,
-                          labelStyle: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                          enabledBorder: const OutlineInputBorder(
-                            borderSide:
-                                BorderSide(color: Colors.grey, width: 2),
-                            borderRadius: BorderRadius.all(Radius.circular(50)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(
-                                color: Theme.of(context).colorScheme.tertiary,
-                                width: 2),
-                            borderRadius:
-                                const BorderRadius.all(Radius.circular(50)),
-                          ),
-                        ),
-                        initialValue: dropDownFileTypeValue,
-                        items: fileType
-                            .map<DropdownMenuItem<String>>((String value) {
-                          return DropdownMenuItem<String>(
-                            value: value,
-                            child: Text(
-                              LocalizedErrors.filterAllOrValue(l10n, value),
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (String? val) {
-                          ref.read(selectedFileTypeState.notifier).state =
-                              val ?? 'All';
-                          MyLibraryDb.instance
-                              .savePreference('filterFileType', val ?? 'All');
-                        },
-                      ),
-                    ),
-                  ),
-                  // Language filter dropdown
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7, right: 7, top: 19),
-                    child: SizedBox(
-                      width: 200,
-                      child: DropdownButtonFormField(
-                        decoration: InputDecoration(
-                          labelText: l10n.filterLanguageLabel,
-                          labelStyle: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                          enabledBorder: const OutlineInputBorder(
-                            borderSide:
-                                BorderSide(color: Colors.grey, width: 2),
-                            borderRadius: BorderRadius.all(Radius.circular(50)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(
-                                color: Theme.of(context).colorScheme.tertiary,
-                                width: 2),
-                            borderRadius:
-                                const BorderRadius.all(Radius.circular(50)),
-                          ),
-                        ),
-                        initialValue: dropdownLanguageValue,
-                        items: languageValues.keys
-                            .toList()
-                            .map<DropdownMenuItem<String>>((String value) {
-                          return DropdownMenuItem<String>(
-                            value: value,
-                            child: Text(
-                              LocalizedErrors.filterLanguage(l10n, value),
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (String? val) {
-                          ref.read(selectedLanguageState.notifier).state =
-                              val ?? 'All';
-                          MyLibraryDb.instance
-                              .savePreference('filterLanguage', val ?? 'All');
-                        },
-                      ),
-                    ),
-                  ),
-                  // Year filter dropdown
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7, right: 7, top: 19),
-                    child: SizedBox(
-                      width: 180,
-                      child: DropdownButtonFormField(
-                        decoration: InputDecoration(
-                          labelText: l10n.filterYearLabel,
-                          labelStyle: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                          enabledBorder: const OutlineInputBorder(
-                            borderSide:
-                                BorderSide(color: Colors.grey, width: 2),
-                            borderRadius: BorderRadius.all(Radius.circular(50)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(
-                                color: Theme.of(context).colorScheme.tertiary,
-                                width: 2),
-                            borderRadius:
-                                const BorderRadius.all(Radius.circular(50)),
-                          ),
-                        ),
-                        initialValue: dropdownYearValue,
-                        items: yearValues
-                            .map<DropdownMenuItem<String>>((String value) {
-                          return DropdownMenuItem<String>(
-                            value: value,
-                            child: Text(
-                              LocalizedErrors.filterAllOrValue(l10n, value),
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (String? val) {
-                          ref.read(selectedYearState.notifier).state =
-                              val ?? 'All';
-                          MyLibraryDb.instance
-                              .savePreference('filterYear', val ?? 'All');
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ],
@@ -607,15 +578,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
 // ====================================================================
 // ADVANCED SEARCH PANEL
-// Expandable metadata filters: author and publisher refine the plain
-// text query into field-specific terms every provider understands.
 // ====================================================================
 
 class _AdvancedSearchPanel extends ConsumerStatefulWidget {
   const _AdvancedSearchPanel({required this.controller});
 
-  /// The main search field's controller, kept for future synergy
-  /// between the plain query and the metadata fields.
   final TextEditingController controller;
 
   @override
@@ -644,97 +611,77 @@ class _AdvancedSearchPanelState extends ConsumerState<_AdvancedSearchPanel> {
     super.dispose();
   }
 
-  InputDecoration _decoration(String label) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.bold,
-        color: Theme.of(context).colorScheme.secondary,
-      ),
-      enabledBorder: const OutlineInputBorder(
-        borderSide: BorderSide(color: Colors.grey, width: 2),
-        borderRadius: BorderRadius.all(Radius.circular(50)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderSide:
-            BorderSide(color: Theme.of(context).colorScheme.tertiary, width: 2),
-        borderRadius: const BorderRadius.all(Radius.circular(50)),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final hasActiveFields = ref.watch(searchAuthorProvider).isNotEmpty ||
         ref.watch(searchPublisherProvider).isNotEmpty;
 
-    return Padding(
-      padding: const EdgeInsets.only(left: 7, right: 7, top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Toggle row
-          Row(
-            children: [
-              TextButton.icon(
-                onPressed: () => setState(() => _expanded = !_expanded),
-                icon: Icon(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Row(
+              children: [
+                Icon(
                   _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 18,
-                  color: Theme.of(context).colorScheme.secondary,
+                  size: 20,
+                  color: scheme.primary,
                 ),
-                label: Text(
-                  AppLocalizations.of(context).advancedSearch,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.secondary,
-                  ),
-                ),
-              ),
-              if (hasActiveFields)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Icon(
-                    Icons.filter_alt,
-                    size: 14,
-                    color: Theme.of(context).colorScheme.tertiary,
+                const SizedBox(width: 6),
+                Text(
+                  l10n.advancedSearch,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-            ],
-          ),
-          if (_expanded)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 4),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _authorController,
-                    decoration:
-                        _decoration(AppLocalizations.of(context).author),
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.bold),
-                    onChanged: (value) => ref
-                        .read(searchAuthorProvider.notifier)
-                        .state = value.trim(),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _publisherController,
-                    decoration:
-                        _decoration(AppLocalizations.of(context).publisher),
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.bold),
-                    onChanged: (value) => ref
-                        .read(searchPublisherProvider.notifier)
-                        .state = value.trim(),
-                  ),
+                if (hasActiveFields) ...[
+                  const SizedBox(width: 6),
+                  Icon(Icons.filter_alt, size: 15, color: scheme.primary),
                 ],
-              ),
+              ],
             ),
-        ],
-      ),
+          ),
+        ),
+        if (_expanded)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _authorController,
+                  decoration: InputDecoration(
+                    labelText: l10n.author,
+                    isDense: true,
+                  ),
+                  style: theme.textTheme.bodyMedium,
+                  onChanged: (value) => ref
+                      .read(searchAuthorProvider.notifier)
+                      .state = value.trim(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _publisherController,
+                  decoration: InputDecoration(
+                    labelText: l10n.publisher,
+                    isDense: true,
+                  ),
+                  style: theme.textTheme.bodyMedium,
+                  onChanged: (value) => ref
+                      .read(searchPublisherProvider.notifier)
+                      .state = value.trim(),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

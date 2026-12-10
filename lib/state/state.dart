@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/account/zlib_account_service.dart';
+import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
 import 'package:openlib/services/annas_archieve.dart';
@@ -126,8 +127,11 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
             Brightness.dark;
       }
       SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
-          systemNavigationBarColor:
-              isDark ? Colors.black : Colors.grey.shade200));
+        systemNavigationBarColor:
+            isDark ? const Color(0xFF1A1C20) : const Color(0xFFF0F4F8),
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ));
     }
   }
 
@@ -158,11 +162,11 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
 
 final selectedIndexProvider = StateProvider<int>((ref) => 0);
 final homePageSelectedIndexProvider = StateProvider<int>((ref) => 0);
+final rankingsSelectedIndexProvider = StateProvider<int>((ref) => 0);
 final themeModeProvider =
     StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
   return ThemeModeNotifier(ThemeMode.light);
 });
-final fontSizeScaleProvider = StateProvider<double>((ref) => 1.0);
 
 /// App language override: null follows the system locale; a value
 /// pins the app to that locale. Persisted as the 'locale' preference.
@@ -188,7 +192,6 @@ final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => false);
 final einkModeProvider = StateProvider<bool>((ref) => false);
 final reduceAnimationsProvider = StateProvider<bool>((ref) => false);
 final einkHideCoversProvider = StateProvider<bool>((ref) => true);
-final volumeKeyPagingProvider = StateProvider<bool>((ref) => false);
 final deviceTotalRamBytesProvider = StateProvider<int?>((ref) => null);
 
 // Z-Library account & quota state
@@ -302,11 +305,46 @@ final activeDownloadsProvider =
   return manager.downloadsStream;
 });
 
+/// Bumped whenever mirror catalogues, probes, or custom nodes change.
+final mirrorStatusRevisionProvider = StateProvider<int>((ref) => 0);
+
 /// Mirrors of one service (SLUM reading + the user's enable choice), as
 /// shown in Settings > Mirrors.
 final serviceInstancesProvider =
     FutureProvider.family<List<InstanceView>, MirrorService>((ref, service) {
   return ref.watch(instanceManagerProvider).instances(service);
+});
+
+/// Non-network summary of a provider's mirror/endpoint status for Settings.
+final providerMirrorSummaryProvider = FutureProvider.family<
+    ProviderMirrorSummary, SearchProviderId>((ref, id) async {
+  ref.watch(mirrorStatusRevisionProvider);
+  final manager = ref.watch(instanceManagerProvider);
+  switch (id) {
+    case SearchProviderId.annasArchive:
+      final views = await manager.cachedInstances(MirrorService.annasArchive);
+      return ProviderMirrorSummary.fromInstances(id, views);
+    case SearchProviderId.libgen:
+      final views = await manager.cachedInstances(MirrorService.libgen);
+      return ProviderMirrorSummary.fromInstances(id, views);
+    case SearchProviderId.zlibrary:
+      final views = await manager.cachedInstances(MirrorService.zlibrary);
+      return ProviderMirrorSummary.fromInstances(id, views);
+    case SearchProviderId.haodoo:
+      const host = 'www.haodoo.net';
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor('haodoo'),
+      );
+    case SearchProviderId.kgbook:
+      const host = 'kgbook.com';
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor('kgbook'),
+      );
+  }
 });
 
 /// The Anna's Archive base URL the "open in site" button uses, or null

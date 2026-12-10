@@ -1156,12 +1156,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get einkHideCoversSubtitle => '以纯文字高对比排版显示，大幅减少残影与刷新闪烁';
 
   @override
-  String get volumeKeyPagingTitle => '音量键翻页';
-
-  @override
-  String get volumeKeyPagingSubtitle => '在搜索结果列表与详情页启用实体音量键翻页';
-
-  @override
   String einkPageIndicator(int current, int total) {
     return '第 $current / $total 页';
   }
@@ -1303,4 +1297,81 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get downloadWaitInBackground => '后台等待';
+
+  @override
+  String get navRankings => '榜单';
+
+  @override
+  String get edit => '编辑';
+
+  @override
+  String get mirrorTestButton => '测试';
+
+  @override
+  String get mirrorTestTitle => '镜像测试与节点';
+
+  @override
+  String get sourceDisabledLabel => '已停用';
+
+  @override
+  String get mirrorStatusReady => '可用';
+
+  @override
+  String get mirrorStatusOnline => '在线';
+
+  @override
+  String get mirrorStatusUntested => '待测速';
+
+  @override
+  String get mirrorStatusRestricted => '不可用';
+
+  @override
+  String mirrorSummaryReachable(int reachable, int total, int latency) {
+    return '$reachable/$total 个镜像可用 · ${latency}ms';
+  }
+
+  @override
+  String mirrorSummaryReachableNoLatency(int reachable, int total) {
+    return '$reachable/$total 个镜像可用';
+  }
+
+  @override
+  String mirrorSummaryChallenge(int count, int total) {
+    return '$count/$total 个节点需人机验证';
+  }
+
+  @override
+  String mirrorSummaryOnline(int count, int total) {
+    return '$count/$total 个节点在线';
+  }
+
+  @override
+  String directSiteReachable(String host, int latency) {
+    return '直连 · $host · ${latency}ms';
+  }
+
+  @override
+  String directSiteUntested(String host) {
+    return '直连站点 · $host';
+  }
+
+  @override
+  String directSiteUnreachable(String host) {
+    return '直连异常 · $host';
+  }
+
+  @override
+  String get directSourcesSection => '直连中文书源';
+
+  @override
+  String get searchFiltersTitle => '检索筛选';
+
+  @override
+  String get accountAndDownloadsSection => '账号与下载';
+
+  @override
+  String get descriptionHeading => '简介';
+
+  @override
+  String get runSpeedTest => '开始测速';
 }

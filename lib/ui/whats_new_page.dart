@@ -2,8 +2,8 @@
 import 'package:flutter/material.dart';
 
 // Package imports:
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
@@ -12,20 +12,12 @@ import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/update_checker.dart';
 
-/// Shown once after an app upgrade (not on first install): what's
-/// new, plus a tab that offers re-syncing the stored mirror list
-/// with the shipped defaults and re-enabling all search providers.
-///
-/// The features tab prefers the GitHub release description of the
-/// running version (rendered as markdown, matching what the release
-/// page shows) and falls back to short built-in notes offline.
+/// Shown once after an app upgrade (not on first install).
 class WhatsNewPage extends ConsumerStatefulWidget {
-  const WhatsNewPage({super.key, required this.fromVersion, required this.toVersion});
+  const WhatsNewPage(
+      {super.key, required this.fromVersion, required this.toVersion});
 
-  /// Version the user upgraded from ('' when unknown).
   final String fromVersion;
-
-  /// Version now running.
   final String toVersion;
 
   @override
@@ -34,15 +26,12 @@ class WhatsNewPage extends ConsumerStatefulWidget {
 
 class _WhatsNewPageState extends ConsumerState<WhatsNewPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController = TabController(length: 2, vsync: this);
+  late final TabController _tabController =
+      TabController(length: 2, vsync: this);
 
   bool _instancesUpdated = false;
   List<String> _changes = const [];
   bool _updating = false;
-
-  /// GitHub release description of the running version; null until
-  /// fetched, '' when unavailable (offline, rate-limited) - the UI
-  /// then shows the built-in notes instead.
   String? _releaseNotes;
 
   @override
@@ -62,8 +51,6 @@ class _WhatsNewPageState extends ConsumerState<WhatsNewPage>
     setState(() => _updating = true);
     try {
       final result = await InstanceManager().refresh();
-      // Upgraders get every search provider back on: a stale saved
-      // toggle list must not silently hide a new release's sources.
       await SearchManager().enableAllProviders();
       if (mounted) {
         setState(() {
@@ -100,7 +87,7 @@ class _WhatsNewPageState extends ConsumerState<WhatsNewPage>
                   Row(
                     children: [
                       Icon(Icons.upgrade_rounded,
-                          size: 34, color: theme.colorScheme.secondary),
+                          size: 34, color: theme.colorScheme.primary),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -121,8 +108,8 @@ class _WhatsNewPageState extends ConsumerState<WhatsNewPage>
             ),
             TabBar(
               controller: _tabController,
-              labelColor: theme.colorScheme.secondary,
-              indicatorColor: theme.colorScheme.secondary,
+              labelColor: theme.colorScheme.primary,
+              indicatorColor: theme.colorScheme.primary,
               tabs: [
                 Tab(text: l10n.whatsNewTabFeatures),
                 Tab(text: l10n.whatsNewTabSources),
@@ -162,9 +149,6 @@ class _WhatsNewPageState extends ConsumerState<WhatsNewPage>
 class _FeaturesTab extends ConsumerWidget {
   const _FeaturesTab({required this.releaseNotes});
 
-  /// GitHub release description of the running version, '' when it
-  /// could not be fetched (offline, rate-limited) - then the built-in
-  /// notes render instead.
   final String releaseNotes;
 
   @override
@@ -172,9 +156,6 @@ class _FeaturesTab extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
 
-    // The release description is the single source of truth for what
-    // shipped; the built-in list below only covers the gap when it
-    // cannot be loaded.
     if (releaseNotes.isNotEmpty) {
       return Markdown(
         data: releaseNotes,
@@ -188,7 +169,7 @@ class _FeaturesTab extends ConsumerWidget {
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           listBullet: theme.textTheme.bodyMedium
               ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          a: TextStyle(color: theme.colorScheme.secondary),
+          a: TextStyle(color: theme.colorScheme.primary),
         ),
       );
     }
@@ -208,7 +189,7 @@ class _FeaturesTab extends ConsumerWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 22, color: theme.colorScheme.secondary),
+                Icon(icon, size: 22, color: theme.colorScheme.primary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(text,
@@ -245,8 +226,8 @@ class _SourcesTab extends ConsumerWidget {
       padding: const EdgeInsets.all(20),
       children: [
         Text(l10n.whatsNewProvidersHint,
-            style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant)),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
         const SizedBox(height: 16),
         if (updated) ...[
           Row(
@@ -265,8 +246,8 @@ class _SourcesTab extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 28, bottom: 4),
                 child: Text(change,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant)),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               ),
           ],
         ] else

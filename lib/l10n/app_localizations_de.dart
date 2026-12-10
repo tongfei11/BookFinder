@@ -1208,13 +1208,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Schnellerer Bildaufbau ohne Cover-Bitmaps';
 
   @override
-  String get volumeKeyPagingTitle => 'Blättern mit Lautstärketasten';
-
-  @override
-  String get volumeKeyPagingSubtitle =>
-      'Hardware-Lautstärketasten zum Blättern verwenden';
-
-  @override
   String einkPageIndicator(int current, int total) {
     return 'Seite $current / $total';
   }
@@ -1365,4 +1358,81 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get downloadWaitInBackground => 'Wait in background';
+
+  @override
+  String get navRankings => 'Bestenlisten';
+
+  @override
+  String get edit => 'Bearbeiten';
+
+  @override
+  String get mirrorTestButton => 'Testen';
+
+  @override
+  String get mirrorTestTitle => 'Mirror-Test & Knoten';
+
+  @override
+  String get sourceDisabledLabel => 'Deaktiviert';
+
+  @override
+  String get mirrorStatusReady => 'Verfügbar';
+
+  @override
+  String get mirrorStatusOnline => 'Online';
+
+  @override
+  String get mirrorStatusUntested => 'Ungetestet';
+
+  @override
+  String get mirrorStatusRestricted => 'Nicht verfügbar';
+
+  @override
+  String mirrorSummaryReachable(int reachable, int total, int latency) {
+    return '$reachable/$total erreichbar · ${latency}ms';
+  }
+
+  @override
+  String mirrorSummaryReachableNoLatency(int reachable, int total) {
+    return '$reachable/$total erreichbar';
+  }
+
+  @override
+  String mirrorSummaryChallenge(int count, int total) {
+    return '$count/$total Spiegel erfordern Prüfung';
+  }
+
+  @override
+  String mirrorSummaryOnline(int count, int total) {
+    return '$count/$total Spiegel gelistet';
+  }
+
+  @override
+  String directSiteReachable(String host, int latency) {
+    return 'Direkt · $host · ${latency}ms';
+  }
+
+  @override
+  String directSiteUntested(String host) {
+    return 'Direkt · $host';
+  }
+
+  @override
+  String directSiteUnreachable(String host) {
+    return 'Direkt · $host nicht erreichbar';
+  }
+
+  @override
+  String get directSourcesSection => 'Direkte chinesische Quellen';
+
+  @override
+  String get searchFiltersTitle => 'Suchfilter';
+
+  @override
+  String get accountAndDownloadsSection => 'Konto & Downloads';
+
+  @override
+  String get descriptionHeading => 'Beschreibung';
+
+  @override
+  String get runSpeedTest => 'Geschwindigkeitstest';
 }

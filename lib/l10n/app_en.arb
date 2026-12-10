@@ -1601,14 +1601,6 @@
   "@einkHideCoversSubtitle": {
     "description": "Settings switch subtitle for E-Ink cover hiding"
   },
-  "volumeKeyPagingTitle": "Volume Keys Turn Pages",
-  "@volumeKeyPagingTitle": {
-    "description": "Settings switch title enabling volume up/down page turning"
-  },
-  "volumeKeyPagingSubtitle": "Use hardware volume keys to step pages on results and details",
-  "@volumeKeyPagingSubtitle": {
-    "description": "Settings switch subtitle for hardware volume key paging"
-  },
   "einkPageIndicator": "Page {current} / {total}",
   "@einkPageIndicator": {
     "description": "Pagination footer text in E-Ink results view",
@@ -1812,5 +1804,142 @@
   "downloadWaitInBackground": "Wait in background",
   "@downloadWaitInBackground": {
     "description": "Continue the same download queue WebView session in the background"
+  },
+  "navRankings": "Rankings",
+  "@navRankings": {
+    "description": "Bottom navigation label for the rankings and categories tab"
+  },
+  "edit": "Edit",
+  "@edit": {
+    "description": "Action button to toggle editing mode"
+  },
+  "mirrorTestButton": "Test",
+  "@mirrorTestButton": {
+    "description": "Top-right button in Settings to open the mirror test and node page"
+  },
+  "mirrorTestTitle": "Mirror Test & Nodes",
+  "@mirrorTestTitle": {
+    "description": "Title of the mirror testing and node management page"
+  },
+  "sourceDisabledLabel": "Disabled",
+  "@sourceDisabledLabel": {
+    "description": "Status label when a search source is turned off"
+  },
+  "mirrorStatusReady": "Available",
+  "@mirrorStatusReady": {
+    "description": "Short status badge when a source has at least one locally reachable mirror"
+  },
+  "mirrorStatusOnline": "Online",
+  "@mirrorStatusOnline": {
+    "description": "Short status badge when mirrors are listed online without a local probe result"
+  },
+  "mirrorStatusUntested": "Untested",
+  "@mirrorStatusUntested": {
+    "description": "Short status badge when mirror availability has not been probed yet"
+  },
+  "mirrorStatusRestricted": "Unavailable",
+  "@mirrorStatusRestricted": {
+    "description": "Short status badge when no mirrors are currently reachable"
+  },
+  "mirrorSummaryReachable": "{reachable}/{total} reachable · {latency}ms",
+  "@mirrorSummaryReachable": {
+    "description": "Summary of locally reachable mirrors and best latency",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSummaryReachableNoLatency": "{reachable}/{total} reachable",
+  "@mirrorSummaryReachableNoLatency": {
+    "description": "Summary of locally reachable mirrors without latency measurement",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSummaryChallenge": "{count}/{total} mirrors need verification",
+  "@mirrorSummaryChallenge": {
+    "description": "Summary when enabled mirrors currently require anti-bot verification",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSummaryOnline": "{count}/{total} mirrors listed",
+  "@mirrorSummaryOnline": {
+    "description": "Summary of active catalog mirrors before local speed testing",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "directSiteReachable": "Direct · {host} · {latency}ms",
+  "@directSiteReachable": {
+    "description": "Summary for a direct non-mirror source that passed local probing",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "latency": {
+        "type": "int"
+      }
+    }
+  },
+  "directSiteUntested": "Direct · {host}",
+  "@directSiteUntested": {
+    "description": "Summary for a direct non-mirror source before local probing",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "directSiteUnreachable": "Direct · {host} unreachable",
+  "@directSiteUnreachable": {
+    "description": "Summary for a direct non-mirror source that failed local probing",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "directSourcesSection": "Direct Chinese Sources",
+  "@directSourcesSection": {
+    "description": "Section header for direct Chinese ebook sites on the mirror test page"
+  },
+  "searchFiltersTitle": "Search Filters",
+  "@searchFiltersTitle": {
+    "description": "Header for the search filter card"
+  },
+  "accountAndDownloadsSection": "Account & Downloads",
+  "@accountAndDownloadsSection": {
+    "description": "Settings section header covering account, storage, and download behavior"
+  },
+  "descriptionHeading": "Description",
+  "@descriptionHeading": {
+    "description": "Heading above a book's description on the detail page"
+  },
+  "runSpeedTest": "Run Speed Test",
+  "@runSpeedTest": {
+    "description": "Primary action button to run a local connectivity and speed test on all sources"
   }
 }

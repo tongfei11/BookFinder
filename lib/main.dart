@@ -5,60 +5,57 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 
 // Package imports:
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:openlib/ui/components/app_navigation_bar.dart';
-import 'package:openlib/ui/home_page.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/l10n/locale_resolution.dart';
-import 'package:openlib/services/database.dart' show MyLibraryDb;
-import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
-import 'package:openlib/services/webview_challenge_solver.dart';
-import 'package:openlib/services/upgrade_detector.dart';
-import 'package:openlib/ui/mylibrary_page.dart';
-import 'package:openlib/ui/search_page.dart';
-import 'package:openlib/ui/settings_page.dart';
-import 'package:openlib/ui/themes.dart';
-import 'package:openlib/ui/onboarding/onboarding_page.dart';
-import 'package:openlib/ui/challenge_solver_page.dart';
-import 'package:openlib/ui/whats_new_page.dart';
-
-import 'package:openlib/services/files.dart'
-    show moveFilesToAndroidInternalStorage;
+import 'package:openlib/services/database.dart' show MyLibraryDb;
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_notification.dart';
+import 'package:openlib/services/files.dart'
+    show moveFilesToAndroidInternalStorage;
 import 'package:openlib/services/instance_manager.dart';
+import 'package:openlib/services/platform_utils.dart';
+import 'package:openlib/services/upgrade_detector.dart';
+import 'package:openlib/services/webview_challenge_solver.dart';
 import 'package:openlib/state/state.dart'
     show
         ThemeModeNotifier,
-        selectedIndexProvider,
-        installedReadersProvider,
-        themeModeProvider,
-        fontSizeScaleProvider,
-        localeOverrideProvider,
-        openPdfWithExternalAppProvider,
-        openEpubWithExternalAppProvider,
-        showManualDownloadButtonProvider,
         backgroundVerificationProvider,
-        userAgentProvider,
         cookieProvider,
-        donationKeyProvider,
-        selectedTypeState,
-        selectedSortState,
-        selectedFileTypeState,
-        selectedLanguageState,
-        selectedYearState,
-        syncTraditionalSimplifiedProvider,
-        einkModeProvider,
-        reduceAnimationsProvider,
-        einkHideCoversProvider,
-        volumeKeyPagingProvider,
         deviceTotalRamBytesProvider,
+        donationKeyProvider,
+        einkHideCoversProvider,
+        einkModeProvider,
+        installedReadersProvider,
+        localeOverrideProvider,
+        mirrorStatusRevisionProvider,
+        openEpubWithExternalAppProvider,
+        openPdfWithExternalAppProvider,
+        reduceAnimationsProvider,
+        selectedFileTypeState,
+        selectedIndexProvider,
+        selectedLanguageState,
+        selectedSortState,
+        selectedTypeState,
+        selectedYearState,
+        showManualDownloadButtonProvider,
+        syncTraditionalSimplifiedProvider,
+        themeModeProvider,
+        userAgentProvider,
         zlibQuotaProvider;
+import 'package:openlib/ui/challenge_solver_page.dart';
+import 'package:openlib/ui/components/app_navigation_bar.dart';
+import 'package:openlib/ui/home_page.dart';
+import 'package:openlib/ui/onboarding/onboarding_page.dart';
+import 'package:openlib/ui/rankings_page.dart';
+import 'package:openlib/ui/settings_page.dart';
+import 'package:openlib/ui/themes.dart';
+import 'package:openlib/ui/whats_new_page.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,19 +65,6 @@ void main(List<String> args) async {
   await DownloadManager().initialize();
 
   ThemeMode startThemeMode = await ThemeModeNotifier.getInitialTheme();
-
-  double fontSizeScale = 1.0;
-  try {
-    var pref =
-        await dataBase.getPreference('fontSizeScale').catchError((e) => 1.0);
-    if (pref is num) {
-      fontSizeScale = pref.toDouble();
-    } else if (pref is String) {
-      fontSizeScale = double.tryParse(pref) ?? 1.0;
-    }
-  } catch (e) {
-    fontSizeScale = 1.0;
-  }
 
   bool openPdfwithExternalapp = await dataBase
               .getPreference('openPdfwithExternalApp')
@@ -128,10 +112,6 @@ void main(List<String> args) async {
   final hideCoversRaw =
       await dataBase.getPreference('einkHideCovers').catchError((e) => null);
   final bool einkHideCovers = hideCoversRaw == 0 ? false : true;
-
-  final volumePagingRaw =
-      await dataBase.getPreference('volumeKeyPaging').catchError((e) => null);
-  final bool volumeKeyPaging = volumePagingRaw == 1 || volumePagingRaw == true;
 
   DownloadManager().einkThrottleEnabled = einkMode;
 
@@ -225,7 +205,6 @@ void main(List<String> args) async {
       overrides: [
         themeModeProvider
             .overrideWith((ref) => ThemeModeNotifier(startThemeMode)),
-        fontSizeScaleProvider.overrideWith((ref) => fontSizeScale),
         localeOverrideProvider.overrideWith((ref) => startLocale),
         openPdfWithExternalAppProvider
             .overrideWith((ref) => openPdfwithExternalapp),
@@ -249,7 +228,6 @@ void main(List<String> args) async {
         einkModeProvider.overrideWith((ref) => einkMode),
         reduceAnimationsProvider.overrideWith((ref) => reduceAnimations),
         einkHideCoversProvider.overrideWith((ref) => einkHideCovers),
-        volumeKeyPagingProvider.overrideWith((ref) => volumeKeyPaging),
       ],
       child: MyApp(
         onboardingCompleted: onboardingCompleted,
@@ -327,10 +305,8 @@ class MyApp extends ConsumerWidget {
       localeListResolutionCallback: resolveAppLocale,
       locale: ref.watch(localeOverrideProvider),
       builder: (context, child) {
-        final scale = ref.watch(fontSizeScaleProvider);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(scale),
             disableAnimations: effectiveReduceMotion,
           ),
           child: child!,
@@ -364,8 +340,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
     with WidgetsBindingObserver {
   static const List<Widget> _widgetOptions = <Widget>[
     HomePage(),
-    SearchPage(),
-    MyLibraryPage(),
+    RankingsPage(),
     SettingsPage(),
   ];
 
@@ -412,6 +387,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
     if (!mounted) return;
     await InstanceManager().refreshOnStartup();
     if (!mounted) return;
+    ref.read(mirrorStatusRevisionProvider.notifier).state++;
     await ref.read(zlibQuotaProvider.notifier).refresh();
   }
 
@@ -445,22 +421,18 @@ class _MainScreenState extends ConsumerState<MainScreen>
     showDialog(
       context: context,
       builder: (BuildContext context) {
+        final theme = Theme.of(context);
+        final l10n = AppLocalizations.of(context);
         return AlertDialog(
-          title: Text(
-            AppLocalizations.of(context).enableNotifications,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.secondary,
-            ),
+          icon: Icon(
+            Icons.notifications_active_outlined,
+            color: theme.colorScheme.primary,
           ),
+          title: Text(l10n.enableNotifications),
           content: Text(
-            AppLocalizations.of(context).notificationsExplanation,
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context)
-                  .colorScheme
-                  .tertiary
-                  .withValues(alpha: 0.78),
+            l10n.notificationsExplanation,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           actions: [
@@ -469,17 +441,9 @@ class _MainScreenState extends ConsumerState<MainScreen>
                 Navigator.of(context).pop();
                 // Don't mark as asked so we can ask again later
               },
-              child: Text(
-                AppLocalizations.of(context).maybeLater,
-                style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .tertiary
-                      .withValues(alpha: 0.67),
-                ),
-              ),
+              child: Text(l10n.maybeLater),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () async {
                 Navigator.of(context).pop();
                 // Request permission when user clicks Enable
@@ -489,13 +453,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
                 await MyLibraryDb.instance
                     .savePreference('hasAskedNotificationPermission', 1);
               },
-              child: Text(
-                AppLocalizations.of(context).enable,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.secondary,
-                ),
-              ),
+              child: Text(l10n.enable),
             ),
           ],
         );
@@ -505,7 +463,8 @@ class _MainScreenState extends ConsumerState<MainScreen>
 
   @override
   Widget build(BuildContext context) {
-    final selectedIndex = ref.watch(selectedIndexProvider);
+    final selectedIndex =
+        ref.watch(selectedIndexProvider).clamp(0, _widgetOptions.length - 1);
     _visitedTabs.add(selectedIndex);
     return Scaffold(
       body: SafeArea(

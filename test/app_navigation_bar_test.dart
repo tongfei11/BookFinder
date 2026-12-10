@@ -2,20 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/ui/components/app_navigation_bar.dart';
+import 'package:openlib/ui/themes.dart';
 
-double labelOpacity(WidgetTester tester, String label) {
-  var opacity = 1.0;
-  tester.element(find.text(label)).visitAncestorElements((element) {
-    final widget = element.widget;
-    if (widget is Opacity) opacity *= widget.opacity;
-    return true;
-  });
-  return opacity;
-}
-
-Future<void> pumpBar(WidgetTester tester, List<int> selected) async {
+Future<void> pumpBar(
+  WidgetTester tester,
+  List<int> selected, {
+  Locale? locale,
+  ThemeData? theme,
+}) async {
   var index = 0;
   await tester.pumpWidget(MaterialApp(
+    locale: locale,
+    theme: theme ?? lightTheme,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: StatefulBuilder(
@@ -55,49 +53,39 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('keeps the original icon-only inactive tabs and selected label',
+  testWidgets('renders 3 MD3 destinations in English and Chinese with visible labels',
       (tester) async {
     await pumpBar(tester, []);
-    expect(labelOpacity(tester, 'Home'), 1);
-    for (final label in ['Search', 'Download History', 'Settings']) {
-      expect(labelOpacity(tester, label), 0,
-          reason: 'inactive labels stay hidden in the original design');
-    }
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Rankings'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    await pumpBar(tester, [], locale: const Locale('zh'));
+    expect(find.text('首页'), findsOneWidget);
+    expect(find.text('榜单'), findsOneWidget);
+    expect(find.text('设置'), findsOneWidget);
   });
 
-  testWidgets('a second tab tap is accepted while the first pill is animating',
-      (tester) async {
+  testWidgets('tapping destinations updates selection promptly', (tester) async {
     final selected = <int>[];
     await pumpBar(tester, selected);
-    await tester.tap(find.byIcon(Icons.search).last);
+    await tester.tap(find.text('Rankings'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 40));
-    await tester.tap(find.byIcon(Icons.settings).last);
-    await tester.pump();
-    expect(selected, [1, 3],
-        reason: 'animation must never lock out a subsequent navigation tap');
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(labelOpacity(tester, 'Settings'), 1);
-    expect(labelOpacity(tester, 'Search'), 0);
-    expect(labelOpacity(tester, 'Home'), 0);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(selected, [1, 2]);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('label reveal progresses smoothly and finishes within 200 ms',
+  testWidgets('E-Ink theme adds top monochrome border without ripples',
       (tester) async {
-    await pumpBar(tester, []);
-    await tester.tap(find.byIcon(Icons.search).last);
-    await tester.pump();
-    final opacities = <double>[];
-    for (var frame = 0; frame < 5; frame++) {
-      await tester.pump(const Duration(milliseconds: 40));
-      opacities.add(labelOpacity(tester, 'Search'));
-    }
-    expect(opacities.first, greaterThan(0));
-    expect(opacities.first, lessThan(1));
-    for (var i = 1; i < opacities.length; i++) {
-      expect(opacities[i], greaterThanOrEqualTo(opacities[i - 1]));
-    }
-    expect(opacities.last, 1);
+    await pumpBar(tester, [], theme: einkTheme);
+    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(navBar.animationDuration, Duration.zero);
+    expect(find.byType(DecoratedBox), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 }

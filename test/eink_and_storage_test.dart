@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -269,7 +268,7 @@ void main() {
   });
 
   testWidgets(
-      'ResultPage E-Ink pagination steps with buttons and hardware volume keys',
+      'ResultPage E-Ink pagination steps with Prev/Next buttons',
       (tester) async {
     tester.view.physicalSize = const Size(400, 720);
     tester.view.devicePixelRatio = 1;
@@ -293,7 +292,6 @@ void main() {
           einkModeProvider.overrideWith((ref) => true),
           einkHideCoversProvider.overrideWith((ref) => true),
           reduceAnimationsProvider.overrideWith((ref) => true),
-          volumeKeyPagingProvider.overrideWith((ref) => true),
           checkIdExists.overrideWith((ref, id) async => false),
           searchStreamProvider.overrideWith(
             (ref, key) => Stream.value(SearchStreamUpdate(
@@ -323,15 +321,9 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Page 2 /'), findsOneWidget);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.audioVolumeDown);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.audioVolumeDown);
+    await tester.tap(find.byKey(const Key('eink-prev-page')));
     await tester.pump();
-    expect(find.textContaining('Page 3 /'), findsOneWidget);
-
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.audioVolumeUp);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.audioVolumeUp);
-    await tester.pump();
-    expect(find.textContaining('Page 2 /'), findsOneWidget);
+    expect(find.textContaining('Page 1 /'), findsOneWidget);
   });
 
   testWidgets('QuotaStatusCapsule renders guest, quota, exhausted, and cooldown',

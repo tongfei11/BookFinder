@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:openlib/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/reader_apps.dart';
 import 'package:openlib/state/state.dart'
     show
@@ -69,7 +69,9 @@ class _ReaderAppSettingState extends ConsumerState<ReaderAppSetting> {
                   : installed.isLoading
                       ? l10n.readerListLoading
                       : l10n.readerOpenHint,
-              border: const OutlineInputBorder(),
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             ),
             items: [
               for (final choice in choices)
