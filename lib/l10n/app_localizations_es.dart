@@ -60,7 +60,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automaticSource => 'Automático (fuentes activadas)';
 
   @override
-  String get appTitle => 'OpenlibExtended';
+  String get appTitle => 'BookFinder';
 
   @override
   String get navHome => 'Inicio';

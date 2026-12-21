@@ -31,7 +31,6 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        resourceConfigurations += ["en", "zh", "de", "es", "fr", "ru"]
     }
 
     dependenciesInfo {
@@ -76,13 +75,28 @@ android {
         }
     }
 
-    packaging {
-        jniLibs {
-            excludes += [
-                "lib/armeabi-v7a/**",
-                "lib/x86/**",
-                "lib/x86_64/**"
-            ]
+    // Only strip non-requested ABIs when `-Ptarget-platform` is explicitly set
+    // (e.g. `flutter build apk --release --target-platform android-arm64` for
+    // arm64-only test builds). Unset target-platform (default release /
+    // `--split-per-abi` / AAB) keeps all ABIs intact for formal releases.
+    def requestedPlatforms = project.hasProperty('target-platform')
+        ? project.property('target-platform').toString().split(',').collect { it.trim() }
+        : []
+    if (!requestedPlatforms.isEmpty()) {
+        def platformAbiMap = [
+            'android-arm'  : 'armeabi-v7a',
+            'android-arm64': 'arm64-v8a',
+            'android-x86'  : 'x86',
+            'android-x64'  : 'x86_64',
+        ]
+        def keptAbis = requestedPlatforms.collect { platformAbiMap[it] }.findAll { it != null } as Set
+        def excludedAbis = (platformAbiMap.values() as Set) - keptAbis
+        if (!excludedAbis.isEmpty()) {
+            packaging {
+                jniLibs {
+                    excludes += excludedAbis.collect { "lib/${it}/**" }
+                }
+            }
         }
     }
 

@@ -39,14 +39,23 @@ void main() {
       expect(gradle, isNot(matches(RegExp(r'\bdebug\s*\{'))));
     });
 
-    test('resourceConfigurations strips unused AndroidX locales', () {
-      expect(gradle, contains('resourceConfigurations'));
+    test('does not strip Chinese Android resource locales', () {
+      expect(gradle, isNot(contains('resourceConfigurations')));
+      expect(
+        File('android/app/src/main/res/values-zh-rCN/strings.xml').existsSync(),
+        isTrue,
+      );
+      expect(
+        File('android/app/src/main/res/values-zh-rTW/strings.xml').existsSync(),
+        isTrue,
+      );
     });
 
-    test('packaging excludes non-arm64 native libs', () {
+    test('packaging gates ABI exclusions on target-platform', () {
+      expect(gradle, contains("project.hasProperty('target-platform')"));
       expect(gradle, contains('jniLibs'));
-      expect(gradle, contains('lib/armeabi-v7a/**'));
-      expect(gradle, contains('lib/x86_64/**'));
+      expect(gradle, isNot(contains('"lib/armeabi-v7a/**"')));
+      expect(gradle, isNot(contains('"lib/x86_64/**"')));
     });
 
     test('ABI splits produce no hardcoded gradle splits block', () {

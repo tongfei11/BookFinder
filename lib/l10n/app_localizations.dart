@@ -199,7 +199,7 @@ abstract class AppLocalizations {
   /// Application name shown in the app bar and about page
   ///
   /// In en, this message translates to:
-  /// **'OpenlibExtended'**
+  /// **'BookFinder'**
   String get appTitle;
 
   /// Bottom navigation label

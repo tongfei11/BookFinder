@@ -17,6 +17,8 @@ import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
 import 'package:openlib/core/book_models.dart';
+import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/l10n/locale_resolution.dart';
 import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/reader_apps.dart';
@@ -377,7 +379,10 @@ final trendingBooksForLocaleProvider =
 final getTrendingBooks = FutureProvider<List<TrendingBookData>>((ref) async {
   final overrideLocale = ref.watch(localeOverrideProvider);
   final langCode = overrideLocale?.languageCode ??
-      ui.PlatformDispatcher.instance.locale.languageCode;
+      resolveAppLocale(
+        ui.PlatformDispatcher.instance.locales,
+        AppLocalizations.supportedLocales,
+      ).languageCode;
   return ref.watch(trendingBooksForLocaleProvider(langCode).future);
 });
 

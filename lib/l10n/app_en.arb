@@ -65,7 +65,7 @@
     "description": "Search enabled catalogs in their automatic fallback order"
   },
   "@@locale": "en",
-  "appTitle": "OpenlibExtended",
+  "appTitle": "BookFinder",
   "@appTitle": {
     "description": "Application name shown in the app bar and about page"
   },
