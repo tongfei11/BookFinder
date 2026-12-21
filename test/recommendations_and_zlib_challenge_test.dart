@@ -1,0 +1,642 @@
+// Tests for Z-Library mirror probing (redirect path preservation, 503 PoW /
+// 403 CF challengeSolvable status, 517 fallback ordering, WebView search
+// fallback) and locale-aware home recommendations / GoodReads parser fixes.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
+import 'package:openlib/services/challenge_html_cache.dart';
+import 'package:openlib/services/goodreads.dart';
+import 'package:openlib/services/instance_manager.dart';
+import 'package:openlib/services/preference_store.dart';
+import 'package:openlib/services/search_manager.dart';
+import 'package:openlib/services/slum_catalogue.dart';
+import 'package:openlib/services/webview_challenge_solver.dart';
+
+void main() {
+  group('MirrorProber Z-Library challenge & redirect fixes', () {
+    test(
+        '301 redirect dropping /eapi/info/domains re-targets domains endpoint on destination host',
+        () async {
+      final destServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final redirServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(destServer.close);
+      addTearDown(redirServer.close);
+
+      destServer.listen((req) async {
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({
+              'success': 1,
+              'domains': ['dest.zlib.example'],
+            }));
+        } else {
+          req.response.statusCode = 503;
+          req.response.write('should have targeted /eapi/info/domains');
+        }
+        await req.response.close();
+      });
+
+      redirServer.listen((req) async {
+        req.response.statusCode = 301;
+        req.response.headers.set('location', 'http://127.0.0.1:${destServer.port}/');
+        await req.response.close();
+      });
+
+      final prober = MirrorProber();
+      final result =
+          await prober.probeZlibrary('http://127.0.0.1:${redirServer.port}');
+      expect(result.reachable, isTrue);
+      expect(result.status, ProbeStatus.reachable);
+      expect(result.finalOrigin, 'http://127.0.0.1:${destServer.port}');
+      expect(result.discoveredDomains, ['dest.zlib.example']);
+    });
+
+    test('503 DiamWall PoW and 403 Cloudflare classify as challengeSolvable (not unreachable)',
+        () async {
+      final powServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final cfServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(powServer.close);
+      addTearDown(cfServer.close);
+
+      powServer.listen((req) async {
+        req.response
+          ..statusCode = 503
+          ..headers.contentType = ContentType.html
+          ..write(
+            "<html><title>Checking your browser ...</title><script>'FBEE0EB6D4BE4A49439FD08D04A15A0230FD7365','c_token='</script></html>",
+          );
+        await req.response.close();
+      });
+
+      cfServer.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('<html><title>Just a moment...</title></html>');
+        await req.response.close();
+      });
+
+      final prober = MirrorProber();
+      final powRes =
+          await prober.probeZlibrary('http://127.0.0.1:${powServer.port}');
+      expect(powRes.status, ProbeStatus.challengeSolvable);
+      expect(powRes.needsChallenge, isTrue);
+      expect(powRes.isUnreachableLocally, isFalse);
+
+      final cfRes =
+          await prober.probeZlibrary('http://127.0.0.1:${cfServer.port}');
+      expect(cfRes.status, ProbeStatus.challengeSolvable);
+      expect(cfRes.needsChallenge, isTrue);
+      expect(cfRes.isUnreachableLocally, isFalse);
+    });
+  });
+
+  group('InstanceManager challenge & 517 ordering', () {
+    test(
+        'ranks reachable ahead of challengeSolvable and uses 517 only as last-resort WebView fallback',
+        () async {
+      final slum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final fastProtected = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final cfGate = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final firewall517 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(slum.close);
+      addTearDown(fastProtected.close);
+      addTearDown(cfGate.close);
+      addTearDown(firewall517.close);
+
+      fastProtected.listen((req) async {
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'success': 1, 'domains': ['fast.example']}));
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      cfGate.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('Just a moment');
+        await req.response.close();
+      });
+
+      firewall517.listen((req) async {
+        req.response
+          ..statusCode = 517
+          ..write('Access Denied | DiamWall');
+        await req.response.close();
+      });
+
+      slum.listen((req) async {
+        if (req.uri.path == '/zlibrary.html') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write('''
+<div class="card" id="z.cf">
+  <a class="card-title" href="http://127.0.0.1:${cfGate.port}">http://127.0.0.1:${cfGate.port}</a>
+  <span class="status-badge protected">protected</span>
+  <div><strong>Protected Site</strong><span>Cloudflare</span></div>
+</div>
+<div class="card" id="z.fast">
+  <a class="card-title" href="http://127.0.0.1:${fastProtected.port}">http://127.0.0.1:${fastProtected.port}</a>
+  <span class="status-badge protected">protected</span>
+  <div><strong>Protected Site</strong><span>Cloudflare</span></div>
+</div>
+<div class="card" id="z.fw">
+  <a class="card-title" href="http://127.0.0.1:${firewall517.port}">http://127.0.0.1:${firewall517.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+''');
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      final manager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slum.port}'),
+        store: MemoryPreferenceStore(),
+      );
+
+      await manager.probeService(MirrorService.zlibrary);
+      final urls = await manager.enabledUrls(MirrorService.zlibrary);
+
+      expect(urls, [
+        'http://127.0.0.1:${fastProtected.port}',
+        'http://127.0.0.1:${cfGate.port}',
+      ]);
+
+      // Verify sole 517 fallback behavior when no healthier mirror exists.
+      final fwSlum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(fwSlum.close);
+      fwSlum.listen((req) async {
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write(req.uri.path == '/zlibrary.html'
+              ? '<div class="card" id="z.fw"><a class="card-title" href="http://127.0.0.1:${firewall517.port}">http://127.0.0.1:${firewall517.port}</a><span class="status-badge protected">protected</span></div>'
+              : '');
+        await req.response.close();
+      });
+      final fwOnlyManager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${fwSlum.port}'),
+        store: MemoryPreferenceStore(),
+      );
+      await fwOnlyManager.probeService(MirrorService.zlibrary);
+      expect(
+        await fwOnlyManager.enabledUrls(MirrorService.zlibrary, headlessOnly: false),
+        ['http://127.0.0.1:${firewall517.port}'],
+      );
+      expect(
+        await fwOnlyManager.enabledUrls(MirrorService.zlibrary, headlessOnly: true),
+        isEmpty,
+      );
+    });
+  });
+
+  test('ZlibraryProvider.search falls back to WebviewChallengeSolver on 403/517',
+      () async {
+    final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+    final prevGui = WebviewChallengeSolver.guiEnabled;
+    final prevFallback = WebviewChallengeSolver.visibleSolverFallback;
+    addTearDown(() {
+      WebviewChallengeSolver.overrideIsMobile = prevOverride;
+      WebviewChallengeSolver.guiEnabled = prevGui;
+      WebviewChallengeSolver.visibleSolverFallback = prevFallback;
+      ChallengeHtmlCache.clear();
+    });
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen((req) async {
+      req.response
+        ..statusCode = 403
+        ..headers.set('cf-mitigated', 'challenge')
+        ..write('<html><title>Just a moment...</title></html>');
+      await req.response.close();
+    });
+
+    WebviewChallengeSolver.overrideIsMobile = true;
+    WebviewChallengeSolver.guiEnabled = false;
+    final requestedUrls = <String>[];
+    WebviewChallengeSolver.visibleSolverFallback = (url) async {
+      requestedUrls.add(url);
+      final padding = '<!-- ${'x' * 1100} -->';
+      return '''
+<html><body>
+  $padding
+  <z-bookcard href="/book/99/dune.html" extension="EPUB" filesize="2.1 MB" year="1965" language="English">
+    <div slot="title">Dune</div>
+    <div slot="author">Frank Herbert</div>
+  </z-bookcard>
+</body></html>
+''';
+    };
+
+    final provider = ZlibraryProvider(mirrors: ['http://127.0.0.1:${server.port}']);
+    final books = await provider.search(
+      const SearchQuery(text: 'Dune WebView Fallback'),
+    );
+
+    expect(requestedUrls, hasLength(1));
+    expect(books, hasLength(1));
+    expect(books.single.title, 'Dune');
+    expect(books.single.author, 'Frank Herbert');
+  });
+
+  group('Locale recommendations & GoodReads parser fixes', () {
+    test('cleanBookSearchTitle trims promotional chart suffixes cleanly', () {
+      expect(
+        cleanBookSearchTitle('不理想的妻子（唐嫣主演《此刻的生活》影视原著）'),
+        '不理想的妻子',
+      );
+      expect(cleanBookSearchTitle('三体全集（全三册）'), '三体全集');
+      expect(cleanBookSearchTitle('活着'), '活着');
+    });
+
+    test('parseWeReadBookList and parseDoubanCollection parse domestic feeds', () {
+      final weread = parseWeReadBookList({
+        'books': [
+          {
+            'bookInfo': {
+              'title': '三体全集（全三册）',
+              'author': '刘慈欣',
+              'cover': 'https://cdn.weread.qq.com/cover/santi.jpg',
+            },
+          },
+        ],
+      });
+      expect(weread, hasLength(1));
+      expect(weread.single.title, '三体全集（全三册）');
+      expect(weread.single.searchQuery, '三体全集');
+      expect(weread.single.author, '刘慈欣');
+      expect(weread.single.coverHeaders?['User-Agent'], contains('Mozilla/'));
+
+      final douban = parseDoubanCollection({
+        'subject_collection_items': [
+          {
+            'title': '活着',
+            'info': '余华 / 作家出版社 / 2012-8',
+            'cover': {'url': 'http://img9.doubanio.com/view/subject/l/public/s1.jpg'},
+          },
+        ],
+      });
+      expect(douban, hasLength(1));
+      expect(douban.single.title, '活着');
+      expect(douban.single.author, '余华');
+      expect(douban.single.thumbnail,
+          'https://img9.doubanio.com/view/subject/l/public/s1.jpg');
+      expect(douban.single.coverHeaders?['Referer'], 'https://book.douban.com/');
+      expect(douban.single.coverHeaders?['User-Agent'], contains('Mozilla/'));
+
+      final ol = parseOpenLibraryTrendingJson({
+        'works': [
+          {
+            'title': 'Atomic Habits',
+            'author_name': ['James Clear'],
+            'cover_i': 12539702,
+          },
+        ],
+      });
+      expect(ol, hasLength(1));
+      expect(
+        ol.single.thumbnail,
+        'https://covers.openlibrary.org/b/id/12539702-M.jpg',
+      );
+    });
+
+    test('SubCategoriesTypeList extracts GoodReads listImgs without selector bugs',
+        () {
+      const html = '''
+<div class="listImgs">
+  <a href="/book/show/44767458-dune">
+    <img title="Dune" src="https://i.gr-assets.com/images/S/compressed.photo._SY75_.jpg" />
+  </a>
+</div>
+''';
+      final parsed = SubCategoriesTypeList().parseHtml(html);
+      expect(parsed, hasLength(1));
+      expect(parsed.single.title, 'Dune');
+      expect(parsed.single.link, '/book/show/44767458-dune');
+      expect(parsed.single.thumbnail, contains('._SY225_.'));
+    });
+  });
+
+  group('Manual WebView challenge solving', () {
+    test('WebviewChallengeSolver.isChallengePage detects DiamWall 517 pages', () {
+      expect(
+        WebviewChallengeSolver.isChallengePage(
+          title: 'Access Denied | DiamWall',
+          bodySnippet: '',
+        ),
+        isTrue,
+      );
+      expect(
+        WebviewChallengeSolver.isChallengePage(
+          title: 'Blocked',
+          bodySnippet:
+              'Our system has detected unusual traffic from your computer network.',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+        'InstanceManager.markManualVerified promotes 517/circuit-broken mirror to top reachable priority',
+        () async {
+      final slum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final slowReachable = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final firewall517 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(slum.close);
+      addTearDown(slowReachable.close);
+      addTearDown(firewall517.close);
+
+      slowReachable.listen((req) async {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'success': 1, 'domains': ['slow.example']}));
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      firewall517.listen((req) async {
+        req.response
+          ..statusCode = 517
+          ..write('Access Denied | DiamWall');
+        await req.response.close();
+      });
+
+      slum.listen((req) async {
+        if (req.uri.path == '/zlibrary.html') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write('''
+<div class="card" id="z.slow">
+  <a class="card-title" href="http://127.0.0.1:${slowReachable.port}">http://127.0.0.1:${slowReachable.port}</a>
+  <span class="status-badge up">up</span>
+</div>
+<div class="card" id="z.fw">
+  <a class="card-title" href="http://127.0.0.1:${firewall517.port}">http://127.0.0.1:${firewall517.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+''');
+        } else {
+          req.response.statusCode = 200;
+        }
+        await req.response.close();
+      });
+
+      final manager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slum.port}'),
+        store: MemoryPreferenceStore(),
+      );
+
+      await manager.probeService(MirrorService.zlibrary);
+      final fwUrl = 'http://127.0.0.1:${firewall517.port}';
+      final slowUrl = 'http://127.0.0.1:${slowReachable.port}';
+      final fwHost = '127.0.0.1:${firewall517.port}';
+
+      expect(
+        manager.probeResultFor(MirrorService.zlibrary, fwUrl)?.status,
+        ProbeStatus.diamWall,
+      );
+      expect(await manager.enabledUrls(MirrorService.zlibrary), [slowUrl]);
+
+      // Trip the circuit breaker on the 517 mirror as well.
+      for (var i = 0; i < 3; i++) {
+        manager.circuitBreaker.recordFailure(MirrorService.zlibrary, fwHost);
+      }
+      expect(
+        manager.circuitBreaker.isOpen(MirrorService.zlibrary, fwHost),
+        isTrue,
+      );
+
+      manager.markManualVerified(MirrorService.zlibrary, fwUrl);
+
+      final verified = manager.probeResultFor(MirrorService.zlibrary, fwUrl);
+      expect(verified?.status, ProbeStatus.reachable);
+      expect(verified?.reachable, isTrue);
+      expect(
+        manager.circuitBreaker.isOpen(MirrorService.zlibrary, fwHost),
+        isFalse,
+      );
+      expect(
+        await manager.enabledUrls(MirrorService.zlibrary),
+        [fwUrl, slowUrl],
+      );
+    });
+  });
+
+  group('Fanqie Novel categories', () {
+    test('chineseCategories exposes male, female, and finished Fanqie charts',
+        () {
+      final tags = chineseCategories.map((c) => c.tag).toList();
+      expect(tags, containsAll([
+        'fanqie:male_hot',
+        'fanqie:female_hot',
+        'fanqie:finished_hot',
+      ]));
+    });
+
+    test('parseFanqieLibraryBookIds upgrades http covers and extracts ids', () {
+      final entries = parseFanqieLibraryBookIds({
+        'code': 0,
+        'data': {
+          'book_list': [
+            {
+              'book_id': '7665193065501445145',
+              'book_name': '\uE522\uE42B\uE4C4',
+              'thumb_url': 'http://p3-reading-sign.fqnovelpic.com/a.jpg',
+            },
+            {
+              'bookId': '7617740782291651646',
+              'thumbUrl': 'https://p3-reading-sign.fqnovelpic.com/b.jpg',
+            },
+          ],
+        },
+      });
+      expect(entries, hasLength(2));
+      expect(entries[0].bookId, '7665193065501445145');
+      expect(entries[0].cover, 'https://p3-reading-sign.fqnovelpic.com/a.jpg');
+      expect(entries[1].bookId, '7617740782291651646');
+      expect(entries[1].cover, 'https://p3-reading-sign.fqnovelpic.com/b.jpg');
+    });
+
+    test(
+        'parseFanqieBookPageMeta strips suffixes cleanly and rejects PUA/generic titles',
+        () {
+      const normalHtml = '''
+<html><head>
+<title>星际_重燃完整版在线免费阅读_星际_重燃小说_番茄小说官网</title>
+</head><body>
+<span class="author-name-text">天蚕土豆</span>
+</body></html>
+''';
+      final normal = parseFanqieBookPageMeta(normalHtml);
+      expect(normal, isNotNull);
+      expect(normal!.title, '星际_重燃');
+      expect(normal.author, '天蚕土豆');
+
+      const genericHtml =
+          '<html><head><title>番茄小说官网</title></head><body></body></html>';
+      expect(parseFanqieBookPageMeta(genericHtml), isNull);
+
+      const rankHtml =
+          '<html><head><title>小说排行榜_番茄小说官网</title></head><body></body></html>';
+      expect(parseFanqieBookPageMeta(rankHtml), isNull);
+
+      const puaHtml = '''
+<html><head>
+<title>伪\uE4C2完整版在线免费阅读_番茄小说官网</title>
+</head><body></body></html>
+''';
+      expect(parseFanqieBookPageMeta(puaHtml), isNull);
+    });
+
+    test(
+        'fetchCategoryForTag resolves fanqie:male_hot preserving order & skipping failed pages while fetchTrendingForLanguage avoids fanqienovel.com',
+        () async {
+      final requestedUris = <Uri>[];
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requestedUris.add(options.uri);
+              final u = options.uri.toString();
+              if (u.contains('/api/author/library/book_list/v0/')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'code': 0,
+                    'data': {
+                      'book_list': [
+                        {
+                          'book_id': '101',
+                          'book_name': '\uE001',
+                          'thumb_url': 'http://img.fqnovel.com/101.jpg',
+                        },
+                        {
+                          'book_id': '102',
+                          'book_name': '\uE002',
+                          'thumb_url': 'http://img.fqnovel.com/102.jpg',
+                        },
+                        {
+                          'book_id': '103',
+                          'book_name': '\uE003',
+                          'thumb_url': 'https://img.fqnovel.com/103.jpg',
+                        },
+                      ],
+                    },
+                  }),
+                ));
+                return;
+              }
+              if (u.endsWith('/page/101')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data:
+                      '<title>神通者完整版在线免费阅读_神通者小说_番茄小说官网</title><span class="author-name-text">天蚕土豆</span>',
+                ));
+                return;
+              }
+              if (u.endsWith('/page/102')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 500,
+                  data: 'error',
+                ));
+                return;
+              }
+              if (u.endsWith('/page/103')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data:
+                      '<title>深空彼岸（精校版）完整版在线免费阅读_番茄小说官网</title><span class="author-name-text">辰东</span>',
+                ));
+                return;
+              }
+              if (u.contains('weread.qq.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'books': [
+                      {
+                        'bookInfo': {
+                          'title': '三体',
+                          'author': '刘慈欣',
+                          'cover': 'https://cdn.weread.qq.com/santi.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              if (u.contains('m.douban.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'subject_collection_items': [
+                      {
+                        'title': '活着',
+                        'info': '余华 / 作家出版社',
+                        'cover': {
+                          'url': 'https://img9.doubanio.com/s1.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 404,
+                data: '',
+              ));
+            },
+          ),
+        );
+
+      final books = await fetchCategoryForTag('fanqie:male_hot', dio: fakeDio);
+      expect(books, hasLength(2));
+      expect(books[0].title, '神通者');
+      expect(books[0].author, '天蚕土豆');
+      expect(books[0].thumbnail, 'https://img.fqnovel.com/101.jpg');
+      expect(books[0].coverHeaders?['User-Agent'], contains('Mozilla/'));
+      expect(books[1].title, '深空彼岸（精校版）');
+      expect(books[1].searchQuery, '深空彼岸');
+
+      requestedUris.clear();
+      final trending = await fetchTrendingForLanguage('zh', dio: fakeDio);
+      expect(trending, isNotEmpty);
+      expect(
+        requestedUris.any((u) => u.host.contains('fanqienovel.com')),
+        isFalse,
+      );
+    });
+  });
+}
