@@ -310,6 +310,8 @@ class MyApp extends ConsumerWidget {
       theme: activeLight,
       darkTheme: activeDark,
       themeMode: effectiveThemeMode,
+      themeAnimationDuration:
+          effectiveReduceMotion ? Duration.zero : kThemeAnimationDuration,
       home: !onboardingCompleted
           ? const OnboardingPage()
           : (upgrade?.isUpgrade ?? false)

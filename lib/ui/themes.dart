@@ -284,6 +284,12 @@ ThemeData einkTheme = ThemeData(
     elevation: 0,
     scrolledUnderElevation: 0,
     surfaceTintColor: Colors.transparent,
+    centerTitle: false,
+    titleTextStyle: TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      color: Colors.black,
+    ),
     shape: Border(bottom: BorderSide(color: Colors.black, width: 1)),
   ),
   navigationBarTheme: NavigationBarThemeData(
@@ -325,6 +331,9 @@ ThemeData einkTheme = ThemeData(
       ),
       shape: WidgetStateProperty.all(
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      ),
+      textStyle: WidgetStateProperty.all(
+        const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     ),
   ),
@@ -445,6 +454,7 @@ ThemeData einkTheme = ThemeData(
       elevation: 0,
       splashFactory: NoSplash.splashFactory,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       shape: const RoundedRectangleBorder(
         side: BorderSide(color: Colors.black, width: 1.5),
         borderRadius: BorderRadius.all(Radius.circular(4)),
@@ -458,6 +468,7 @@ ThemeData einkTheme = ThemeData(
       elevation: 0,
       splashFactory: NoSplash.splashFactory,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       shape: const RoundedRectangleBorder(
         side: BorderSide(color: Colors.black, width: 1.5),
         borderRadius: BorderRadius.all(Radius.circular(4)),
@@ -469,6 +480,7 @@ ThemeData einkTheme = ThemeData(
       foregroundColor: Colors.black,
       splashFactory: NoSplash.splashFactory,
       side: const BorderSide(color: Colors.black, width: 1.5),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(4)),
       ),
@@ -478,6 +490,10 @@ ThemeData einkTheme = ThemeData(
     style: TextButton.styleFrom(
       foregroundColor: Colors.black,
       splashFactory: NoSplash.splashFactory,
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(4)),
+      ),
     ),
   ),
   switchTheme: SwitchThemeData(

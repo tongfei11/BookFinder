@@ -23,6 +23,7 @@ import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/book_info_widget.dart';
 import 'package:openlib/ui/results_page.dart';
+import 'package:openlib/ui/settings_page.dart';
 import 'package:openlib/ui/themes.dart';
 
 class _FakeBookInfo {
@@ -386,5 +387,118 @@ void main() {
       ),
     );
     expect(find.textContaining('45s'), findsOneWidget);
+  });
+
+  test('ThemeData.lerp succeeds across light/dark/eink themes', () {
+    for (final pair in [
+      (lightTheme, einkTheme),
+      (einkTheme, lightTheme),
+      (darkTheme, einkTheme),
+      (einkTheme, darkTheme),
+    ]) {
+      for (final t in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final lerped = ThemeData.lerp(pair.$1, pair.$2, t);
+        expect(lerped.colorScheme, isNotNull);
+      }
+    }
+  });
+
+  testWidgets(
+      'toggling E-Ink mode on DisplaySettingsPage interpolates cleanly with no ErrorWidget',
+      (tester) async {
+    Future<void> pumpHarness({required ThemeMode initialTheme}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            einkModeProvider.overrideWith((ref) => false),
+            reduceAnimationsProvider.overrideWith((ref) => false),
+            themeModeProvider.overrideWith(
+              (ref) => ThemeModeNotifier(initialTheme),
+            ),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              final einkMode = ref.watch(einkModeProvider);
+              final reduceAnimations = ref.watch(reduceAnimationsProvider);
+              final effectiveReduceMotion = einkMode || reduceAnimations;
+              return MaterialApp(
+                locale: const Locale('zh'),
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                theme: einkMode ? einkTheme : lightTheme,
+                darkTheme: einkMode ? einkTheme : darkTheme,
+                themeMode: einkMode
+                    ? ThemeMode.light
+                    : ref.watch(themeModeProvider),
+                themeAnimationDuration: effectiveReduceMotion
+                    ? Duration.zero
+                    : kThemeAnimationDuration,
+                home: Scaffold(
+                  body: Column(
+                    children: [
+                      const Expanded(child: DisplaySettingsPage()),
+                      Wrap(
+                        children: [
+                          FilledButton(
+                            onPressed: () {},
+                            child: const Text('Filled'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {},
+                            child: const Text('Elevated'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () {},
+                            child: const Text('Outlined'),
+                          ),
+                          TextButton(
+                            onPressed: () {},
+                            child: const Text('Text'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await pumpHarness(initialTheme: mode);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DisplaySettingsPage)),
+      );
+
+      // OFF -> ON
+      container.read(einkModeProvider.notifier).state = true;
+      container.read(reduceAnimationsProvider.notifier).state = true;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull, reason: '$mode OFF->ON frame $i');
+        expect(find.byType(ErrorWidget), findsNothing,
+            reason: '$mode OFF->ON frame $i');
+      }
+
+      // ON -> OFF
+      container.read(einkModeProvider.notifier).state = false;
+      container.read(reduceAnimationsProvider.notifier).state = false;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull, reason: '$mode ON->OFF frame $i');
+        expect(find.byType(ErrorWidget), findsNothing,
+            reason: '$mode ON->OFF frame $i');
+      }
+
+      expect(find.byKey(const Key('theme-mode-selector')), findsOneWidget);
+      expect(find.text('跟随系统'), findsOneWidget);
+      expect(find.text('浅色主题'), findsOneWidget);
+      expect(find.text('深色主题'), findsOneWidget);
+    }
   });
 }
