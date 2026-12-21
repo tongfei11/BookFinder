@@ -171,7 +171,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'Una aplicación de código abierto para descargar y leer libros de bibliotecas en la sombra (Anna\'s Archive).';
+      'Una aplicación de código abierto para buscar y descargar libros electrónicos de múltiples fuentes.';
 
   @override
   String get aboutForkNote =>
@@ -288,13 +288,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Mostrar botón para iniciar descargas manualmente';
 
   @override
-  String get donationKeyTitle => 'Clave de donación de Anna\'s Archive';
-
-  @override
-  String get enterKeyForFasterDownloads =>
-      'Introduce la clave para descargas más rápidas';
-
-  @override
   String get aboutOpenlib => 'Acerca de OpenlibExtended';
 
   @override
@@ -314,12 +307,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String failedExportLogs(String error) {
     return 'Error al exportar registros: $error';
   }
-
-  @override
-  String get donationKeyDialog => 'Clave de donación';
-
-  @override
-  String get enterYourKey => 'Introduce tu clave';
 
   @override
   String get instanceChanged => 'Instancia cambiada correctamente';
@@ -386,10 +373,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get rankingComplete => 'Clasificación completada';
 
   @override
-  String get providerSourceOriginal =>
-      'Se busca al final - protegido por DDoS-Guard';
-
-  @override
   String get providerLibgenCatalog =>
       'Descargas rápidas y directas - se busca primero';
 
@@ -409,10 +392,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get notABackup =>
       'Ese archivo no es una copia de seguridad de OpenlibExtended';
-
-  @override
-  String get donationKeyHelper =>
-      'Se usa para descargas más rápidas en Anna\'s Archive';
 
   @override
   String get mirrorsTestedRanked =>
@@ -626,16 +605,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Recibir versiones preliminares (beta) cuando estén disponibles.';
 
   @override
-  String get supportAnnasArchive => 'Apoyar a Anna\'s Archive';
-
-  @override
-  String get donationPitch =>
-      'Donar a Anna\'s Archive permite descargas más rápidas y les ayuda a mantener el servicio para todos. Puedes introducir tu clave secreta abajo.';
-
-  @override
-  String get annasSecretKey => 'Clave secreta de Anna\'s Archive';
-
-  @override
   String get supportThisApp => 'Apoyar esta aplicación';
 
   @override
@@ -729,9 +698,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sourceZlib => 'Z-Library';
 
   @override
-  String get sourceAnnas => 'Anna\'s Archive';
-
-  @override
   String downloadFrom(String source) {
     return 'Descargando desde $source';
   }
@@ -804,9 +770,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get mirrorZlibSubtitle =>
       'Los espejos DiamWall se resuelven en segundo plano';
-
-  @override
-  String get mirrorAnnasSubtitle => 'Lectura, detalles y descargas';
 
   @override
   String get mirrorListUpToDate => 'La lista de espejos está actualizada';
@@ -1431,4 +1394,79 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get runSpeedTest => 'Probar velocidad';
+
+  @override
+  String get allSourcesTab => 'Todo';
+
+  @override
+  String get filtersButtonLabel => 'Filtros';
+
+  @override
+  String filtersActiveCount(int count) {
+    return 'Filtros ($count)';
+  }
+
+  @override
+  String get searchPromptEmpty => 'Introduce un título, autor o palabra clave';
+
+  @override
+  String noResultsInSource(String source) {
+    return 'Sin resultados en $source';
+  }
+
+  @override
+  String get showAllResults => 'Ver todos los resultados';
+
+  @override
+  String get settingsDownloadsAndReader => 'Descargas y lector';
+
+  @override
+  String get settingsDisplayAndEink => 'Apariencia y E-Ink';
+
+  @override
+  String get settingsAboutAndLogs => 'Acerca de y diagnóstico';
+
+  @override
+  String get mirrorNodesButton => 'Nodos';
+
+  @override
+  String probeSingleSourceTooltip(String source) {
+    return 'Probar $source';
+  }
+
+  @override
+  String get zlibGuestCompact => 'Invitado · Toca para iniciar sesión';
+
+  @override
+  String zlibQuotaCompact(int remaining, int limit) {
+    return 'Quedan $remaining/$limit';
+  }
+
+  @override
+  String get zlibQuotaExhaustedCompact => 'Límite alcanzado';
+
+  @override
+  String zlibPremiumCompact(int remaining, int limit) {
+    return 'Premium · $remaining/$limit';
+  }
+
+  @override
+  String get zlibSignedInCompact => 'Conectado';
+
+  @override
+  String get probingShort => 'Probando...';
+
+  @override
+  String sourceNodesAvailable(int reachable, int total) {
+    return '$reachable/$total nodos';
+  }
+
+  @override
+  String get platformWeRead => 'WeRead';
+
+  @override
+  String get platformDouban => 'Douban';
+
+  @override
+  String get platformFanqie => 'Fanqie';
 }

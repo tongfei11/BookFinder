@@ -167,7 +167,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'An Open source app to download and read books from shadow library (Anna\'s Archive).';
+      'An open-source app to search and download ebooks from multiple sources with E-Ink support.';
 
   @override
   String get aboutForkNote =>
@@ -284,12 +284,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show button to manually trigger downloads';
 
   @override
-  String get donationKeyTitle => 'Anna\'s Archive Donation Key';
-
-  @override
-  String get enterKeyForFasterDownloads => 'Enter key for faster downloads';
-
-  @override
   String get aboutOpenlib => 'About OpenlibExtended';
 
   @override
@@ -308,12 +302,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String failedExportLogs(String error) {
     return 'Failed to export logs: $error';
   }
-
-  @override
-  String get donationKeyDialog => 'Donation Key';
-
-  @override
-  String get enterYourKey => 'Enter your key';
 
   @override
   String get instanceChanged => 'Instance changed successfully';
@@ -379,10 +367,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rankingComplete => 'Ranking complete';
 
   @override
-  String get providerSourceOriginal =>
-      'Searched last - protected by DDoS-Guard';
-
-  @override
   String get providerLibgenCatalog => 'Fast, direct downloads - searched first';
 
   @override
@@ -399,10 +383,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notABackup => 'That file is not an OpenlibExtended backup';
-
-  @override
-  String get donationKeyHelper =>
-      'Used for faster downloads on Anna\'s Archive';
 
   @override
   String get mirrorsTestedRanked => 'Mirrors tested and ranked by speed';
@@ -614,16 +594,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Get pre-release versions (beta updates) when available.';
 
   @override
-  String get supportAnnasArchive => 'Support Anna\'s Archive';
-
-  @override
-  String get donationPitch =>
-      'Donating to Anna\'s Archive provides faster downloads and helps them keep the service running for everyone. You can enter your secret key below.';
-
-  @override
-  String get annasSecretKey => 'Anna\'s Archive Secret Key';
-
-  @override
   String get supportThisApp => 'Support This App';
 
   @override
@@ -717,9 +687,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourceZlib => 'Z-Library';
 
   @override
-  String get sourceAnnas => 'Anna\'s Archive';
-
-  @override
   String downloadFrom(String source) {
     return 'Downloading from $source';
   }
@@ -790,9 +757,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mirrorZlibSubtitle => 'DiamWall mirrors solve headlessly';
-
-  @override
-  String get mirrorAnnasSubtitle => 'Reading, details and downloads';
 
   @override
   String get mirrorListUpToDate => 'Mirror list is up to date';
@@ -1417,4 +1381,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get runSpeedTest => 'Run Speed Test';
+
+  @override
+  String get allSourcesTab => 'All';
+
+  @override
+  String get filtersButtonLabel => 'Filters';
+
+  @override
+  String filtersActiveCount(int count) {
+    return 'Filters ($count)';
+  }
+
+  @override
+  String get searchPromptEmpty => 'Enter a title, author, or keyword to search';
+
+  @override
+  String noResultsInSource(String source) {
+    return 'No results from $source';
+  }
+
+  @override
+  String get showAllResults => 'Show all results';
+
+  @override
+  String get settingsDownloadsAndReader => 'Downloads & Reader';
+
+  @override
+  String get settingsDisplayAndEink => 'Appearance & E-Ink';
+
+  @override
+  String get settingsAboutAndLogs => 'About & Diagnostics';
+
+  @override
+  String get mirrorNodesButton => 'Nodes';
+
+  @override
+  String probeSingleSourceTooltip(String source) {
+    return 'Test $source';
+  }
+
+  @override
+  String get zlibGuestCompact => 'Guest · Tap to sign in';
+
+  @override
+  String zlibQuotaCompact(int remaining, int limit) {
+    return 'Remaining $remaining/$limit';
+  }
+
+  @override
+  String get zlibQuotaExhaustedCompact => 'Limit reached';
+
+  @override
+  String zlibPremiumCompact(int remaining, int limit) {
+    return 'Premium · $remaining/$limit';
+  }
+
+  @override
+  String get zlibSignedInCompact => 'Signed in';
+
+  @override
+  String get probingShort => 'Testing...';
+
+  @override
+  String sourceNodesAvailable(int reachable, int total) {
+    return '$reachable/$total nodes';
+  }
+
+  @override
+  String get platformWeRead => 'WeRead';
+
+  @override
+  String get platformDouban => 'Douban';
+
+  @override
+  String get platformFanqie => 'Fanqie';
 }

@@ -16,7 +16,7 @@ import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/reader_apps.dart';
@@ -204,8 +204,9 @@ final zlibCredentialsProvider = FutureProvider<ZlibraryCredentials?>((ref) async
 });
 
 class ZlibraryQuotaNotifier extends StateNotifier<AsyncValue<ZlibraryQuota?>> {
-  ZlibraryQuotaNotifier(this._service) : super(const AsyncValue.loading()) {
-    _loadInitial();
+  ZlibraryQuotaNotifier(this._service, {bool autoLoad = true})
+      : super(const AsyncValue.loading()) {
+    if (autoLoad) _loadInitial();
   }
 
   final ZlibraryAccountService _service;
@@ -251,7 +252,6 @@ final zlibQuotaProvider =
 });
 
 // Web/Download States
-final donationKeyProvider = StateProvider<String>((ref) => "");
 final cookieProvider = StateProvider<String>((ref) => "");
 final userAgentProvider = StateProvider<String>((ref) => "");
 final webViewLoadingState = StateProvider.autoDispose<bool>((ref) => true);
@@ -321,9 +321,6 @@ final providerMirrorSummaryProvider = FutureProvider.family<
   ref.watch(mirrorStatusRevisionProvider);
   final manager = ref.watch(instanceManagerProvider);
   switch (id) {
-    case SearchProviderId.annasArchive:
-      final views = await manager.cachedInstances(MirrorService.annasArchive);
-      return ProviderMirrorSummary.fromInstances(id, views);
     case SearchProviderId.libgen:
       final views = await manager.cachedInstances(MirrorService.libgen);
       return ProviderMirrorSummary.fromInstances(id, views);
@@ -345,23 +342,6 @@ final providerMirrorSummaryProvider = FutureProvider.family<
         manager.directProbeResultFor('kgbook'),
       );
   }
-});
-
-/// The Anna's Archive base URL the "open in site" button uses, or null
-/// when no attemptable mirror is known.
-///
-/// Resolved here, not inside a widget's build: mirrors come from the
-/// catalogue (network on a cold cache), and doing that during build
-/// started I/O no widget test could settle - it left pending timers
-/// behind. A bundled value keeps the button free of I/O and lets tests
-/// stub the mirror.
-final annaArchiveBaseUrlProvider = FutureProvider<String?>((ref) async {
-  final urls = await ref
-      .watch(instanceManagerProvider)
-      .enabledUrls(MirrorService.annasArchive);
-  if (urls.isEmpty) return null;
-  final base = urls.first;
-  return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
 });
 
 // ====================================================================
@@ -534,12 +514,9 @@ final searchProviderToggles = FutureProvider<Set<SearchProviderId>>(
 
 // Provider for Book Info Details
 //
-// Routes by URL through routeBookDetail: libgen detail pages
-// Book detail routing sends LibGen URLs to LibgenService (ads.php?md5=),
-// Z-Library /book/ pages to ZlibraryProvider, Haodoo/KGbook to their
-// respective providers, and everything else to Anna's Archive. The route comes
-// from the open-slum.org catalogue (which mirror belongs to which service), so
-// it keeps working when SLUM lists a mirror this build never shipped.
+// Routes by URL through routeBookDetail: LibGen URLs to LibgenService
+// (ads.php?md5=), Z-Library /book/ pages to ZlibraryProvider, and
+// Haodoo/KGbook to their respective providers. Unsupported URLs fail cleanly.
 final bookInfoProvider =
     FutureProvider.family<BookInfoData, String>((ref, url) async {
   final route = await routeBookDetail(url);
@@ -568,10 +545,8 @@ final bookInfoProvider =
         throw Exception('Could not read this KGbook book page');
       }
       return data;
-    case BookDetailRoute.annasArchive:
-      final AnnasArchieve annasArchieve = AnnasArchieve();
-      final donationKey = ref.watch(donationKeyProvider);
-      return annasArchieve.bookInfo(url: url, donationKey: donationKey);
+    case null:
+      throw Exception('Unsupported book source');
   }
 });
 

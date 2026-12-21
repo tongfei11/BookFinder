@@ -5,8 +5,7 @@ import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
 import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
-import 'package:openlib/services/annas_archieve.dart'
-    show BookData, BookInfoData;
+import 'package:openlib/core/book_models.dart' show BookData, BookInfoData;
 import 'package:openlib/services/files.dart' show normalizeBookFormat;
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/search_manager.dart'

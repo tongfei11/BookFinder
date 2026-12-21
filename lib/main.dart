@@ -28,7 +28,6 @@ import 'package:openlib/state/state.dart'
         backgroundVerificationProvider,
         cookieProvider,
         deviceTotalRamBytesProvider,
-        donationKeyProvider,
         einkHideCoversProvider,
         einkModeProvider,
         installedReadersProvider,
@@ -149,11 +148,6 @@ void main(List<String> args) async {
           .catchError((e) => 'All') as String? ??
       'All';
 
-  String savedDonationKey = await dataBase
-          .getPreference('donationKey')
-          .catchError((e) => '') as String? ??
-      '';
-
   // Load saved language override; empty or unknown values follow the
   // system locale.
   final savedLocaleCode = await dataBase
@@ -214,7 +208,6 @@ void main(List<String> args) async {
             .overrideWith((ref) => showManualDownloadButton),
         backgroundVerificationProvider
             .overrideWith((ref) => backgroundVerification),
-        donationKeyProvider.overrideWith((ref) => savedDonationKey),
         userAgentProvider.overrideWith((ref) => browserUserAgent),
         cookieProvider.overrideWith((ref) => browserCookie),
         selectedTypeState.overrideWith((ref) => savedType),

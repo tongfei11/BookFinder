@@ -102,9 +102,9 @@ void main() {
   group('SearchManager.enableAllProviders', () {
     test('turns every provider back on from a stale toggle list', () async {
       final manager = SearchManager();
-      // Old install left only Anna's enabled.
+      // Old install left only Z-Library enabled.
       await MyLibraryDb.instance
-          .savePreference('searchProviders', 'annasArchive');
+          .savePreference('searchProviders', 'zlibrary');
       expect((await manager.enabledProviders()).length, 1);
 
       await manager.enableAllProviders();

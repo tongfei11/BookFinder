@@ -60,7 +60,7 @@ class MirrorCircuitBreaker {
   static const Duration defaultRetryAfter = Duration(seconds: 60);
   static const Duration maxRetryAfter = Duration(minutes: 60);
 
-  /// Shared singleton used by [InstanceManager], [AnnasArchieve], and search
+  /// Shared singleton used by [InstanceManager] and search
   /// providers so search & mirror probing share health state.
   static final MirrorCircuitBreaker instance = MirrorCircuitBreaker();
 

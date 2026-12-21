@@ -26,9 +26,10 @@ import 'package:openlib/ui/components/page_title_widget.dart';
 import 'package:openlib/ui/mybook_page.dart';
 
 class MyLibraryPage extends ConsumerStatefulWidget {
-  const MyLibraryPage({super.key, this.showTitle = true});
+  const MyLibraryPage({super.key, this.showTitle = true, this.asRoute = false});
 
   final bool showTitle;
+  final bool asRoute;
 
   @override
   ConsumerState<MyLibraryPage> createState() => _MyLibraryPageState();
@@ -294,9 +295,9 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
       },
     );
 
-    return Column(
+    final content = Column(
       children: [
-        if (widget.showTitle) ...[
+        if (widget.showTitle && !widget.asRoute) ...[
           const SizedBox(height: 8),
           _buildTitleWithSort(context, noMotion),
         ],
@@ -490,6 +491,18 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
           ),
         ),
       ],
+    );
+
+    if (!widget.asRoute) {
+      return content;
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.navMyLibrary),
+        actions: [_buildSortAndSyncActions(context, noMotion)],
+      ),
+      body: content,
     );
   }
 }

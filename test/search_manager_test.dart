@@ -14,7 +14,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 // Project imports:
-import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/search_manager.dart';
@@ -80,7 +79,7 @@ void main() {
   setUp(() async {
     final db = MyLibraryDb.instance;
     try {
-      await db.savePreference('searchProviders', 'annasArchive');
+      await db.savePreference('searchProviders', 'zlibrary');
     } catch (_) {}
   });
 
@@ -220,53 +219,60 @@ void main() {
   });
 
   group('SearchManager fan-out', () {
-    test('an explicit source searches Anna even when Z-Library has results', () async {
+    test('an explicit source searches Haodoo even when Z-Library has results',
+        () async {
       final zlib = _FakeProvider('zlibrary', [
         BookData(title: 'Unusable Z result', link: 'https://z/book/1', md5: 'z1'),
       ]);
-      final anna = _FakeProvider('annasArchive', [
-        BookData(title: 'PIHKAL: A Chemical Love Story', link: 'https://a/md5/1', md5: 'a1'),
+      final haodoo = _FakeProvider('haodoo', [
+        BookData(title: '射雕英雄传', link: 'https://www.haodoo.net/?M=book&P=1', md5: 'h1'),
       ]);
-      final manager = SearchManager(database: MyLibraryDb.instance, providers: [zlib, anna]);
+      final manager =
+          SearchManager(database: MyLibraryDb.instance, providers: [zlib, haodoo]);
       await manager.setProviderEnabled(SearchProviderId.zlibrary, true);
       final result = await manager.search(const SearchQuery(
-        text: 'pihkal', source: SearchProviderId.annasArchive));
-      expect(result.books.single.title, 'PIHKAL: A Chemical Love Story');
+        text: '射雕', source: SearchProviderId.haodoo));
+      expect(result.books.single.title, '射雕英雄传');
       expect(zlib.calls, 0);
-      expect(anna.calls, 1);
+      expect(haodoo.calls, 1);
     });
 
-    test('an explicit source preserves actionable errors instead of hiding them', () async {
+    test('an explicit source preserves actionable errors instead of hiding them',
+        () async {
       final error = StateError('Complete the website check');
-      final anna = _FakeProvider('annasArchive', [], error: error);
-      final manager = SearchManager(database: MyLibraryDb.instance, providers: [anna]);
-      await expectLater(manager.search(const SearchQuery(
-        text: 'pihkal', source: SearchProviderId.annasArchive)), throwsA(same(error)));
+      final haodoo = _FakeProvider('haodoo', [], error: error);
+      final manager =
+          SearchManager(database: MyLibraryDb.instance, providers: [haodoo]);
+      await expectLater(
+          manager.search(const SearchQuery(
+              text: '射雕', source: SearchProviderId.haodoo)),
+          throwsA(same(error)));
     });
 
     test('fans out concurrently across providers and reports failures',
         () async {
-      // Libgen fails while both Anna's Archive and Z-Library run concurrently
-      // and contribute deduplicated results.
       final failing = _FakeProvider('libgen', [], error: Exception('down'));
-      final ok = _FakeProvider('annasArchive', [
-        BookData(title: 'AA Book', link: 'https://a/md5/x1', md5: 'md5-1'),
+      final ok = _FakeProvider('haodoo', [
+        BookData(
+            title: 'Haodoo Book',
+            link: 'https://www.haodoo.net/?M=book&P=1',
+            md5: 'md5-1'),
       ]);
       final concurrent = _FakeProvider('zlibrary', [
-        BookData(title: 'Z', link: 'https://z/md5/x2', md5: 'md5-z'),
+        BookData(title: 'Z', link: 'https://z/book/x2', md5: 'md5-z'),
       ]);
       final manager = SearchManager(
         database: MyLibraryDb.instance,
         providers: [failing, ok, concurrent],
       );
       await manager.setProviderEnabled(SearchProviderId.libgen, true);
-      await manager.setProviderEnabled(SearchProviderId.annasArchive, true);
+      await manager.setProviderEnabled(SearchProviderId.haodoo, true);
       await manager.setProviderEnabled(SearchProviderId.zlibrary, true);
 
       final result = await manager.search(const SearchQuery(text: 'wizard'));
 
       expect(result.books.length, 2);
-      expect(result.books.map((b) => b.title), containsAll(['AA Book', 'Z']));
+      expect(result.books.map((b) => b.title), containsAll(['Haodoo Book', 'Z']));
       expect(result.failedProviders, ['libgen']);
       expect(failing.calls, 1);
       expect(ok.calls, 1);
@@ -278,16 +284,16 @@ void main() {
         BookData(title: 'Z1', link: 'https://z/book/1', md5: ''),
         BookData(title: 'Z2', link: 'https://z/book/2', md5: ''),
       ]);
-      final aa = _FakeProvider('annasArchive', [
-        BookData(title: 'Dup1', link: 'https://a/md5/abc', md5: 'ABC'),
-        BookData(title: 'Dup2', link: 'https://l/md5/abc', md5: 'abc'),
+      final libgen = _FakeProvider('libgen', [
+        BookData(title: 'Dup1', link: 'https://l/ads.php?md5=abc', md5: 'ABC'),
+        BookData(title: 'Dup2', link: 'https://l2/ads.php?md5=abc', md5: 'abc'),
       ]);
       final manager = SearchManager(
         database: MyLibraryDb.instance,
-        providers: [zlib, aa],
+        providers: [zlib, libgen],
       );
       await manager.setProviderEnabled(SearchProviderId.zlibrary, true);
-      await manager.setProviderEnabled(SearchProviderId.annasArchive, true);
+      await manager.setProviderEnabled(SearchProviderId.libgen, true);
 
       final result = await manager.search(const SearchQuery(text: 'md5less'));
       expect(result.books.map((b) => b.title).toList(), ['Z1', 'Z2', 'Dup1']);
@@ -372,17 +378,17 @@ void main() {
     });
 
     test('searches only enabled providers', () async {
-      final off = _FakeProvider('zlibrary', [
-        BookData(title: 'Z', link: 'https://z/1', md5: 'z-md5'),
+      final off = _FakeProvider('libgen', [
+        BookData(title: 'L', link: 'https://l/1', md5: 'l-md5'),
       ]);
-      final on = _FakeProvider('annasArchive', [
-        BookData(title: 'A', link: 'https://a/1', md5: 'a-md5'),
+      final on = _FakeProvider('zlibrary', [
+        BookData(title: 'Z', link: 'https://z/1', md5: 'z-md5'),
       ]);
       final manager = SearchManager(
         database: MyLibraryDb.instance,
         providers: [on, off],
       );
-      // Stored preference (seeded by setUp): annasArchive only.
+      // Stored preference (seeded by setUp): zlibrary only.
 
       final result = await manager.search(const SearchQuery(text: 'q'));
 
@@ -390,15 +396,13 @@ void main() {
       expect(off.calls, 0);
     });
 
-    // A fresh install has no stored preference; the chain must cover
-    // every provider, libgen first.
     test('with no stored preference, all providers are on', () async {
       final db = MyLibraryDb.instance;
       final raw = await db.database;
       await raw.delete('preferences',
           where: 'name = ?', whereArgs: ['searchProviders']);
       addTearDown(() async {
-        await db.savePreference('searchProviders', 'annasArchive');
+        await db.savePreference('searchProviders', 'zlibrary');
       });
 
       final manager = SearchManager(database: db);
@@ -409,31 +413,31 @@ void main() {
 
     test('last provider cannot be disabled', () async {
       final manager = SearchManager(database: MyLibraryDb.instance);
-      // Default: annasArchive only.
-      await manager.setProviderEnabled(SearchProviderId.annasArchive, false);
+      // Default: zlibrary only.
+      await manager.setProviderEnabled(SearchProviderId.zlibrary, false);
       final enabled = await manager.enabledProviders();
-      expect(enabled, {SearchProviderId.annasArchive});
+      expect(enabled, {SearchProviderId.zlibrary});
     });
 
     test('toggles persist through the preferences table', () async {
       final manager = SearchManager(database: MyLibraryDb.instance);
       await manager.setProviderEnabled(SearchProviderId.libgen, true);
-      await manager.setProviderEnabled(SearchProviderId.zlibrary, true);
+      await manager.setProviderEnabled(SearchProviderId.haodoo, true);
 
       final reRead = SearchManager(database: MyLibraryDb.instance);
       final enabled = await reRead.enabledProviders();
       expect(
           enabled,
           containsAll([
-            SearchProviderId.annasArchive,
-            SearchProviderId.libgen,
             SearchProviderId.zlibrary,
+            SearchProviderId.libgen,
+            SearchProviderId.haodoo,
           ]));
 
-      await reRead.setProviderEnabled(SearchProviderId.zlibrary, false);
+      await reRead.setProviderEnabled(SearchProviderId.haodoo, false);
       final afterOff = await SearchManager(database: MyLibraryDb.instance)
           .enabledProviders();
-      expect(afterOff, isNot(contains(SearchProviderId.zlibrary)));
+      expect(afterOff, isNot(contains(SearchProviderId.haodoo)));
     });
   });
 

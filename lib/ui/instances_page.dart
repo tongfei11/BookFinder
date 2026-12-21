@@ -11,9 +11,12 @@ import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/challenge_solver_page.dart';
 
-/// Mirror Test & Nodes management page.
+/// Mirror Test & Nodes management page with per-source speed testing.
 class InstancesPage extends ConsumerStatefulWidget {
-  const InstancesPage({super.key});
+  const InstancesPage({super.key, this.initialService});
+
+  /// When supplied, places that service first for quicker inspection.
+  final MirrorService? initialService;
 
   @override
   ConsumerState<InstancesPage> createState() => _InstancesPageState();
@@ -21,7 +24,9 @@ class InstancesPage extends ConsumerStatefulWidget {
 
 class _InstancesPageState extends ConsumerState<InstancesPage> {
   bool _refreshing = false;
-  bool _probing = false;
+  bool _probingAll = false;
+  final Set<MirrorService> _probingServices = {};
+  final Set<String> _probingDirect = {};
 
   @override
   void initState() {
@@ -33,16 +38,18 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     });
   }
 
-  static const _serviceOrder = [
-    MirrorService.libgen,
-    MirrorService.zlibrary,
-    MirrorService.annasArchive,
-  ];
+  List<MirrorService> get _serviceOrder {
+    const defaults = [MirrorService.zlibrary, MirrorService.libgen];
+    final initial = widget.initialService;
+    if (initial == null || !defaults.contains(initial)) {
+      return defaults;
+    }
+    return [initial, for (final s in defaults) if (s != initial) s];
+  }
 
   static const _serviceTitles = {
     MirrorService.libgen: 'Library Genesis',
     MirrorService.zlibrary: 'Z-Library',
-    MirrorService.annasArchive: "Anna's Archive",
   };
 
   static const _directSites = [
@@ -56,8 +63,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         return l10n.mirrorLibgenSubtitle;
       case MirrorService.zlibrary:
         return l10n.mirrorZlibSubtitle;
-      case MirrorService.annasArchive:
-        return l10n.mirrorAnnasSubtitle;
     }
   }
 
@@ -78,7 +83,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       for (final service in _serviceOrder) {
         ref.invalidate(serviceInstancesProvider(service));
       }
-      ref.invalidate(annaArchiveBaseUrlProvider);
       _bumpRevision();
       if (!result.hasMirrorList) {
         messenger.showSnackBar(SnackBar(
@@ -105,16 +109,11 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   }
 
   Future<void> _probeAll() async {
-    if (_probing) return;
-    setState(() => _probing = true);
+    if (_probingAll) return;
+    setState(() => _probingAll = true);
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
     final errorColor = Theme.of(context).colorScheme.error;
-
-    messenger.showSnackBar(SnackBar(
-      content: Text(l10n.probingMirrors),
-      duration: const Duration(seconds: 2),
-    ));
 
     try {
       final manager = ref.read(instanceManagerProvider);
@@ -142,7 +141,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       for (final service in _serviceOrder) {
         ref.invalidate(serviceInstancesProvider(service));
       }
-      ref.invalidate(annaArchiveBaseUrlProvider);
       _bumpRevision();
 
       messenger.showSnackBar(SnackBar(
@@ -156,7 +154,69 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         backgroundColor: errorColor,
       ));
     } finally {
-      if (mounted) setState(() => _probing = false);
+      if (mounted) setState(() => _probingAll = false);
+    }
+  }
+
+  Future<void> _probeSingleService(MirrorService service) async {
+    if (_probingServices.contains(service)) return;
+    setState(() => _probingServices.add(service));
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+
+    try {
+      final batch =
+          await ref.read(instanceManagerProvider).probeService(service);
+      if (!mounted) return;
+      ref.invalidate(serviceInstancesProvider(service));
+      _bumpRevision();
+      final reachable = batch.values.where((res) => res.reachable).length;
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          '${_serviceTitles[service] ?? service.name} · '
+          '${l10n.probeSummary(reachable, batch.length)}',
+        ),
+        duration: const Duration(seconds: 2),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.testingFailed('$e')),
+        backgroundColor: errorColor,
+      ));
+    } finally {
+      if (mounted) setState(() => _probingServices.remove(service));
+    }
+  }
+
+  Future<void> _probeSingleDirect(String key, String name) async {
+    if (_probingDirect.contains(key)) return;
+    setState(() => _probingDirect.add(key));
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+
+    try {
+      final result =
+          await ref.read(instanceManagerProvider).probeDirectSite(key);
+      if (!mounted) return;
+      _bumpRevision();
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          '$name · ${result.reachable ? l10n.probeLocalReachable : l10n.mirrorStatusRestricted}'
+          '${result.latencyMs != null && result.latencyMs! > 0 ? ' · ${result.latencyMs}ms' : ''}',
+        ),
+        duration: const Duration(seconds: 2),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text(l10n.testingFailed('$e')),
+        backgroundColor: errorColor,
+      ));
+    } finally {
+      if (mounted) setState(() => _probingDirect.remove(key));
     }
   }
 
@@ -180,7 +240,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           finalOrigin: targetUrl,
         );
     ref.invalidate(serviceInstancesProvider(service));
-    ref.invalidate(annaArchiveBaseUrlProvider);
     _bumpRevision();
     messenger.showSnackBar(SnackBar(
       content: Text(l10n.manualVerifySuccess),
@@ -258,7 +317,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     await manager.probeService(service);
     if (!mounted) return;
     ref.invalidate(serviceInstancesProvider(service));
-    ref.invalidate(annaArchiveBaseUrlProvider);
     _bumpRevision();
 
     messenger.showSnackBar(SnackBar(
@@ -298,7 +356,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         .removeCustomMirror(service, view.host);
     if (!mounted) return;
     ref.invalidate(serviceInstancesProvider(service));
-    ref.invalidate(annaArchiveBaseUrlProvider);
     _bumpRevision();
 
     messenger.showSnackBar(SnackBar(
@@ -312,14 +369,17 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     final autoMode = ref.watch(instanceAutoModeProvider);
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final noMotion = einkMode || reduceAnimations;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.mirrorTestTitle),
         actions: [
           IconButton(
-            icon: _probing
+            key: const Key('run-speed-test-button'),
+            icon: (_probingAll && !noMotion)
                 ? const SizedBox(
                     width: 18,
                     height: 18,
@@ -327,10 +387,17 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                   )
                 : const Icon(Icons.speed_rounded),
             tooltip: l10n.probeMirrorsTooltip,
-            onPressed: _probing ? null : _probeAll,
+            onPressed: _probingAll ? null : _probeAll,
           ),
           IconButton(
-            icon: const Icon(Icons.refresh),
+            key: const Key('refresh-mirrors-button'),
+            icon: (_refreshing && !noMotion)
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
             tooltip: l10n.reloadHealthData,
             onPressed: _refreshing ? null : _refresh,
           ),
@@ -339,17 +406,15 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
           children: [
-            _buildTestActionCard(l10n, scheme),
-            const SizedBox(height: 10),
             _buildModeCard(l10n, autoMode),
             for (final service in _serviceOrder) ...[
-              _sectionHeader(context, l10n, service),
-              _serviceCard(context, l10n, service, autoMode),
+              _sectionHeader(context, l10n, service, noMotion: noMotion),
+              _serviceCard(context, l10n, service, autoMode, noMotion: noMotion),
             ],
             _directSourcesHeader(context, l10n),
-            _directSourcesCard(context, l10n),
+            _directSourcesCard(context, l10n, noMotion: noMotion),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 14, 4, 16),
               child: Text(
@@ -363,54 +428,11 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
-  Widget _buildTestActionCard(AppLocalizations l10n, ColorScheme scheme) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('run-speed-test-button'),
-                onPressed: _probing ? null : _probeAll,
-                icon: _probing
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.onPrimary,
-                        ),
-                      )
-                    : const Icon(Icons.speed_rounded, size: 18),
-                label: Text(l10n.runSpeedTest),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('refresh-mirrors-button'),
-                onPressed: _refreshing ? null : _refresh,
-                icon: _refreshing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(l10n.reloadHealthData),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildModeCard(AppLocalizations l10n, bool autoMode) {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
+        dense: true,
         value: autoMode,
         onChanged: (value) async {
           await ref.read(instanceManagerProvider).setAutoMode(value);
@@ -432,11 +454,13 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   Widget _sectionHeader(
     BuildContext context,
     AppLocalizations l10n,
-    MirrorService service,
-  ) {
+    MirrorService service, {
+    required bool noMotion,
+  }) {
     final title = _serviceTitles[service] ?? service.name;
+    final probing = _probingServices.contains(service);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 18, 0, 6),
+      padding: const EdgeInsets.fromLTRB(4, 16, 0, 6),
       child: Row(
         children: [
           Expanded(
@@ -457,7 +481,21 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.add_circle_outline, size: 22),
+            key: Key('instances-probe-${service.name}'),
+            icon: probing
+                ? (noMotion
+                    ? const Icon(Icons.hourglass_empty, size: 20)
+                    : const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ))
+                : const Icon(Icons.speed_rounded, size: 21),
+            tooltip: l10n.probeSingleSourceTooltip(title),
+            onPressed: probing ? null : () => _probeSingleService(service),
+          ),
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline, size: 21),
             tooltip: l10n.addServiceMirror(title),
             onPressed: () => _showAddCustomMirrorDialog(service),
           ),
@@ -470,8 +508,9 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     BuildContext context,
     AppLocalizations l10n,
     MirrorService service,
-    bool autoMode,
-  ) {
+    bool autoMode, {
+    required bool noMotion,
+  }) {
     final async = ref.watch(serviceInstancesProvider(service));
     final scheme = Theme.of(context).colorScheme;
 
@@ -507,9 +546,13 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
             ],
           );
         },
-        loading: () => const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator()),
+        loading: () => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            child: noMotion
+                ? Text(l10n.loading)
+                : const CircularProgressIndicator(),
+          ),
         ),
         error: (error, _) => ListTile(
           dense: true,
@@ -523,7 +566,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
 
   Widget _directSourcesHeader(BuildContext context, AppLocalizations l10n) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
       child: Text(
         l10n.directSourcesSection,
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -533,7 +576,11 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
-  Widget _directSourcesCard(BuildContext context, AppLocalizations l10n) {
+  Widget _directSourcesCard(
+    BuildContext context,
+    AppLocalizations l10n, {
+    required bool noMotion,
+  }) {
     ref.watch(mirrorStatusRevisionProvider);
     final manager = ref.watch(instanceManagerProvider);
     final scheme = Theme.of(context).colorScheme;
@@ -553,6 +600,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
             Builder(builder: (context) {
               final site = _directSites[i];
               final probe = manager.directProbeResultFor(site.key);
+              final probing = _probingDirect.contains(site.key);
               final Icon icon;
               final String subtitle;
               if (probe == null) {
@@ -577,6 +625,22 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                 leading: icon,
                 title: Text(site.name),
                 subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+                trailing: IconButton(
+                  key: Key('instances-probe-${site.key}'),
+                  icon: probing
+                      ? (noMotion
+                          ? const Icon(Icons.hourglass_empty, size: 18)
+                          : const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ))
+                      : const Icon(Icons.speed_rounded, size: 20),
+                  tooltip: l10n.probeSingleSourceTooltip(site.name),
+                  onPressed: probing
+                      ? null
+                      : () => _probeSingleDirect(site.key, site.name),
+                ),
               );
             }),
           ],

@@ -12,7 +12,6 @@ const String slumDefaultBaseUrl = 'https://open-slum.org';
 
 /// Which shadow-library family a mirror belongs to.
 enum MirrorService {
-  annasArchive,
   libgen,
   zlibrary,
 }

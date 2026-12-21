@@ -164,7 +164,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get about => '关于';
 
   @override
-  String get aboutDescription => '一款用于搜索、下载并交由外置阅读器打开电子书的开源客户端。';
+  String get aboutDescription => '开源电子书检索与下载客户端，支持多书源搜索、墨水屏适配与外置阅读器。';
 
   @override
   String get aboutForkNote =>
@@ -280,12 +280,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showManualDownloadHint => '在详情页提供手动提取下载链接入口';
 
   @override
-  String get donationKeyTitle => 'Anna\'s Archive 捐赠密钥';
-
-  @override
-  String get enterKeyForFasterDownloads => '填入成员密钥可开启高速直链下载';
-
-  @override
   String get aboutOpenlib => '关于 BookFinder';
 
   @override
@@ -304,12 +298,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String failedExportLogs(String error) {
     return '导出日志失败：$error';
   }
-
-  @override
-  String get donationKeyDialog => '捐赠密钥';
-
-  @override
-  String get enterYourKey => '请输入密钥';
 
   @override
   String get instanceChanged => '镜像已切换';
@@ -375,9 +363,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rankingComplete => '测速完成';
 
   @override
-  String get providerSourceOriginal => '全网聚合与多线路下载（部分镜像需验证）';
-
-  @override
   String get providerLibgenCatalog => '直链免验证，速度快';
 
   @override
@@ -394,9 +379,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get notABackup => '所选文件不是有效的备份数据';
-
-  @override
-  String get donationKeyHelper => '用于 Anna\'s Archive 高速通道下载';
 
   @override
   String get mirrorsTestedRanked => '镜像已测试并按速度重新排序';
@@ -600,15 +582,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get betaUpdatesNote => '抢先体验最新功能特性。';
 
   @override
-  String get supportAnnasArchive => '支持 Anna\'s Archive';
-
-  @override
-  String get donationPitch => '若持有 Anna\'s Archive 捐赠密钥，可在下方填入以解锁高速直链下载。';
-
-  @override
-  String get annasSecretKey => 'Anna\'s Archive 密钥';
-
-  @override
   String get supportThisApp => '开源致谢';
 
   @override
@@ -700,9 +673,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourceZlib => 'Z-Library';
 
   @override
-  String get sourceAnnas => 'Anna\'s Archive';
-
-  @override
   String downloadFrom(String source) {
     return '正在从 $source 下载';
   }
@@ -765,9 +735,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mirrorZlibSubtitle => '支持后台防爬求解，中文书目丰富';
-
-  @override
-  String get mirrorAnnasSubtitle => '馆藏全面，支持详情与多线路下载';
 
   @override
   String get mirrorListUpToDate => '镜像列表已是最新';
@@ -1374,4 +1341,79 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get runSpeedTest => '开始测速';
+
+  @override
+  String get allSourcesTab => '全部';
+
+  @override
+  String get filtersButtonLabel => '筛选';
+
+  @override
+  String filtersActiveCount(int count) {
+    return '筛选 ($count)';
+  }
+
+  @override
+  String get searchPromptEmpty => '输入书名、作者或关键词开始搜索';
+
+  @override
+  String noResultsInSource(String source) {
+    return '$source 暂无匹配结果';
+  }
+
+  @override
+  String get showAllResults => '查看全部结果';
+
+  @override
+  String get settingsDownloadsAndReader => '下载与阅读器';
+
+  @override
+  String get settingsDisplayAndEink => '外观与墨水屏';
+
+  @override
+  String get settingsAboutAndLogs => '关于与诊断';
+
+  @override
+  String get mirrorNodesButton => '节点';
+
+  @override
+  String probeSingleSourceTooltip(String source) {
+    return '测速 $source';
+  }
+
+  @override
+  String get zlibGuestCompact => '未登录 · 点击登录';
+
+  @override
+  String zlibQuotaCompact(int remaining, int limit) {
+    return '剩 $remaining/$limit';
+  }
+
+  @override
+  String get zlibQuotaExhaustedCompact => '今日额度已用完';
+
+  @override
+  String zlibPremiumCompact(int remaining, int limit) {
+    return '会员 · 剩 $remaining/$limit';
+  }
+
+  @override
+  String get zlibSignedInCompact => '已登录';
+
+  @override
+  String get probingShort => '测速中';
+
+  @override
+  String sourceNodesAvailable(int reachable, int total) {
+    return '$reachable/$total 节点';
+  }
+
+  @override
+  String get platformWeRead => '微信读书';
+
+  @override
+  String get platformDouban => '豆瓣读书';
+
+  @override
+  String get platformFanqie => '番茄小说';
 }

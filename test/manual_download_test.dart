@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/state/state.dart';

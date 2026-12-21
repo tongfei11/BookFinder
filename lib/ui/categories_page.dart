@@ -1,3 +1,6 @@
+// Dart imports:
+import 'dart:math' as math;
+
 // Flutter imports:
 import 'package:flutter/material.dart';
 
@@ -232,152 +235,167 @@ List<CategoryBook> categoriesTypeValues = [
 class GenresPage extends ConsumerWidget {
   const GenresPage({super.key});
 
+  String _shortChineseTitle(String raw) {
+    final idx = raw.indexOf('·');
+    if (idx >= 0 && idx + 1 < raw.length) {
+      return raw.substring(idx + 1).trim();
+    }
+    return raw;
+  }
+
+  Widget _buildGridCard({
+    required BuildContext context,
+    required String label,
+    required IconData icon,
+    required bool einkMode,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: einkMode ? Colors.black : scheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: einkMode ? Colors.black : scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final langCode = Localizations.localeOf(context).languageCode;
     final einkMode = ref.watch(einkModeProvider);
-    final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
 
     if (langCode.toLowerCase().startsWith('zh')) {
-      return CustomScrollView(
-        slivers: <Widget>[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) {
-                  final category = chineseCategories[index];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (BuildContext context) {
-                              return CategoryListingPage(
-                                url: category.tag,
-                                title: category.title,
-                              );
-                            },
-                          ),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 14),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: einkMode
-                                    ? Colors.white
-                                    : scheme.primaryContainer,
-                                borderRadius:
-                                    BorderRadius.circular(einkMode ? 4 : 12),
-                                border: einkMode
-                                    ? Border.all(color: Colors.black, width: 1)
-                                    : null,
-                              ),
-                              child: Icon(
-                                category.icon,
-                                size: 24,
-                                color: einkMode
-                                    ? Colors.black
-                                    : scheme.onPrimaryContainer,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    category.title,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      color: einkMode
-                                          ? Colors.black
-                                          : scheme.onSurface,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    category.subtitle,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: einkMode
-                                          ? Colors.black
-                                          : scheme.onSurfaceVariant,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right,
-                              color: einkMode
-                                  ? Colors.black
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ],
-                        ),
-                      ),
+      final groups = [
+        (
+          l10n.platformWeRead,
+          chineseCategories.where((c) => c.tag.startsWith('weread:')).toList(),
+        ),
+        (
+          l10n.platformDouban,
+          chineseCategories.where((c) => c.tag.startsWith('douban:')).toList(),
+        ),
+        (
+          l10n.platformFanqie,
+          chineseCategories.where((c) => c.tag.startsWith('fanqie:')).toList(),
+        ),
+      ];
+
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final group in groups)
+              if (group.$2.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+                  child: Text(
+                    group.$1,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: einkMode ? Colors.black : scheme.primary,
                     ),
-                  );
-                },
-                childCount: chineseCategories.length,
-              ),
-            ),
-          ),
-        ],
+                  ),
+                ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = 10.0;
+                    final colWidth = (constraints.maxWidth - gap) / 2;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final category in group.$2)
+                          SizedBox(
+                            width: colWidth,
+                            height: 52,
+                            child: _buildGridCard(
+                              context: context,
+                              label: _shortChineseTitle(category.title),
+                              icon: category.icon,
+                              einkMode: einkMode,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => CategoryListingPage(
+                                      url: category.tag,
+                                      title: category.title,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+          ],
+        ),
       );
     }
 
     final categories = categoriesTypeValues;
-    return CustomScrollView(
-      slivers: <Widget>[
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (BuildContext context, int index) {
-                final category = categories[index];
-                return BookInfoCard(
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        mainAxisExtent: 52,
+      ),
+      itemCount: categories.length,
+      itemBuilder: (context, index) {
+        final category = categories[index];
+        return _buildGridCard(
+          context: context,
+          label: category.title,
+          icon: Icons.auto_stories_outlined,
+          einkMode: einkMode,
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CategoryListingPage(
+                  url: category.tag,
                   title: category.title,
-                  thumbnail: category.thumbnail,
-                  info: category.info,
-                  einkMode: einkMode,
-                  hideCover: hideCovers,
-                  onClick: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (BuildContext context) {
-                          return CategoryListingPage(
-                            url: category.tag,
-                            title: category.title,
-                          );
-                        },
-                      ),
-                    );
-                  },
-                );
-              },
-              childCount: categories.length,
-            ),
-          ),
-        ),
-      ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -491,96 +509,168 @@ class BookInfoCard extends StatelessWidget {
   }
 }
 
-class CategoryListingPage extends ConsumerWidget {
+class CategoryListingPage extends ConsumerStatefulWidget {
   const CategoryListingPage(
       {super.key, required this.url, required this.title});
-  final double imageHeight = 148;
-  final double imageWidth = 105;
   final String url;
   final String title;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CategoryListingPage> createState() =>
+      _CategoryListingPageState();
+}
+
+class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
+  static const double imageHeight = 148;
+  static const double imageWidth = 105;
+  int _einkPageIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final booksBasedOnGenre = ref.watch(getSubCategoryTypeList(url));
+    final booksBasedOnGenre = ref.watch(getSubCategoryTypeList(widget.url));
     final einkMode = ref.watch(einkModeProvider);
     final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
+        title: Text(widget.title),
       ),
       body: booksBasedOnGenre.when(
         skipLoadingOnRefresh: false,
         data: (data) {
+          if (hideCovers) {
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                const footerReserve = 62.0;
+                const rowHeight = 68.0;
+                final usableHeight = (constraints.maxHeight - footerReserve)
+                    .clamp(130.0, 2400.0);
+                final perPage = math.max(1, (usableHeight / rowHeight).floor());
+                final totalPages = math.max(1, (data.length / perPage).ceil());
+                final safePage = _einkPageIndex.clamp(0, totalPages - 1);
+                final start = safePage * perPage;
+                final end = math.min(start + perPage, data.length);
+                final pageItems = data.sublist(start, end);
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                        physics: const ClampingScrollPhysics(),
+                        itemCount: pageItems.length,
+                        separatorBuilder: (_, __) => const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: Colors.black,
+                        ),
+                        itemBuilder: (context, index) {
+                          final item = pageItems[index];
+                          final query = (item.searchQuery?.isNotEmpty == true)
+                              ? item.searchQuery!
+                              : (item.title ?? '');
+                          return InkWell(
+                            onTap: () {
+                              ref.read(enableFiltersState.notifier).state =
+                                  false;
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      ResultPage(searchQuery: query),
+                                ),
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 11),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title ?? '',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (item.author != null &&
+                                      item.author!.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      item.author!,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.black87,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        border: Border(
+                          top: BorderSide(color: Colors.black, width: 1.5),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          OutlinedButton(
+                            onPressed: safePage > 0
+                                ? () => setState(
+                                    () => _einkPageIndex = safePage - 1)
+                                : null,
+                            child: Text(l10n.einkPrevPage),
+                          ),
+                          Expanded(
+                            child: Text(
+                              l10n.einkPageIndicator(safePage + 1, totalPages),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: safePage + 1 < totalPages
+                                ? () => setState(
+                                    () => _einkPageIndex = safePage + 1)
+                                : null,
+                            child: Text(l10n.einkNextPage),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          }
+
           return CustomScrollView(
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
-                sliver: hideCovers
-                    ? SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (BuildContext context, int index) {
-                            final item = data[index];
-                            final query =
-                                (item.searchQuery?.isNotEmpty == true)
-                                    ? item.searchQuery!
-                                    : (item.title ?? '');
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () {
-                                  ref
-                                      .read(enableFiltersState.notifier)
-                                      .state = false;
-                                  Navigator.push(context, MaterialPageRoute(
-                                      builder: (BuildContext context) {
-                                    return ResultPage(searchQuery: query);
-                                  }));
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 12),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.title ?? '',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black,
-                                        ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      if (item.author != null &&
-                                          item.author!.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          item.author!,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.black,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                          childCount: data.length,
-                        ),
-                      )
-                    : SliverGrid(
+                sliver: SliverGrid(
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 3,
@@ -728,7 +818,7 @@ class CategoryListingPage extends ConsumerWidget {
             error: error,
             stackTrace: StackTrace.empty,
             onRefresh: () {
-              ref.invalidate(getSubCategoryTypeList(url));
+              ref.invalidate(getSubCategoryTypeList(widget.url));
             },
           );
         },

@@ -4,32 +4,27 @@
 import 'package:openlib/services/instance_manager.dart';
 
 /// The provider that can serve a book-detail URL.
-enum BookDetailRoute { libgen, zlibrary, annasArchive, haodoo, kgbook }
+enum BookDetailRoute { libgen, zlibrary, haodoo, kgbook }
 
 /// Book-detail services in matching order. A host belongs to exactly one
 /// of them, so the first match wins.
 const _routes = [
   (MirrorService.libgen, BookDetailRoute.libgen),
   (MirrorService.zlibrary, BookDetailRoute.zlibrary),
-  (MirrorService.annasArchive, BookDetailRoute.annasArchive),
 ];
 
 /// Routes a book-detail [url] to the provider that can actually serve it.
 ///
 /// Mirrors come from open-slum.org and change over time, so the primary
-/// signal is the host as the catalogue knows it. A hardcoded host list
-/// goes stale the moment SLUM lists another mirror - Z-Library's
-/// `go-to-library.sk` / `library-access.sk` broke routing exactly that
-/// way. The catalogue is cached and persisted, so the lookup normally
-/// costs nothing, and a mirror SLUM reports DOWN still routes correctly:
-/// this only asks *which* service owns the host, the providers themselves
-/// decide whether a request is attempted.
+/// signal is the host as the catalogue knows it. The catalogue is cached and
+/// persisted, so the lookup normally costs nothing, and a mirror SLUM reports
+/// DOWN still routes correctly: this only asks *which* service owns the host,
+/// the providers themselves decide whether a request is attempted.
 ///
 /// When no listed mirror matches (cold catalogue, unknown or bare host)
 /// the URL's shape decides: libgen's `ads.php?md5=`, Z-Library's
-/// `/book/...` (no other service serves that path), and everything else
-/// (`/md5/...`) falls back to Anna's Archive, the catch-all.
-Future<BookDetailRoute> routeBookDetail(String url,
+/// `/book/...`, Haodoo, or KGbook; unsupported hosts return null.
+Future<BookDetailRoute?> routeBookDetail(String url,
     {InstanceManager? manager}) async {
   if (url.contains('ads.php?md5=')) return BookDetailRoute.libgen;
 
@@ -54,5 +49,5 @@ Future<BookDetailRoute> routeBookDetail(String url,
 
   final path = Uri.tryParse(url)?.path ?? url;
   if (RegExp(r'^/book/').hasMatch(path)) return BookDetailRoute.zlibrary;
-  return BookDetailRoute.annasArchive;
+  return null;
 }

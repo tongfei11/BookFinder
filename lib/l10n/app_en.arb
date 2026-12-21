@@ -210,7 +210,7 @@
   "@about": {
     "description": "About page title"
   },
-  "aboutDescription": "An Open source app to download and read books from shadow library (Anna's Archive).",
+  "aboutDescription": "An open-source app to search and download ebooks from multiple sources with E-Ink support.",
   "@aboutDescription": {
     "description": "Short app description on the About page"
   },
@@ -364,14 +364,6 @@
   "@showManualDownloadHint": {
     "description": "Settings switch tile subtitle"
   },
-  "donationKeyTitle": "Anna's Archive Donation Key",
-  "@donationKeyTitle": {
-    "description": "Settings tile title"
-  },
-  "enterKeyForFasterDownloads": "Enter key for faster downloads",
-  "@enterKeyForFasterDownloads": {
-    "description": "Settings tile subtitle"
-  },
   "aboutOpenlib": "About OpenlibExtended",
   "@aboutOpenlib": {
     "description": "Settings tile title"
@@ -400,14 +392,6 @@
         "type": "String"
       }
     }
-  },
-  "donationKeyDialog": "Donation Key",
-  "@donationKeyDialog": {
-    "description": "Dialog title for the donation key"
-  },
-  "enterYourKey": "Enter your key",
-  "@enterYourKey": {
-    "description": "Donation key field hint"
   },
   "instanceChanged": "Instance changed successfully",
   "@instanceChanged": {
@@ -510,10 +494,6 @@
   "@rankingComplete": {
     "description": "Snackbar when ranking finds no reachable instance"
   },
-  "providerSourceOriginal": "Searched last - protected by DDoS-Guard",
-  "@providerSourceOriginal": {
-    "description": "Anna's Archive provider subtitle"
-  },
   "providerLibgenCatalog": "Fast, direct downloads - searched first",
   "@providerLibgenCatalog": {
     "description": "Libgen provider subtitle"
@@ -537,10 +517,6 @@
   "notABackup": "That file is not an OpenlibExtended backup",
   "@notABackup": {
     "description": "Snackbar when an imported file is invalid"
-  },
-  "donationKeyHelper": "Used for faster downloads on Anna's Archive",
-  "@donationKeyHelper": {
-    "description": "Helper text under the donation key field"
   },
   "mirrorsTestedRanked": "Mirrors tested and ranked by speed",
   "@mirrorsTestedRanked": {
@@ -817,18 +793,6 @@
   "@betaUpdatesNote": {
     "description": "Onboarding switch subtitle"
   },
-  "supportAnnasArchive": "Support Anna's Archive",
-  "@supportAnnasArchive": {
-    "description": "Onboarding donation page heading"
-  },
-  "donationPitch": "Donating to Anna's Archive provides faster downloads and helps them keep the service running for everyone. You can enter your secret key below.",
-  "@donationPitch": {
-    "description": "Onboarding donation page body"
-  },
-  "annasSecretKey": "Anna's Archive Secret Key",
-  "@annasSecretKey": {
-    "description": "Donation key field label on onboarding"
-  },
   "supportThisApp": "Support This App",
   "@supportThisApp": {
     "description": "Onboarding sponsor page heading"
@@ -955,10 +919,6 @@
   "@sourceZlib": {
     "description": "Short source label for Z-Library results"
   },
-  "sourceAnnas": "Anna's Archive",
-  "@sourceAnnas": {
-    "description": "Short source label for Anna's Archive results"
-  },
   "downloadFrom": "Downloading from {source}",
   "@downloadFrom": {
     "description": "Notification/UI text naming the mirror serving the download",
@@ -1048,10 +1008,6 @@
   "mirrorZlibSubtitle": "DiamWall mirrors solve headlessly",
   "@mirrorZlibSubtitle": {
     "description": "Subtitle for Z-Library section on mirrors page"
-  },
-  "mirrorAnnasSubtitle": "Reading, details and downloads",
-  "@mirrorAnnasSubtitle": {
-    "description": "Subtitle for Annas Archive section on mirrors page"
   },
   "mirrorListUpToDate": "Mirror list is up to date",
   "@mirrorListUpToDate": {
@@ -1941,5 +1897,128 @@
   "runSpeedTest": "Run Speed Test",
   "@runSpeedTest": {
     "description": "Primary action button to run a local connectivity and speed test on all sources"
+  },
+  "allSourcesTab": "All",
+  "@allSourcesTab": {
+    "description": "Tab showing merged results from all search sources"
+  },
+  "filtersButtonLabel": "Filters",
+  "@filtersButtonLabel": {
+    "description": "Button to open search filter sheet"
+  },
+  "filtersActiveCount": "Filters ({count})",
+  "@filtersActiveCount": {
+    "description": "Filter button with active filter count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchPromptEmpty": "Enter a title, author, or keyword to search",
+  "@searchPromptEmpty": {
+    "description": "Empty state prompt on search page"
+  },
+  "noResultsInSource": "No results from {source}",
+  "@noResultsInSource": {
+    "description": "Empty state when selected source tab has no results",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "showAllResults": "Show all results",
+  "@showAllResults": {
+    "description": "Button to switch result filter back to all sources"
+  },
+  "settingsDownloadsAndReader": "Downloads & Reader",
+  "@settingsDownloadsAndReader": {
+    "description": "Settings category for downloads, storage, and external readers"
+  },
+  "settingsDisplayAndEink": "Appearance & E-Ink",
+  "@settingsDisplayAndEink": {
+    "description": "Settings category for theme, language, and E-Ink options"
+  },
+  "settingsAboutAndLogs": "About & Diagnostics",
+  "@settingsAboutAndLogs": {
+    "description": "Settings category for app version, about page, and diagnostic logs"
+  },
+  "mirrorNodesButton": "Nodes",
+  "@mirrorNodesButton": {
+    "description": "Top-right button in settings opening the mirror nodes page"
+  },
+  "probeSingleSourceTooltip": "Test {source}",
+  "@probeSingleSourceTooltip": {
+    "description": "Tooltip for testing a single search source",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "zlibGuestCompact": "Guest · Tap to sign in",
+  "@zlibGuestCompact": {
+    "description": "Compact guest account text inside the Z-Library settings card"
+  },
+  "zlibQuotaCompact": "Remaining {remaining}/{limit}",
+  "@zlibQuotaCompact": {
+    "description": "Compact daily quota text inside the Z-Library settings card",
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "zlibQuotaExhaustedCompact": "Limit reached",
+  "@zlibQuotaExhaustedCompact": {
+    "description": "Compact exhausted quota label inside the Z-Library settings card"
+  },
+  "zlibPremiumCompact": "Premium · {remaining}/{limit}",
+  "@zlibPremiumCompact": {
+    "description": "Compact premium quota label inside the Z-Library settings card",
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "zlibSignedInCompact": "Signed in",
+  "@zlibSignedInCompact": {
+    "description": "Compact signed-in label before quota loads"
+  },
+  "probingShort": "Testing...",
+  "@probingShort": {
+    "description": "Short label while probing a source"
+  },
+  "sourceNodesAvailable": "{reachable}/{total} nodes",
+  "@sourceNodesAvailable": {
+    "description": "Compact node count shown in source settings card",
+    "placeholders": {
+      "reachable": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "platformWeRead": "WeRead",
+  "@platformWeRead": {
+    "description": "Section title for WeRead rankings"
+  },
+  "platformDouban": "Douban",
+  "@platformDouban": {
+    "description": "Section title for Douban Book rankings"
+  },
+  "platformFanqie": "Fanqie",
+  "@platformFanqie": {
+    "description": "Section title for Fanqie Novel rankings"
   }
 }

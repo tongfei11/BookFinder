@@ -10,20 +10,13 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:openlib/core/book_description.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/state/state.dart'
-    show annaArchiveBaseUrlProvider, einkHideCoversProvider, einkModeProvider;
+    show einkHideCoversProvider, einkModeProvider;
 
 /// The URL the "open in site" button opens for a book.
 @visibleForTesting
-String? openInSiteUrl({
-  required String link,
-  required String md5,
-  String? annaArchiveBaseUrl,
-}) {
-  final hasMd5 = RegExp(r'^[0-9a-f]{32}$', caseSensitive: false).hasMatch(md5);
-  if (hasMd5 && annaArchiveBaseUrl != null && annaArchiveBaseUrl.isNotEmpty) {
-    return '$annaArchiveBaseUrl/md5/$md5';
-  }
-  return link.isEmpty ? null : link;
+String? openInSiteUrl({required String link}) {
+  final trimmed = link.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }
 
 class BookInfoWidget extends ConsumerStatefulWidget {
@@ -54,12 +47,7 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
     final einkMode = ref.watch(einkModeProvider);
     final hideCover = einkMode && ref.watch(einkHideCoversProvider);
 
-    final aaBaseUrl = ref.watch(annaArchiveBaseUrlProvider).valueOrNull;
-    final siteUrl = openInSiteUrl(
-      link: (data.link ?? '').toString(),
-      md5: (data.md5 ?? '').toString(),
-      annaArchiveBaseUrl: aaBaseUrl,
-    );
+    final siteUrl = openInSiteUrl(link: (data.link ?? '').toString());
     final description =
         normalizedBookDescription(data.description as String?) ??
             l10n.noDescriptionAvailable;

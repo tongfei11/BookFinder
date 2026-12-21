@@ -332,20 +332,35 @@ class InstanceManager {
   ProbeResult? directProbeResultFor(String siteKey) =>
       _directProbeResults[siteKey];
 
+  /// Probes a single built-in direct Chinese ebook source (`haodoo` or `kgbook`)
+  /// and caches its latest local probe result.
+  Future<ProbeResult> probeDirectSite(String siteKey) async {
+    final url = directSiteUrls[siteKey];
+    if (url == null) {
+      return ProbeResult(
+        url: '',
+        host: siteKey,
+        status: ProbeStatus.dnsOrNetworkError,
+        reachable: false,
+        errorSummary: 'Unknown direct site: $siteKey',
+        probedAt: DateTime.now(),
+      );
+    }
+    final result = await _prober.probeGeneric(url);
+    _directProbeResults[siteKey] = result;
+    return result;
+  }
+
   /// Probes built-in direct Chinese ebook sources (Haodoo, KGbook) concurrently
   /// and caches their latest local probe results.
   Future<Map<String, ProbeResult>> probeDirectSites() async {
-    final entries = directSiteUrls.entries.toList(growable: false);
+    final keys = directSiteUrls.keys.toList(growable: false);
     final results = await Future.wait([
-      for (final entry in entries) _prober.probeGeneric(entry.value),
+      for (final key in keys) probeDirectSite(key),
     ]);
-    final batch = <String, ProbeResult>{};
-    for (var i = 0; i < entries.length; i++) {
-      final key = entries[i].key;
-      _directProbeResults[key] = results[i];
-      batch[key] = results[i];
-    }
-    return batch;
+    return {
+      for (var i = 0; i < keys.length; i++) keys[i]: results[i],
+    };
   }
 
   /// Records that the user manually solved an interactive shield/CAPTCHA for

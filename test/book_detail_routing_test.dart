@@ -1,10 +1,4 @@
 // Book-detail routing: which provider serves a book URL.
-//
-// The regression this pins: routing used to test a hardcoded list of
-// Z-Library hosts, so a result served from a mirror open-slum.org lists
-// only after that list was written (go-to-library.sk, library-access.sk)
-// was handed to Anna's Archive, which swapped the host and failed. The
-// route must follow the catalogue instead.
 
 // Dart imports:
 import 'dart:io';
@@ -12,18 +6,12 @@ import 'dart:io';
 // Flutter imports:
 import 'package:flutter_test/flutter_test.dart';
 
-// Package imports:
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 // Project imports:
 import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/slum_catalogue.dart';
-import 'package:openlib/state/state.dart'
-    show annaArchiveBaseUrlProvider, instanceManagerProvider;
 
-/// An open-slum.org page in the shape the catalogue parses.
 String _slumPage(List<String> origins) {
   final cards = StringBuffer();
   for (var i = 0; i < origins.length; i++) {
@@ -45,16 +33,12 @@ void main() {
   group('routeBookDetail (catalogue-driven)', () {
     late HttpServer catalogue;
 
-    /// Serves the per-service pages: z-library lists the two hosts a
-    /// hardcoded list missed, "other" lists welib.org, annas lists its
-    /// mirror, libgen its own.
     Future<void> serveCatalogue() async {
       catalogue = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       catalogue.listen((request) async {
         final body = switch (request.uri.path) {
           '/zlibrary.html' =>
             _slumPage(['https://go-to-library.sk', 'https://library-access.sk']),
-          '/annas.html' => _slumPage(['https://annas-archive.gl']),
           '/libgen.html' => _slumPage(['https://libgen.la']),
           _ => '<!doctype html><html><body></body></html>',
         };
@@ -80,7 +64,6 @@ void main() {
     const md5 = '00f8a97a0e03ac203235b306e249aa76';
 
     test('a SLUM-listed Z-Library mirror routes to Z-Library', () async {
-      // The exact case the hardcoded list broke: neither host is in it.
       expect(
         await routeBookDetail(
             'https://go-to-library.sk/book/abc123/a-title.html',
@@ -95,14 +78,6 @@ void main() {
       );
     });
 
-    test("an Anna's Archive mirror routes to Anna's Archive", () async {
-      expect(
-        await routeBookDetail('https://annas-archive.gl/md5/$md5',
-            manager: managerFor(catalogue)),
-        BookDetailRoute.annasArchive,
-      );
-    });
-
     test('a libgen ads page routes to libgen', () async {
       expect(
         await routeBookDetail('https://libgen.la/ads.php?md5=$md5',
@@ -111,9 +86,21 @@ void main() {
       );
     });
 
-    test('without a catalogue the URL shape decides', () async {
-      // A dead catalogue (server refuses) leaves the shape fallback:
-      // /book/ is Z-Library's alone; /md5/ goes to the catch-all.
+    test('haodoo and kgbook route to direct Chinese providers', () async {
+      expect(
+        await routeBookDetail('https://www.haodoo.net/?M=book&P=123',
+            manager: managerFor(catalogue)),
+        BookDetailRoute.haodoo,
+      );
+      expect(
+        await routeBookDetail('https://kgbook.com/novel/123.html',
+            manager: managerFor(catalogue)),
+        BookDetailRoute.kgbook,
+      );
+    });
+
+    test('without a catalogue, known shapes route and unknown returns null',
+        () async {
       final dead = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final port = dead.port;
       await dead.close();
@@ -131,52 +118,10 @@ void main() {
         BookDetailRoute.zlibrary,
       );
       expect(
-        await routeBookDetail('https://unknown-aa.example/md5/$md5',
+        await routeBookDetail('https://unknown-host.example/md5/$md5',
             manager: offline),
-        BookDetailRoute.annasArchive,
+        isNull,
       );
-    });
-
-    test("the Anna's Archive button provider resolves the listed mirror",
-        () async {
-      // The "open in site" button used to resolve this inside build(),
-      // which started catalogue I/O that widget tests could not settle.
-      final container = ProviderContainer(
-        overrides: [
-          instanceManagerProvider.overrideWithValue(managerFor(catalogue)),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      expect(
-        await container.read(annaArchiveBaseUrlProvider.future),
-        'https://annas-archive.gl',
-        reason: 'the button must use the mirror the catalogue lists',
-      );
-    });
-
-    test("the Anna's Archive button provider reports null without a mirror",
-        () async {
-      // A catalogue that lists no Anna's Archive mirror at all: the
-      // button must be disabled, never pointed at a guessed host.
-      final empty = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      empty.listen((request) async {
-        request.response
-          ..statusCode = HttpStatus.ok
-          ..headers.contentType = ContentType.html
-          ..write('<!doctype html><html><body></body></html>');
-        await request.response.close();
-      });
-      addTearDown(() async => empty.close());
-
-      final container = ProviderContainer(
-        overrides: [
-          instanceManagerProvider.overrideWithValue(managerFor(empty)),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      expect(await container.read(annaArchiveBaseUrlProvider.future), isNull);
     });
   });
 }

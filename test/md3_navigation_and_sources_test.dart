@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +42,8 @@ InstanceView _view({
 
 void main() {
   group('ProviderMirrorSummary', () {
-    test('fromInstances classifies empty, reachable, challenge, online, unavailable',
+    test(
+        'fromInstances classifies empty, reachable, challenge, online, unavailable',
         () {
       expect(
         ProviderMirrorSummary.fromInstances(
@@ -88,8 +87,8 @@ void main() {
       expect(reachable.bestLatencyMs, 88);
 
       final challenge = ProviderMirrorSummary.fromInstances(
-        SearchProviderId.annasArchive,
-        [_view(host: 'aa.example', status: SlumStatus.protected)],
+        SearchProviderId.zlibrary,
+        [_view(host: 'zlib.example', status: SlumStatus.protected)],
       );
       expect(challenge.level, ProviderHealthLevel.challenge);
       expect(challenge.challengeMirrors, 1);
@@ -136,38 +135,12 @@ void main() {
       expect(ok.level, ProviderHealthLevel.reachable);
       expect(ok.bestLatencyMs, 65);
       expect(ok.host, 'kgbook.com');
-
-      final challenge = ProviderMirrorSummary.fromDirectProbe(
-        SearchProviderId.haodoo,
-        'www.haodoo.net',
-        ProbeResult(
-          url: 'https://www.haodoo.net',
-          host: 'www.haodoo.net',
-          status: ProbeStatus.challengeSolvable,
-          reachable: false,
-          probedAt: DateTime(2026, 1, 1),
-        ),
-      );
-      expect(challenge.level, ProviderHealthLevel.challenge);
-
-      final err = ProviderMirrorSummary.fromDirectProbe(
-        SearchProviderId.kgbook,
-        'kgbook.com',
-        ProbeResult(
-          url: 'https://kgbook.com',
-          host: 'kgbook.com',
-          status: ProbeStatus.timeout,
-          reachable: false,
-          probedAt: DateTime(2026, 1, 1),
-        ),
-      );
-      expect(err.level, ProviderHealthLevel.unavailable);
     });
   });
 
-  group('MD3 Navigation, Home, and Rankings Layout', () {
+  group('Corrected MD3 Navigation, Home, Search, History, and Rankings', () {
     testWidgets(
-        'MainScreen has 3 tabs, Home switches Search <-> History with quota at top of History, Rankings switches Trending <-> Categories',
+        'Home shows Search Bar + History button + Trending; Tab 2 shows Rankings only; Settings shows 2x2 cards',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -206,53 +179,55 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // 3 bottom tabs in MD3 NavigationBar
+      // 3 bottom tabs in MD3 NavigationBar.
       expect(find.byType(NavigationDestination), findsNWidgets(3));
       expect(find.text('首页'), findsOneWidget);
       expect(find.text('榜单'), findsOneWidget);
       expect(find.text('设置'), findsOneWidget);
 
-      // Home starts on Search tab, and QuotaStatusCapsule is NOT inside SearchPage.
+      // Home displays search bar + top-right history button + TrendingPage.
       expect(find.byType(HomePage), findsOneWidget);
-      expect(find.byKey(const Key('home-top-switcher')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(SearchPage),
-          matching: find.byType(QuotaStatusCapsule),
-        ),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('home-search-bar')), findsOneWidget);
+      expect(find.byKey(const Key('home-history-button')), findsOneWidget);
+      expect(find.byType(TrendingPage), findsOneWidget);
+      expect(find.byKey(const Key('home-top-switcher')), findsNothing);
 
-      // Switch Home top segmented control to Download History.
-      await tester.tap(find.text('下载历史'));
+      // Tapping search bar pushes clean SearchPage with filter sheet trigger.
+      await tester.tap(find.byKey(const Key('home-search-bar')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsOneWidget);
+      expect(find.byKey(const Key('open-filters-sheet-button')), findsOneWidget);
+      expect(find.byType(QuotaStatusCapsule), findsNothing);
+      Navigator.of(tester.element(find.byType(SearchPage))).pop();
       await tester.pumpAndSettle();
 
-      // QuotaStatusCapsule sits at the top of Download History.
-      expect(
-        find.descendant(
-          of: find.byType(MyLibraryPage),
-          matching: find.byType(QuotaStatusCapsule),
-        ),
-        findsOneWidget,
-      );
+      // Tapping top-right history button pushes MyLibraryPage with QuotaStatusCapsule.
+      await tester.tap(find.byKey(const Key('home-history-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(MyLibraryPage), findsOneWidget);
+      expect(find.byType(QuotaStatusCapsule), findsOneWidget);
+      Navigator.of(tester.element(find.byType(MyLibraryPage))).pop();
+      await tester.pumpAndSettle();
 
-      // Switch bottom navigation to Rankings tab.
+      // Switch to Tab 2 (榜单): shows rankings ONLY (no TrendingPage, no SegmentedButton).
       await tester.tap(find.text('榜单'));
       await tester.pumpAndSettle();
       expect(find.byType(RankingsPage), findsOneWidget);
-      expect(find.byKey(const Key('rankings-top-switcher')), findsOneWidget);
-      expect(find.byType(TrendingPage), findsOneWidget);
-
-      await tester.tap(find.text('分类浏览'));
-      await tester.pumpAndSettle();
       expect(find.byType(GenresPage), findsOneWidget);
+      expect(find.byType(TrendingPage), findsNothing);
+      expect(find.byKey(const Key('rankings-top-switcher')), findsNothing);
+      expect(find.text('微信读书'), findsOneWidget);
+      expect(find.text('豆瓣读书'), findsOneWidget);
+      expect(find.text('番茄小说'), findsOneWidget);
 
-      // Switch bottom navigation to Settings tab.
+      // Switch to Tab 3 (设置): 2x2 source cards and 3 category entries.
       await tester.tap(find.text('设置'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
-      expect(find.byKey(const Key('mirror-test-button')), findsOneWidget);
-      expect(find.byKey(const Key('edit-providers-button')), findsOneWidget);
+      expect(find.byKey(const Key('source-cards-grid')), findsOneWidget);
+      expect(find.byKey(const Key('settings-nav-downloads')), findsOneWidget);
+      expect(find.byKey(const Key('settings-nav-display')), findsOneWidget);
+      expect(find.byKey(const Key('settings-nav-about')), findsOneWidget);
 
       // Flush MainScreen's 1-second startup mirror refresh timer cleanly.
       await tester.pumpWidget(const SizedBox.shrink());

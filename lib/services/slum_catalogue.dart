@@ -81,7 +81,6 @@ class SlumCatalogue {
 
   /// Page per service.
   static const Map<MirrorService, String> pages = {
-    MirrorService.annasArchive: 'annas.html',
     MirrorService.libgen: 'libgen.html',
     MirrorService.zlibrary: 'zlibrary.html',
   };

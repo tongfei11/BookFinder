@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openlib/core/annas_archive.dart';
 import 'package:openlib/services/mirror_fetcher.dart';
 
 void main() {
@@ -78,14 +77,5 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 6));
     expect(result, isEmpty);
-  });
-
-  test('Anna finds sibling and lazy relative cover images', () {
-    final books = ArchiveParsing.parseSearchResults('''
-      <div class="flex pt-3 pb-3 border-b">
-        <div><img src="data:image/gif;base64,a" data-src="/covers/book.jpg"></div>
-        <a href="/md5/123">书名</a>
-      </div>''', baseUrl: 'https://annas.example');
-    expect(books.single.thumbnail, 'https://annas.example/covers/book.jpg');
   });
 }

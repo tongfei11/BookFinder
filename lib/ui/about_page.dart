@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/services/logger.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
 
 class AboutPage extends StatefulWidget {
@@ -35,7 +36,7 @@ class _AboutPageState extends State<AboutPage> {
       setState(() {
         _version = version;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _version = AppLocalizations.of(context).unknown;
@@ -51,10 +52,10 @@ class _AboutPageState extends State<AboutPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.about),
+        title: Text(l10n.settingsAboutAndLogs),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           Card(
             child: Padding(
@@ -68,24 +69,12 @@ class _AboutPageState extends State<AboutPage> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.aboutDescription,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    l10n.aboutForkNote,
-                    style: theme.textTheme.bodySmall,
-                  ),
                   const SizedBox(height: 6),
                   Text(
-                    l10n.aboutOriginalNote,
-                    style: theme.textTheme.bodySmall,
+                    l10n.aboutDescription,
+                    style: theme.textTheme.bodyMedium,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Text(
                     '${l10n.version}: ${_version.isEmpty ? l10n.loading : _version}',
                     style: theme.textTheme.labelLarge?.copyWith(
@@ -96,54 +85,52 @@ class _AboutPageState extends State<AboutPage> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              l10n.github,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: scheme.primary,
-              ),
-            ),
-          ),
+          const SizedBox(height: 12),
           Card(
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
+                ListTile(
+                  leading: Icon(Icons.bug_report_outlined, color: scheme.primary),
+                  title: Text(
+                    l10n.exportLogs,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    l10n.shareDiagnosticLogs,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final logL10n = AppLocalizations.of(context);
+                    try {
+                      await AppLogger().exportLogs();
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                              content: Text(logL10n.failedExportLogs('$e'))),
+                        );
+                      }
+                    }
+                  },
+                ),
+                Divider(height: 1, color: scheme.outlineVariant),
                 _UrlTile(
                   text: l10n.thisForkByWarreth,
                   url: 'https://github.com/warreth/OpenlibExtended',
                 ),
                 Divider(height: 1, color: scheme.outlineVariant),
                 _UrlTile(
-                  text: l10n.reportAnIssue,
-                  url: 'https://github.com/warreth/OpenlibExtended/issues',
-                ),
-                Divider(height: 1, color: scheme.outlineVariant),
-                _UrlTile(
                   text: l10n.originalProject,
                   url: 'https://github.com/dstark5/Openlib',
                 ),
+                Divider(height: 1, color: scheme.outlineVariant),
+                _UrlTile(
+                  text: l10n.gplLicense,
+                  url: 'https://www.gnu.org/licenses/gpl-3.0.en.html',
+                ),
               ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              l10n.licence,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: scheme.primary,
-              ),
-            ),
-          ),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: _UrlTile(
-              text: l10n.gplLicense,
-              url: 'https://www.gnu.org/licenses/gpl-3.0.en.html',
             ),
           ),
         ],

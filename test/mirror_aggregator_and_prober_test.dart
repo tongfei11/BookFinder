@@ -235,7 +235,7 @@ ${rows.toString()}
       final sites = [
         for (var i = 0; i < 6; i++)
           SlumSite(
-            service: MirrorService.annasArchive,
+            service: MirrorService.libgen,
             url: 'http://127.0.0.1:${servers[i].port}',
             host: '127.0.0.1',
             status: SlumStatus.up,
@@ -243,7 +243,7 @@ ${rows.toString()}
           ),
       ];
 
-      final results = await prober.probeBatch(MirrorService.annasArchive, sites);
+      final results = await prober.probeBatch(MirrorService.libgen, sites);
       expect(results.length, 6);
       expect(maxObserved, lessThanOrEqualTo(2));
     });
@@ -298,15 +298,15 @@ ${rows.toString()}
         const Duration(seconds: 120),
       );
 
-      breaker.recordRateLimit(MirrorService.annasArchive,
+      breaker.recordRateLimit(MirrorService.libgen,
           retryAfterHeader: '30');
-      expect(breaker.isProviderRateLimited(MirrorService.annasArchive), isTrue);
-      expect(breaker.providerCooldownRemaining(MirrorService.annasArchive),
+      expect(breaker.isProviderRateLimited(MirrorService.libgen), isTrue);
+      expect(breaker.providerCooldownRemaining(MirrorService.libgen),
           const Duration(seconds: 30));
 
       now = now.add(const Duration(seconds: 31));
       expect(
-          breaker.isProviderRateLimited(MirrorService.annasArchive), isFalse);
+          breaker.isProviderRateLimited(MirrorService.libgen), isFalse);
     });
   });
 

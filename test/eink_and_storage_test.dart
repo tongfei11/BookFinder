@@ -14,7 +14,7 @@ import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/display/display_settings.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/annas_archieve.dart' show BookData;
+import 'package:openlib/core/book_models.dart' show BookData;
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/files.dart'
     show formatStorageDirectoryLabel, generateBookFileName;
@@ -27,8 +27,7 @@ import 'package:openlib/ui/themes.dart';
 
 class _FakeBookInfo {
   final String md5 = '7b2e2c05501894b229e309e39ec0d05d';
-  final String link =
-      'https://annas-archive.gl/md5/7b2e2c05501894b229e309e39ec0d05d';
+  final String link = 'https://z-lib.gd/book/7b2e2c0550/structure.html';
   final String title = 'Structure of Scientific Revolutions';
   final String author = 'Thomas S. Kuhn';
   final String publisher = 'University of Chicago Press';
@@ -235,7 +234,6 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          annaArchiveBaseUrlProvider.overrideWith((ref) async => null),
           einkModeProvider.overrideWith((ref) => true),
           einkHideCoversProvider.overrideWith((ref) => true),
         ],

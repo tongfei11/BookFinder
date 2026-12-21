@@ -19,7 +19,7 @@ import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
 import 'package:openlib/bookfinder/sources/haodoo_provider.dart';
 import 'package:openlib/bookfinder/sources/kgbook_provider.dart';
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/diamwall_solver.dart';
@@ -28,6 +28,7 @@ import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
 
+export 'package:openlib/core/book_models.dart';
 export 'package:openlib/bookfinder/account/download_refusal.dart';
 export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 export 'package:openlib/bookfinder/search/search_stream_models.dart';
@@ -35,7 +36,7 @@ export 'package:openlib/bookfinder/sources/haodoo_provider.dart';
 export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
 
 /// One searchable catalog the app can query.
-enum SearchProviderId { annasArchive, libgen, zlibrary, haodoo, kgbook }
+enum SearchProviderId { zlibrary, libgen, haodoo, kgbook }
 
 /// A source of [BookData] results. Implementations own their fetching,
 /// parsing and error handling - the manager merges whatever comes back.
@@ -131,37 +132,6 @@ const _browserHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/125.0 Safari/537.36',
 };
-
-/// Anna's Archive behind the provider interface: the existing
-/// AnnasArchieve service with its challenge handling, unchanged.
-class AnnasArchiveProvider implements SearchProvider {
-  AnnasArchiveProvider({AnnasArchieve? api}) : _api = api ?? AnnasArchieve();
-
-  final AnnasArchieve _api;
-
-  @override
-  SearchProviderId get id => SearchProviderId.annasArchive;
-
-  @override
-  String get displayName => "Anna's Archive";
-
-  @override
-  Future<List<BookData>> search(SearchQuery query) {
-    return _api.searchBooks(
-      searchQuery: query.text,
-      content: query.content,
-      sort: query.sort,
-      fileType: query.fileType,
-      language: query.language,
-      year: query.year,
-      author: query.author,
-      publisher: query.publisher,
-      enableFilters: query.filtersEnabled,
-      page: query.page,
-      allowVisibleFallback: query.allowVisibleFallback,
-    );
-  }
-}
 
 /// Library Genesis (libgen.li family): an HTML table of results, one
 /// row per book. Mirror order comes from the instance manager so the
@@ -1521,11 +1491,10 @@ class SearchManager {
   })  : _database = database ?? MyLibraryDb.instance,
         _providers = providers ??
             [
-              LibgenProvider(),
               ZlibraryProvider(),
+              LibgenProvider(),
               HaodooProvider(),
               KgbookProvider(),
-              AnnasArchiveProvider(),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -1541,8 +1510,6 @@ class SearchManager {
         return MirrorService.libgen;
       case SearchProviderId.zlibrary:
         return MirrorService.zlibrary;
-      case SearchProviderId.annasArchive:
-        return MirrorService.annasArchive;
       case SearchProviderId.haodoo:
       case SearchProviderId.kgbook:
         return null;
@@ -1560,7 +1527,8 @@ class SearchManager {
               SearchProviderId.values.where((v) => v.name == id).firstOrNull)
           .whereType<SearchProviderId>()
           .toSet();
-      return resolved.isEmpty && ids.contains('welib')
+      return resolved.isEmpty &&
+              (ids.contains('welib') || ids.contains('annasArchive'))
           ? SearchProviderId.values.toSet()
           : resolved;
     } catch (_) {

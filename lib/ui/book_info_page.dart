@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/platform_utils.dart';
@@ -19,7 +19,6 @@ import 'package:openlib/state/state.dart'
         activeDownloadsProvider,
         bookInfoProvider,
         checkIdExists,
-        donationKeyProvider,
         downloadManagerProvider,
         einkModeProvider,
         getBookByIdProvider,
@@ -208,26 +207,9 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         }
       }
 
-      final donationKey = isDirectLink ? '' : ref.read(donationKeyProvider);
-      var donationFastLink = false;
-      if (donationKey.isNotEmpty && !isFastDownload) {
-        try {
-          final annasArchive = AnnasArchieve();
-          final fastLink = await annasArchive.getFastDownloadUrl(
-              widget.data.md5, donationKey);
-          if (fastLink != null) {
-            downloadUrl = fastLink;
-            isFastDownload = true;
-            donationFastLink = true;
-          }
-        } catch (e) {
-          // Fallback to normal mirror
-        }
-      }
-
       final target = chooseDownloadTarget(
         url: downloadUrl,
-        fast: isDirectLink || donationFastLink,
+        fast: isDirectLink,
         refusal: zlibRefusal,
       );
       downloadUrl = target.url;

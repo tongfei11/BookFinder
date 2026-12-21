@@ -239,16 +239,19 @@ class BookInfoCard extends ConsumerWidget {
                           ],
                         ],
                       ),
-                      if (hideCovers) const SizedBox(height: 4),
-                      Text(
-                        publisher.isEmpty ? '' : '${l10n.publisher}: $publisher',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: secondaryTextColor,
+                      if (publisher.trim().isNotEmpty &&
+                          publisher.trim().toLowerCase() != 'unknown') ...[
+                        if (hideCovers) const SizedBox(height: 4),
+                        Text(
+                          '${l10n.publisher}: $publisher',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: secondaryTextColor,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                         ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
+                      ],
                       if (hideCovers) const SizedBox(height: 2),
                       Text(
                         '${l10n.bookLanguageLabel}: ${language ?? l10n.unknown}',

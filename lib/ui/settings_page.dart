@@ -18,7 +18,7 @@ import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/files.dart';
-import 'package:openlib/services/logger.dart';
+import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
@@ -26,15 +26,16 @@ import 'package:openlib/state/state.dart'
     show
         backgroundVerificationProvider,
         deviceTotalRamBytesProvider,
-        donationKeyProvider,
         einkHideCoversProvider,
         einkModeProvider,
+        instanceManagerProvider,
         localeOverrideProvider,
         mirrorStatusRevisionProvider,
         myLibraryProvider,
         providerMirrorSummaryProvider,
         reduceAnimationsProvider,
         searchProviderToggles,
+        serviceInstancesProvider,
         showManualDownloadButtonProvider,
         themeModeProvider,
         zlibCredentialsProvider,
@@ -62,21 +63,15 @@ Future<void> scanAndImportBooks(
         final fileName = entity.path.split('/').last;
         final extension = fileName.split('.').last.toLowerCase();
 
-        // Only process epub and pdf files
         if (extension == 'epub' || extension == 'pdf') {
-          // Extract the md5 hash from the filename (the part before the extension)
           final parts = fileName.split('.');
           if (parts.length >= 2) {
             final md5 = parts.sublist(0, parts.length - 1).join('.');
-
-            // Check if this book already exists in the database
             final exists = await database.checkIdExists(md5);
             if (!exists) {
-              // Create a minimal book entry for the imported file
               final book = MyBook(
                 id: md5,
-                title:
-                    md5, // Use filename as title since we don't have metadata
+                title: md5,
                 author: "Unknown",
                 thumbnail: "",
                 link: "",
@@ -97,9 +92,7 @@ Future<void> scanAndImportBooks(
       // ignore: unused_result
       ref.refresh(myLibraryProvider);
     }
-  } catch (e) {
-    // Silently fail - don't interrupt user flow
-  }
+  } catch (_) {}
 }
 
 Future<void> requestStoragePermission() async {
@@ -112,41 +105,6 @@ Future<void> requestStoragePermission() async {
     if (result.isPermanentlyDenied) {
       await openAppSettings();
     }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shared MD3 building blocks
-// ---------------------------------------------------------------------------
-
-class _SettingsSectionHeader extends StatelessWidget {
-  const _SettingsSectionHeader(this.title, {this.trailing});
-
-  final String title;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isEink = theme.colorScheme.primary == Colors.black &&
-        theme.scaffoldBackgroundColor == Colors.white;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: isEink ? Colors.black : theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          if (trailing != null) trailing!,
-        ],
-      ),
-    );
   }
 }
 
@@ -180,6 +138,30 @@ class _SettingsGroupCard extends StatelessWidget {
   }
 }
 
+class _SettingsSectionLabel extends StatelessWidget {
+  const _SettingsSectionLabel(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isEink = theme.colorScheme.primary == Colors.black &&
+        theme.scaffoldBackgroundColor == Colors.white;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+      child: Text(
+        title,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: isEink ? Colors.black : theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+/// Zero-scroll level-1 Settings page with 2×2 source cards and 3 concise sub-pages.
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
@@ -189,14 +171,100 @@ class SettingsPage extends ConsumerStatefulWidget {
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _editingProviders = false;
+  final Set<SearchProviderId> _probingSources = {};
 
-  Future<void> _openMirrorTestPage() async {
+  Future<void> _openMirrorTestPage({MirrorService? initialService}) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const InstancesPage()),
+      MaterialPageRoute(
+        builder: (_) => InstancesPage(initialService: initialService),
+      ),
     );
     if (!mounted) return;
     ref.read(mirrorStatusRevisionProvider.notifier).state++;
+  }
+
+  Future<void> _openZlibAccount() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ZlibraryLoginPage()),
+    );
+    if (!mounted) return;
+    ref.invalidate(zlibCredentialsProvider);
+    ref.read(zlibQuotaProvider.notifier).refresh().catchError((_) => null);
+  }
+
+  Future<void> _probeSource(SearchProviderId id) async {
+    if (_probingSources.contains(id)) return;
+    setState(() => _probingSources.add(id));
+    try {
+      final manager = ref.read(instanceManagerProvider);
+      switch (id) {
+        case SearchProviderId.zlibrary:
+          await manager.probeService(MirrorService.zlibrary);
+          if (mounted) ref.invalidate(serviceInstancesProvider(MirrorService.zlibrary));
+          break;
+        case SearchProviderId.libgen:
+          await manager.probeService(MirrorService.libgen);
+          if (mounted) ref.invalidate(serviceInstancesProvider(MirrorService.libgen));
+          break;
+        case SearchProviderId.haodoo:
+          await manager.probeDirectSite('haodoo');
+          break;
+        case SearchProviderId.kgbook:
+          await manager.probeDirectSite('kgbook');
+          break;
+      }
+      if (mounted) {
+        ref.read(mirrorStatusRevisionProvider.notifier).state++;
+      }
+    } catch (e) {
+      if (mounted) {
+        showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).testingFailed('$e'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _probingSources.remove(id));
+    }
+  }
+
+  Future<void> _toggleSource(
+    SearchProviderId id,
+    bool enabled,
+    Set<SearchProviderId> enabledIds,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    if (!enabled && enabledIds.length == 1) {
+      showSnackBar(context: context, message: l10n.atLeastOneSource);
+      return;
+    }
+    await SearchManager().setProviderEnabled(id, enabled);
+    // ignore: unused_result
+    ref.refresh(searchProviderToggles);
+  }
+
+  String _themeSummary(AppLocalizations l10n, ThemeMode mode, bool einkMode) {
+    if (einkMode) return l10n.einkModeTitle;
+    return switch (mode) {
+      ThemeMode.system => l10n.followSystem,
+      ThemeMode.light => l10n.lightTheme,
+      ThemeMode.dark => l10n.darkTheme,
+    };
+  }
+
+  String _localeLabel(AppLocalizations l10n, Locale? locale) {
+    if (locale == null) return l10n.systemLanguage;
+    return switch (locale.languageCode) {
+      'zh' => '简体中文',
+      'en' => 'English',
+      'de' => 'Deutsch',
+      'fr' => 'Français',
+      'es' => 'Español',
+      'ru' => 'Русский',
+      _ => locale.languageCode,
+    };
   }
 
   @override
@@ -204,424 +272,229 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final themeMode = ref.watch(themeModeProvider);
-    final showManualDownload = ref.watch(showManualDownloadButtonProvider);
-    final backgroundVerification = ref.watch(backgroundVerificationProvider);
     final einkMode = ref.watch(einkModeProvider);
-    final reduceAnimations = ref.watch(reduceAnimationsProvider);
-    final einkHideCovers = ref.watch(einkHideCoversProvider);
-    final totalRamBytes = ref.watch(deviceTotalRamBytesProvider);
-    final isLowRamDevice = totalRamBytes != null &&
-        totalRamBytes > 0 &&
-        totalRamBytes < kLowRamThresholdBytes;
+    final themeMode = ref.watch(themeModeProvider);
+    final localeOverride = ref.watch(localeOverrideProvider);
+    final enabledIds = ref.watch(searchProviderToggles).valueOrNull ??
+        SearchProviderId.values.toSet();
 
-    final zlibCreds = ref.watch(zlibCredentialsProvider).valueOrNull;
-    final zlibQuota = ref.watch(zlibQuotaProvider).valueOrNull;
-    final String zlibAccountSubtitle;
-    if (zlibCreds == null && zlibQuota == null) {
-      zlibAccountSubtitle = l10n.zlibNotSignedIn;
-    } else if (zlibQuota != null) {
-      final baseSummary = zlibQuota.isPremium
-          ? l10n.zlibQuotaPremiumSummary(
-              zlibQuota.used, zlibQuota.limit, zlibQuota.remaining)
-          : l10n.zlibQuotaSummary(
-              zlibQuota.used, zlibQuota.limit, zlibQuota.remaining);
-      zlibAccountSubtitle = zlibQuota.stale
-          ? '$baseSummary · ${l10n.zlibQuotaStaleTag}'
-          : baseSummary;
-    } else {
-      final label = (zlibCreds?.email?.isNotEmpty == true)
-          ? zlibCreds!.email!
-          : (zlibCreds?.userId ?? '');
-      zlibAccountSubtitle = l10n.zlibSignedInAccount(label);
+    final sources = [
+      (SearchProviderId.zlibrary, 'Z-Library'),
+      (SearchProviderId.libgen, 'LibGen'),
+      (SearchProviderId.haodoo, '好读网'),
+      (SearchProviderId.kgbook, '苦瓜书盘'),
+    ];
+
+    Widget buildCard((SearchProviderId, String) item) {
+      return _SourceSquareCard(
+        providerId: item.$1,
+        title: item.$2,
+        enabled: enabledIds.contains(item.$1),
+        editing: _editingProviders,
+        probing: _probingSources.contains(item.$1),
+        onTapCard: () {
+          switch (item.$1) {
+            case SearchProviderId.zlibrary:
+              _openMirrorTestPage(initialService: MirrorService.zlibrary);
+              break;
+            case SearchProviderId.libgen:
+              _openMirrorTestPage(initialService: MirrorService.libgen);
+              break;
+            case SearchProviderId.haodoo:
+            case SearchProviderId.kgbook:
+              _openMirrorTestPage();
+              break;
+          }
+        },
+        onProbe: () => _probeSource(item.$1),
+        onToggle: (on) => _toggleSource(item.$1, on, enabledIds),
+        onOpenZlibAccount:
+            item.$1 == SearchProviderId.zlibrary ? _openZlibAccount : null,
+      );
     }
 
-    final MyLibraryDb dataBase = MyLibraryDb.instance;
-
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-          child: Text(
-            l10n.settingsTitle,
-            style: theme.textTheme.displayLarge,
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.settingsTitle,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('mirror-test-button'),
+                onPressed: _openMirrorTestPage,
+                icon: const Icon(Icons.dns_outlined, size: 18),
+                label: Text(l10n.mirrorNodesButton),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+              ),
+              const SizedBox(width: 2),
+              if (_editingProviders)
+                FilledButton.tonalIcon(
+                  key: const Key('edit-providers-button'),
+                  onPressed: () => setState(() => _editingProviders = false),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: Text(l10n.done),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                )
+              else
+                TextButton.icon(
+                  key: const Key('edit-providers-button'),
+                  onPressed: () => setState(() => _editingProviders = true),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(l10n.edit),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                ),
+            ],
           ),
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _SettingsSectionHeader(
-                  l10n.searchProvidersSection,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextButton.icon(
-                        key: const Key('mirror-test-button'),
-                        onPressed: _openMirrorTestPage,
-                        icon: const Icon(Icons.speed_rounded, size: 18),
-                        label: Text(l10n.mirrorTestButton),
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      if (_editingProviders)
-                        FilledButton.tonalIcon(
-                          key: const Key('edit-providers-button'),
-                          onPressed: () {
-                            setState(() => _editingProviders = false);
-                          },
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: Text(l10n.done),
-                          style: FilledButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                          ),
-                        )
-                      else
-                        TextButton.icon(
-                          key: const Key('edit-providers-button'),
-                          onPressed: () {
-                            setState(() => _editingProviders = true);
-                          },
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: Text(l10n.edit),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                          ),
-                        ),
-                    ],
-                  ),
+                Column(
+                  key: const Key('source-cards-grid'),
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: buildCard(sources[0])),
+                        const SizedBox(width: 10),
+                        Expanded(child: buildCard(sources[1])),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(child: buildCard(sources[2])),
+                        const SizedBox(width: 10),
+                        Expanded(child: buildCard(sources[3])),
+                      ],
+                    ),
+                  ],
                 ),
-                _SearchProvidersSection(
-                  editing: _editingProviders,
-                  onOpenMirrorTest: _openMirrorTestPage,
-                ),
-                _SettingsSectionHeader(l10n.accountAndDownloadsSection),
+                const SizedBox(height: 16),
                 _SettingsGroupCard(
                   children: [
-                    ListTile(
-                      leading: Icon(Icons.account_circle_outlined,
-                          color: einkMode ? Colors.black : scheme.primary),
-                      title: Text(l10n.zlibAccountTitle,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(zlibAccountSubtitle,
-                          style: theme.textTheme.bodySmall),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ZlibraryLoginPage(),
-                          ),
-                        );
-                        ref.invalidate(zlibCredentialsProvider);
-                      },
-                    ),
                     FutureBuilder<dynamic>(
-                      future: dataBase.getPreference('bookStorageDirectory'),
+                      future:
+                          MyLibraryDb.instance.getPreference('bookStorageDirectory'),
                       builder: (context, snapshot) {
-                        String subtitle = l10n.selectFolder;
-                        if (snapshot.hasData && snapshot.data is String) {
-                          final rawPath = snapshot.data as String;
-                          if (rawPath.isNotEmpty) {
-                            subtitle = formatStorageDirectoryLabel(rawPath);
-                          }
+                        var folder = l10n.selectFolder;
+                        final raw = snapshot.data;
+                        if (raw is String && raw.isNotEmpty) {
+                          folder = formatStorageDirectoryLabel(raw);
                         }
                         return ListTile(
-                          leading: Icon(Icons.folder_outlined,
-                              color: einkMode ? Colors.black : scheme.primary),
-                          title: Text(l10n.storageLocation,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle:
-                              Text(subtitle, style: theme.textTheme.bodySmall),
+                          key: const Key('settings-nav-downloads'),
+                          leading: Icon(
+                            Icons.download_for_offline_outlined,
+                            color: einkMode ? Colors.black : scheme.primary,
+                          ),
+                          title: Text(
+                            l10n.settingsDownloadsAndReader,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            folder,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
                           trailing: const Icon(Icons.chevron_right),
-                          onTap: () async {
-                            final currentDirectory = await dataBase
-                                .getPreference('bookStorageDirectory');
-                            String? pickedDirectory =
-                                await pickSafOrStorageDirectory();
-                            if (pickedDirectory == null) return;
-                            if (!pickedDirectory.startsWith('content://')) {
-                              await requestStoragePermission();
-                            }
-
-                            final oldStr = currentDirectory?.toString() ?? '';
-                            if (oldStr.isNotEmpty &&
-                                oldStr != pickedDirectory &&
-                                !oldStr.startsWith('content://') &&
-                                !pickedDirectory.startsWith('content://')) {
-                              await moveLibraryFiles(oldStr, pickedDirectory);
-                            }
-
-                            await dataBase.savePreference(
-                                'bookStorageDirectory', pickedDirectory);
-                            if (!pickedDirectory.startsWith('content://')) {
-                              await scanAndImportBooks(
-                                  pickedDirectory, dataBase, ref);
-                            }
-                            // ignore: unused_result
-                            ref.refresh(myLibraryProvider);
-                            if (context.mounted) {
-                              (context as Element).markNeedsBuild();
-                            }
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const DownloadSettingsPage(),
+                              ),
+                            );
                           },
                         );
                       },
                     ),
-                    SwitchListTile(
-                      title: Text(l10n.backgroundVerification,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(l10n.backgroundVerificationHint,
-                          style: theme.textTheme.bodySmall),
-                      value: backgroundVerification,
-                      onChanged: (val) {
-                        ref
-                            .read(backgroundVerificationProvider.notifier)
-                            .state = val;
-                        WebviewChallengeSolver.headlessEnabled = val;
-                        dataBase.savePreference(
-                            'backgroundVerification', val ? 1 : 0);
-                      },
-                    ),
-                    SwitchListTile(
-                      title: Text(l10n.manualDownloadButton,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(l10n.showManualDownloadHint,
-                          style: theme.textTheme.bodySmall),
-                      value: showManualDownload,
-                      onChanged: (val) {
-                        ref
-                            .read(showManualDownloadButtonProvider.notifier)
-                            .state = val;
-                        dataBase.savePreference(
-                            'showManualDownloadButton', val);
-                      },
-                    ),
                     ListTile(
-                      leading: Icon(Icons.key_outlined,
-                          color: einkMode ? Colors.black : scheme.primary),
-                      title: Text(l10n.donationKeyTitle,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(l10n.enterKeyForFasterDownloads,
-                          style: theme.textTheme.bodySmall),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () =>
-                          _showDonationKeyDialog(context, ref, dataBase),
-                    ),
-                  ],
-                ),
-                _SettingsSectionHeader(l10n.readerSection),
-                const _SettingsGroupCard(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
-                      child: ReaderAppSetting(format: 'epub'),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
-                      child: ReaderAppSetting(format: 'pdf'),
-                    ),
-                  ],
-                ),
-                _SettingsSectionHeader(l10n.appearanceSection),
-                _SettingsGroupCard(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.languageSetting,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 10),
-                          _LanguageSelectorWidget(),
-                        ],
+                      key: const Key('settings-nav-display'),
+                      leading: Icon(
+                        Icons.palette_outlined,
+                        color: einkMode ? Colors.black : scheme.primary,
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.themeTitle,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 10),
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              return FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                      minWidth: constraints.maxWidth),
-                                  child: SegmentedButton<ThemeMode>(
-                                    key: const Key('theme-mode-selector'),
-                                    showSelectedIcon: false,
-                                    segments: [
-                                      ButtonSegment<ThemeMode>(
-                                        value: ThemeMode.system,
-                                        icon: const Icon(
-                                            Icons.brightness_auto_outlined,
-                                            size: 16),
-                                        label: Text(l10n.followSystem),
-                                      ),
-                                      ButtonSegment<ThemeMode>(
-                                        value: ThemeMode.light,
-                                        icon: const Icon(
-                                            Icons.light_mode_outlined,
-                                            size: 16),
-                                        label: Text(l10n.lightTheme),
-                                      ),
-                                      ButtonSegment<ThemeMode>(
-                                        value: ThemeMode.dark,
-                                        icon: const Icon(
-                                            Icons.dark_mode_outlined,
-                                            size: 16),
-                                        label: Text(l10n.darkTheme),
-                                      ),
-                                    ],
-                                    selected: {themeMode},
-                                    onSelectionChanged: (selection) {
-                                      if (selection.isEmpty) return;
-                                      ref
-                                          .read(themeModeProvider.notifier)
-                                          .setTheme(selection.first);
-                                    },
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
+                      title: Text(
+                        l10n.settingsDisplayAndEink,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                    ),
-                    SwitchListTile(
-                      title: Text(l10n.einkModeTitle,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(l10n.einkModeSubtitle,
-                          style: theme.textTheme.bodySmall),
-                      value: einkMode,
-                      onChanged: (val) {
-                        ref.read(einkModeProvider.notifier).state = val;
-                        DownloadManager().einkThrottleEnabled = val;
-                        dataBase.savePreference('einkMode', val ? 1 : 0);
-                        if (val) {
-                          ref.read(reduceAnimationsProvider.notifier).state =
-                              true;
-                          dataBase.savePreference('reduceAnimations', 1);
-                        } else {
-                          final restored = shouldAutoReduceAnimations(
-                            totalRamBytes: totalRamBytes,
-                            userOverride: null,
-                          );
-                          ref.read(reduceAnimationsProvider.notifier).state =
-                              restored;
-                          dataBase.savePreference(
-                              'reduceAnimations', restored ? 1 : 0);
-                        }
-                      },
-                    ),
-                    if (einkMode)
-                      SwitchListTile(
-                        title: Text(l10n.einkHideCoversTitle,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(l10n.einkHideCoversSubtitle,
-                            style: theme.textTheme.bodySmall),
-                        value: einkHideCovers,
-                        onChanged: (val) {
-                          ref.read(einkHideCoversProvider.notifier).state = val;
-                          dataBase.savePreference(
-                              'einkHideCovers', val ? 1 : 0);
-                        },
-                      ),
-                    SwitchListTile(
-                      title: Text(l10n.reduceAnimationsTitle,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        isLowRamDevice
-                            ? '${l10n.reduceAnimationsSubtitle}\n${l10n.reduceAnimationsAutoLowRam}'
-                            : l10n.reduceAnimationsSubtitle,
+                        '${_themeSummary(l10n, themeMode, einkMode)} · '
+                        '${_localeLabel(l10n, localeOverride)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall,
                       ),
-                      value: reduceAnimations,
-                      onChanged: (val) {
-                        ref.read(reduceAnimationsProvider.notifier).state = val;
-                        dataBase.savePreference(
-                            'reduceAnimations', val ? 1 : 0);
-                      },
-                    ),
-                  ],
-                ),
-                _SettingsSectionHeader(l10n.aboutSection),
-                _SettingsGroupCard(
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.info_outline,
-                          color: einkMode ? Colors.black : scheme.primary),
-                      title: Text(l10n.aboutOpenlib,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const AboutPage()),
+                          MaterialPageRoute(
+                            builder: (_) => const DisplaySettingsPage(),
+                          ),
                         );
                       },
                     ),
-                    ListTile(
-                      leading: Icon(Icons.bug_report_outlined,
-                          color: einkMode ? Colors.black : scheme.primary),
-                      title: Text(l10n.exportLogs,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(l10n.shareDiagnosticLogs,
-                          style: theme.textTheme.bodySmall),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () async {
-                        final logL10n = AppLocalizations.of(context);
-                        try {
-                          await AppLogger().exportLogs();
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(logL10n.failedExportLogs('$e'))),
+                    FutureBuilder<PackageInfo>(
+                      future: PackageInfo.fromPlatform(),
+                      builder: (context, snapshot) {
+                        final ver = snapshot.hasData
+                            ? 'v${snapshot.data!.version}+${snapshot.data!.buildNumber}'
+                            : l10n.exportLogs;
+                        return ListTile(
+                          key: const Key('settings-nav-about'),
+                          leading: Icon(
+                            Icons.info_outline,
+                            color: einkMode ? Colors.black : scheme.primary,
+                          ),
+                          title: Text(
+                            l10n.settingsAboutAndLogs,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            ver,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AboutPage(),
+                              ),
                             );
-                          }
-                        }
+                          },
+                        );
                       },
                     ),
                   ],
-                ),
-                const SizedBox(height: 18),
-                FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (context, snapshot) {
-                    if (snapshot.hasData) {
-                      return Center(
-                        child: Text(
-                          "Version ${snapshot.data!.version}+${snapshot.data!.buildNumber}",
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
                 ),
               ],
             ),
@@ -630,139 +503,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ],
     );
   }
-
-  void _showDonationKeyDialog(
-      BuildContext context, WidgetRef ref, MyLibraryDb dataBase) {
-    final dialogL10n = AppLocalizations.of(context);
-    final currentKey = ref.read(donationKeyProvider);
-    final controller = TextEditingController(text: currentKey);
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(dialogL10n.donationKeyDialog),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(
-            hintText: dialogL10n.enterYourKey,
-            helperText: dialogL10n.donationKeyHelper,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(dialogL10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              final newKey = controller.text.trim();
-              ref.read(donationKeyProvider.notifier).state = newKey;
-              dataBase.savePreference('donationKey', newKey);
-              Navigator.pop(dialogContext);
-            },
-            child: Text(dialogL10n.save),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _SearchProvidersSection extends ConsumerWidget {
-  const _SearchProvidersSection({
-    required this.editing,
-    required this.onOpenMirrorTest,
-  });
-
-  final bool editing;
-  final VoidCallback onOpenMirrorTest;
-
-  static List<(SearchProviderId, String, String Function(AppLocalizations))>
-      get _providers => [
-            (
-              SearchProviderId.annasArchive,
-              "Anna's Archive",
-              (l) => l.providerSourceOriginal,
-            ),
-            (
-              SearchProviderId.libgen,
-              'Library Genesis',
-              (l) => l.providerLibgenCatalog,
-            ),
-            (
-              SearchProviderId.zlibrary,
-              'Z-Library',
-              (l) => l.providerZlibMirrors,
-            ),
-            (
-              SearchProviderId.haodoo,
-              '好读网 (Haodoo)',
-              (l) => l.providerHaodooSubtitle,
-            ),
-            (
-              SearchProviderId.kgbook,
-              '苦瓜书盘 (KGbook)',
-              (l) => l.providerKgbookSubtitle,
-            ),
-          ];
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final enabledAsync = ref.watch(searchProviderToggles);
-    final enabledIds = enabledAsync.valueOrNull ??
-        {for (final p in SearchProviderId.values) p};
-    final manager = SearchManager();
-
-    return _SettingsGroupCard(
-      children: [
-        for (final item in _providers)
-          if (editing)
-            SwitchListTile(
-              key: Key('provider-switch-${item.$1.name}'),
-              title: Text(
-                item.$2,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                item.$3(l10n),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              value: enabledIds.contains(item.$1),
-              onChanged: (on) async {
-                if (!on && enabledIds.length == 1) {
-                  showSnackBar(
-                      context: context, message: l10n.atLeastOneSource);
-                  return;
-                }
-                await manager.setProviderEnabled(item.$1, on);
-                // ignore: unused_result
-                ref.refresh(searchProviderToggles);
-              },
-            )
-          else
-            _ProviderStatusTile(
-              providerId: item.$1,
-              title: item.$2,
-              enabled: enabledIds.contains(item.$1),
-              onTap: onOpenMirrorTest,
-            ),
-      ],
-    );
-  }
-}
-
-class _ProviderStatusTile extends ConsumerWidget {
-  const _ProviderStatusTile({
+class _SourceSquareCard extends ConsumerWidget {
+  const _SourceSquareCard({
     required this.providerId,
     required this.title,
     required this.enabled,
-    required this.onTap,
+    required this.editing,
+    required this.probing,
+    required this.onTapCard,
+    required this.onProbe,
+    required this.onToggle,
+    this.onOpenZlibAccount,
   });
 
   final SearchProviderId providerId;
   final String title;
   final bool enabled;
-  final VoidCallback onTap;
+  final bool editing;
+  final bool probing;
+  final VoidCallback onTapCard;
+  final VoidCallback onProbe;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback? onOpenZlibAccount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -770,157 +534,596 @@ class _ProviderStatusTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final einkMode = ref.watch(einkModeProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final noMotion = einkMode || reduceAnimations;
 
-    final summary = ref.watch(providerMirrorSummaryProvider(providerId)).valueOrNull ??
-        ProviderMirrorSummary(
-          providerId: providerId,
-          level: ProviderHealthLevel.untested,
-        );
+    final summary =
+        ref.watch(providerMirrorSummaryProvider(providerId)).valueOrNull ??
+            ProviderMirrorSummary(
+              providerId: providerId,
+              level: ProviderHealthLevel.untested,
+            );
 
     final effectiveLevel =
         enabled ? summary.level : ProviderHealthLevel.disabled;
 
-    final (IconData icon, Color color, String badge, String detail) =
-        _describeStatus(l10n, scheme, einkMode, effectiveLevel, summary);
+    final (IconData icon, Color statusColor, String statusText) =
+        _describeCompact(l10n, scheme, einkMode, effectiveLevel, summary);
 
-    return ListTile(
-      key: Key('provider-status-${providerId.name}'),
-      onTap: onTap,
-      leading: Icon(icon, color: color),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          color: enabled
-              ? (einkMode ? Colors.black : scheme.onSurface)
-              : (einkMode ? Colors.black54 : scheme.onSurfaceVariant),
+    final isZlib = providerId == SearchProviderId.zlibrary;
+    final isDirect = providerId == SearchProviderId.haodoo ||
+        providerId == SearchProviderId.kgbook;
+
+    Widget footer;
+    if (isZlib) {
+      final creds = ref.watch(zlibCredentialsProvider).valueOrNull;
+      final quota = ref.watch(zlibQuotaProvider).valueOrNull;
+      final String accountText;
+      if (creds == null && quota == null) {
+        accountText = l10n.zlibGuestCompact;
+      } else if (quota != null) {
+        if (quota.remaining <= 0) {
+          accountText = l10n.zlibQuotaExhaustedCompact;
+        } else if (quota.isPremium) {
+          accountText = l10n.zlibPremiumCompact(quota.remaining, quota.limit);
+        } else {
+          accountText = l10n.zlibQuotaCompact(quota.remaining, quota.limit);
+        }
+      } else {
+        accountText = l10n.zlibSignedInCompact;
+      }
+
+      footer = Material(
+        color: einkMode ? Colors.white : scheme.secondaryContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(einkMode ? 4 : 8),
+          side: einkMode
+              ? const BorderSide(color: Colors.black, width: 1)
+              : BorderSide.none,
         ),
-      ),
-      subtitle: Text(
-        detail,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: einkMode ? Colors.black87 : scheme.onSurfaceVariant,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: einkMode ? Colors.white : color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(einkMode ? 4 : 10),
-              border: Border.all(
-                color: einkMode ? Colors.black : color.withValues(alpha: 0.35),
-              ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('zlib-card-account-row'),
+          onTap: onOpenZlibAccount,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.person_outline,
+                  size: 13,
+                  color: einkMode ? Colors.black : scheme.onSecondaryContainer,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    accountText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color:
+                          einkMode ? Colors.black : scheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: einkMode ? Colors.black : scheme.onSecondaryContainer,
+                ),
+              ],
             ),
+          ),
+        ),
+      );
+    } else if (isDirect) {
+      final host = summary.host ??
+          (providerId == SearchProviderId.haodoo
+              ? 'www.haodoo.net'
+              : 'kgbook.com');
+      footer = Row(
+        children: [
+          Expanded(
             child: Text(
-              badge,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: einkMode ? Colors.black : color,
+              host,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: einkMode ? Colors.black87 : scheme.onSurfaceVariant,
               ),
             ),
           ),
-          const SizedBox(width: 4),
+        ],
+      );
+    } else {
+      final nodeLabel = summary.totalMirrors > 0
+          ? l10n.sourceNodesAvailable(
+              summary.reachableMirrors > 0
+                  ? summary.reachableMirrors
+                  : summary.onlineMirrors,
+              summary.totalMirrors,
+            )
+          : l10n.mirrorNodesButton;
+      footer = Row(
+        children: [
+          Expanded(
+            child: Text(
+              nodeLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: einkMode ? Colors.black87 : scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
           Icon(
             Icons.chevron_right,
+            size: 14,
             color: einkMode ? Colors.black : scheme.onSurfaceVariant,
           ),
         ],
+      );
+    }
+
+    return Card(
+      key: Key('provider-card-${providerId.name}'),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: editing ? () => onToggle(!enabled) : onTapCard,
+        child: SizedBox(
+          height: 122,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: enabled
+                              ? (einkMode ? Colors.black : scheme.onSurface)
+                              : (einkMode
+                                  ? Colors.black54
+                                  : scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                    if (editing)
+                      Transform.scale(
+                        scale: 0.78,
+                        child: Switch(
+                          key: Key('provider-switch-${providerId.name}'),
+                          value: enabled,
+                          onChanged: onToggle,
+                        ),
+                      )
+                    else
+                      IconButton(
+                        key: Key('probe-source-${providerId.name}'),
+                        tooltip: l10n.probeSingleSourceTooltip(title),
+                        visualDensity: VisualDensity.compact,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 32, height: 32),
+                        padding: EdgeInsets.zero,
+                        icon: probing
+                            ? (noMotion
+                                ? Icon(
+                                    Icons.hourglass_empty,
+                                    size: 16,
+                                    color: einkMode
+                                        ? Colors.black
+                                        : scheme.primary,
+                                  )
+                                : SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: scheme.primary,
+                                    ),
+                                  ))
+                            : Icon(
+                                Icons.speed_rounded,
+                                size: 18,
+                                color: einkMode
+                                    ? Colors.black
+                                    : scheme.onSurfaceVariant,
+                              ),
+                        onPressed: probing ? null : onProbe,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Row(
+                    key: Key('provider-status-${providerId.name}'),
+                    children: [
+                      Icon(icon, size: 15, color: statusColor),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          probing ? l10n.probingShort : statusText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: einkMode ? Colors.black : statusColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: footer,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  (IconData, Color, String, String) _describeStatus(
+  (IconData, Color, String) _describeCompact(
     AppLocalizations l10n,
     ColorScheme scheme,
     bool einkMode,
     ProviderHealthLevel level,
     ProviderMirrorSummary summary,
   ) {
-    final isDirect = providerId == SearchProviderId.haodoo ||
-        providerId == SearchProviderId.kgbook;
-    final defaultHost = providerId == SearchProviderId.haodoo
-        ? 'www.haodoo.net'
-        : 'kgbook.com';
-    final host = summary.host ?? defaultHost;
-
+    final latency = summary.bestLatencyMs;
+    final latencySuffix =
+        (latency != null && latency > 0) ? ' · ${latency}ms' : '';
     switch (level) {
       case ProviderHealthLevel.disabled:
         return (
           Icons.pause_circle_outline,
           einkMode ? Colors.black54 : scheme.onSurfaceVariant,
           l10n.sourceDisabledLabel,
-          l10n.sourceDisabledLabel,
         );
       case ProviderHealthLevel.reachable:
-        final detail = isDirect
-            ? (summary.bestLatencyMs != null
-                ? l10n.directSiteReachable(host, summary.bestLatencyMs!)
-                : l10n.directSiteUntested(host))
-            : (summary.bestLatencyMs != null
-                ? l10n.mirrorSummaryReachable(
-                    summary.reachableMirrors,
-                    summary.totalMirrors,
-                    summary.bestLatencyMs!,
-                  )
-                : l10n.mirrorSummaryReachableNoLatency(
-                    summary.reachableMirrors,
-                    summary.totalMirrors,
-                  ));
         return (
           Icons.check_circle_outline,
           einkMode ? Colors.black : Colors.green.shade700,
-          l10n.mirrorStatusReady,
-          detail,
+          '${l10n.mirrorStatusReady}$latencySuffix',
         );
       case ProviderHealthLevel.challenge:
-        final detail = isDirect
-            ? l10n.directSiteUntested(host)
-            : l10n.mirrorSummaryChallenge(
-                summary.challengeMirrors,
-                summary.totalMirrors,
-              );
         return (
           Icons.verified_user_outlined,
           einkMode ? Colors.black : Colors.orange.shade800,
           l10n.providerStatusChallenge,
-          detail,
         );
       case ProviderHealthLevel.online:
-        final detail = isDirect
-            ? l10n.directSiteUntested(host)
-            : l10n.mirrorSummaryOnline(
-                summary.onlineMirrors,
-                summary.totalMirrors,
-              );
         return (
           Icons.cloud_done_outlined,
           einkMode ? Colors.black : scheme.primary,
           l10n.mirrorStatusOnline,
-          detail,
         );
       case ProviderHealthLevel.unavailable:
         return (
           Icons.error_outline,
           einkMode ? Colors.black : scheme.error,
           l10n.mirrorStatusRestricted,
-          isDirect
-              ? l10n.directSiteUnreachable(host)
-              : l10n.mirrorStatusRestricted,
         );
       case ProviderHealthLevel.untested:
         return (
           Icons.help_outline,
           einkMode ? Colors.black : scheme.onSurfaceVariant,
           l10n.mirrorStatusUntested,
-          isDirect ? l10n.directSiteUntested(host) : l10n.mirrorStatusUntested,
         );
     }
+  }
+}
+
+/// Level-2 sub-page: storage location, external readers, and download behavior.
+class DownloadSettingsPage extends ConsumerStatefulWidget {
+  const DownloadSettingsPage({super.key});
+
+  @override
+  ConsumerState<DownloadSettingsPage> createState() =>
+      _DownloadSettingsPageState();
+}
+
+class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final einkMode = ref.watch(einkModeProvider);
+    final backgroundVerification = ref.watch(backgroundVerificationProvider);
+    final showManualDownload = ref.watch(showManualDownloadButtonProvider);
+    final dataBase = MyLibraryDb.instance;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.settingsDownloadsAndReader)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          _SettingsSectionLabel(l10n.readerSection),
+          _SettingsGroupCard(
+            children: [
+              FutureBuilder<dynamic>(
+                future: dataBase.getPreference('bookStorageDirectory'),
+                builder: (context, snapshot) {
+                  var subtitle = l10n.selectFolder;
+                  final raw = snapshot.data;
+                  if (raw is String && raw.isNotEmpty) {
+                    subtitle = formatStorageDirectoryLabel(raw);
+                  }
+                  return ListTile(
+                    leading: Icon(
+                      Icons.folder_outlined,
+                      color: einkMode ? Colors.black : scheme.primary,
+                    ),
+                    title: Text(
+                      l10n.storageLocation,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(subtitle, style: theme.textTheme.bodySmall),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      final currentDirectory =
+                          await dataBase.getPreference('bookStorageDirectory');
+                      final pickedDirectory =
+                          await pickSafOrStorageDirectory();
+                      if (pickedDirectory == null) return;
+                      if (!pickedDirectory.startsWith('content://')) {
+                        await requestStoragePermission();
+                      }
+                      final oldStr = currentDirectory?.toString() ?? '';
+                      if (oldStr.isNotEmpty &&
+                          oldStr != pickedDirectory &&
+                          !oldStr.startsWith('content://') &&
+                          !pickedDirectory.startsWith('content://')) {
+                        await moveLibraryFiles(oldStr, pickedDirectory);
+                      }
+                      await dataBase.savePreference(
+                          'bookStorageDirectory', pickedDirectory);
+                      if (!pickedDirectory.startsWith('content://')) {
+                        await scanAndImportBooks(
+                            pickedDirectory, dataBase, ref);
+                      }
+                      // ignore: unused_result
+                      ref.refresh(myLibraryProvider);
+                      if (mounted) setState(() {});
+                    },
+                  );
+                },
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
+                child: ReaderAppSetting(format: 'epub'),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
+                child: ReaderAppSetting(format: 'pdf'),
+              ),
+            ],
+          ),
+          _SettingsSectionLabel(l10n.accountAndDownloadsSection),
+          _SettingsGroupCard(
+            children: [
+              SwitchListTile(
+                title: Text(
+                  l10n.backgroundVerification,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  l10n.backgroundVerificationHint,
+                  style: theme.textTheme.bodySmall,
+                ),
+                value: backgroundVerification,
+                onChanged: (val) {
+                  ref.read(backgroundVerificationProvider.notifier).state = val;
+                  WebviewChallengeSolver.headlessEnabled = val;
+                  dataBase.savePreference('backgroundVerification', val ? 1 : 0);
+                },
+              ),
+              SwitchListTile(
+                title: Text(
+                  l10n.manualDownloadButton,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  l10n.showManualDownloadHint,
+                  style: theme.textTheme.bodySmall,
+                ),
+                value: showManualDownload,
+                onChanged: (val) {
+                  ref.read(showManualDownloadButtonProvider.notifier).state =
+                      val;
+                  dataBase.savePreference('showManualDownloadButton', val);
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Level-2 sub-page: theme, language, and E-Ink display options.
+class DisplaySettingsPage extends ConsumerWidget {
+  const DisplaySettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final themeMode = ref.watch(themeModeProvider);
+    final einkMode = ref.watch(einkModeProvider);
+    final einkHideCovers = ref.watch(einkHideCoversProvider);
+    final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final totalRamBytes = ref.watch(deviceTotalRamBytesProvider);
+    final isLowRamDevice = totalRamBytes != null &&
+        totalRamBytes > 0 &&
+        totalRamBytes < kLowRamThresholdBytes;
+    final dataBase = MyLibraryDb.instance;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.settingsDisplayAndEink)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _SettingsGroupCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.themeTitle,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        return FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(minWidth: constraints.maxWidth),
+                            child: SegmentedButton<ThemeMode>(
+                              key: const Key('theme-mode-selector'),
+                              showSelectedIcon: false,
+                              segments: [
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.system,
+                                  icon: const Icon(
+                                    Icons.brightness_auto_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(l10n.followSystem),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.light,
+                                  icon: const Icon(
+                                    Icons.light_mode_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(l10n.lightTheme),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.dark,
+                                  icon: const Icon(
+                                    Icons.dark_mode_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(l10n.darkTheme),
+                                ),
+                              ],
+                              selected: {themeMode},
+                              onSelectionChanged: (selection) {
+                                if (selection.isEmpty) return;
+                                ref
+                                    .read(themeModeProvider.notifier)
+                                    .setTheme(selection.first);
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.languageSetting,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 10),
+                    _LanguageSelectorWidget(),
+                  ],
+                ),
+              ),
+              SwitchListTile(
+                title: Text(
+                  l10n.einkModeTitle,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  l10n.einkModeSubtitle,
+                  style: theme.textTheme.bodySmall,
+                ),
+                value: einkMode,
+                onChanged: (val) {
+                  ref.read(einkModeProvider.notifier).state = val;
+                  DownloadManager().einkThrottleEnabled = val;
+                  dataBase.savePreference('einkMode', val ? 1 : 0);
+                  if (val) {
+                    ref.read(reduceAnimationsProvider.notifier).state = true;
+                    dataBase.savePreference('reduceAnimations', 1);
+                  } else {
+                    final restored = shouldAutoReduceAnimations(
+                      totalRamBytes: totalRamBytes,
+                      userOverride: null,
+                    );
+                    ref.read(reduceAnimationsProvider.notifier).state =
+                        restored;
+                    dataBase.savePreference(
+                        'reduceAnimations', restored ? 1 : 0);
+                  }
+                },
+              ),
+              if (einkMode)
+                SwitchListTile(
+                  title: Text(
+                    l10n.einkHideCoversTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    l10n.einkHideCoversSubtitle,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  value: einkHideCovers,
+                  onChanged: (val) {
+                    ref.read(einkHideCoversProvider.notifier).state = val;
+                    dataBase.savePreference('einkHideCovers', val ? 1 : 0);
+                  },
+                )
+              else
+                SwitchListTile(
+                  title: Text(
+                    l10n.reduceAnimationsTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    isLowRamDevice
+                        ? '${l10n.reduceAnimationsSubtitle}\n${l10n.reduceAnimationsAutoLowRam}'
+                        : l10n.reduceAnimationsSubtitle,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  value: reduceAnimations,
+                  onChanged: (val) {
+                    ref.read(reduceAnimationsProvider.notifier).state = val;
+                    dataBase.savePreference('reduceAnimations', val ? 1 : 0);
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
