@@ -2149,7 +2149,7 @@ abstract class AppLocalizations {
   /// Settings switch subtitle for E-Ink mode
   ///
   /// In en, this message translates to:
-  /// **'Pure white & black contrast, no animations, paginated lists, 3s progress throttle'**
+  /// **'Pure white background, black text & borders, no animations, paged lists, 3s throttled progress'**
   String get einkModeSubtitle;
 
   /// Settings switch title disabling transitions and ripples
@@ -2179,7 +2179,7 @@ abstract class AppLocalizations {
   /// Settings switch subtitle for E-Ink cover hiding
   ///
   /// In en, this message translates to:
-  /// **'Faster e-paper redraws and cleaner typography without cover bitmaps'**
+  /// **'Hide cover thumbnails in lists only (book details always show covers)'**
   String get einkHideCoversSubtitle;
 
   /// Pagination footer text in E-Ink results view
@@ -2697,6 +2697,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fanqie'**
   String get platformFanqie;
+
+  /// Action button label in book details AppBar to copy the book URL
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// Placeholder text shown on the book cover box when no cover image is available
+  ///
+  /// In en, this message translates to:
+  /// **'No cover'**
+  String get noCoverLabel;
+
+  /// Label for file format in the book details metadata card
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get metaFormatLabel;
+
+  /// Label for file size in the book details metadata card
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get metaSizeLabel;
+
+  /// Label for publication year in the book details metadata card
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get metaYearLabel;
 }
 
 class _AppLocalizationsDelegate

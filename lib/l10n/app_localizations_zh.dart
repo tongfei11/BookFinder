@@ -1105,7 +1105,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get einkModeTitle => '墨水屏显示模式';
 
   @override
-  String get einkModeSubtitle => '纯白底黑字实线边框、关闭动效与封面闪烁、默认分页、3 秒进度节流刷新';
+  String get einkModeSubtitle => '纯白底黑字实线边框、关闭动效、默认分页、3 秒进度节流刷新';
 
   @override
   String get reduceAnimationsTitle => '减弱或关闭动效';
@@ -1120,7 +1120,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get einkHideCoversTitle => '墨水屏列表隐藏封面';
 
   @override
-  String get einkHideCoversSubtitle => '以纯文字高对比排版显示，大幅减少残影与刷新闪烁';
+  String get einkHideCoversSubtitle => '仅在搜索结果与榜单列表中隐藏封面小图（详情页始终显示封面）';
 
   @override
   String einkPageIndicator(int current, int total) {
@@ -1416,4 +1416,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get platformFanqie => '番茄小说';
+
+  @override
+  String get copyLink => '复制地址';
+
+  @override
+  String get noCoverLabel => '无封面';
+
+  @override
+  String get metaFormatLabel => '格式';
+
+  @override
+  String get metaSizeLabel => '大小';
+
+  @override
+  String get metaYearLabel => '年份';
 }

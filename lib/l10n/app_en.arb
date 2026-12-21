@@ -1533,7 +1533,7 @@
   "@einkModeTitle": {
     "description": "Settings switch title enabling monochrome E-Ink optimizations"
   },
-  "einkModeSubtitle": "Pure white & black contrast, no animations, paginated lists, 3s progress throttle",
+  "einkModeSubtitle": "Pure white background, black text & borders, no animations, paged lists, 3s throttled progress",
   "@einkModeSubtitle": {
     "description": "Settings switch subtitle for E-Ink mode"
   },
@@ -1553,7 +1553,7 @@
   "@einkHideCoversTitle": {
     "description": "Settings switch title hiding covers in E-Ink lists"
   },
-  "einkHideCoversSubtitle": "Faster e-paper redraws and cleaner typography without cover bitmaps",
+  "einkHideCoversSubtitle": "Hide cover thumbnails in lists only (book details always show covers)",
   "@einkHideCoversSubtitle": {
     "description": "Settings switch subtitle for E-Ink cover hiding"
   },
@@ -2020,5 +2020,25 @@
   "platformFanqie": "Fanqie",
   "@platformFanqie": {
     "description": "Section title for Fanqie Novel rankings"
+  },
+  "copyLink": "Copy link",
+  "@copyLink": {
+    "description": "Action button label in book details AppBar to copy the book URL"
+  },
+  "noCoverLabel": "No cover",
+  "@noCoverLabel": {
+    "description": "Placeholder text shown on the book cover box when no cover image is available"
+  },
+  "metaFormatLabel": "Format",
+  "@metaFormatLabel": {
+    "description": "Label for file format in the book details metadata card"
+  },
+  "metaSizeLabel": "Size",
+  "@metaSizeLabel": {
+    "description": "Label for file size in the book details metadata card"
+  },
+  "metaYearLabel": "Year",
+  "@metaYearLabel": {
+    "description": "Label for publication year in the book details metadata card"
   }
 }

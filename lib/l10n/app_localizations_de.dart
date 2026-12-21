@@ -1150,7 +1150,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get einkModeSubtitle =>
-      'Reiner Schwarz-Weiß-Kontrast, keine Animationen, Seitenumbruch, 3s-Fortschrittsdrosselung';
+      'Reinweißer Hintergrund, schwarzer Text und Rahmen, ohne Animationen, seitenweise Listen, 3s Fortschritt';
 
   @override
   String get reduceAnimationsTitle => 'Animationen reduzieren';
@@ -1168,7 +1168,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get einkHideCoversSubtitle =>
-      'Schnellerer Bildaufbau ohne Cover-Bitmaps';
+      'Cover-Vorschaubilder nur in Listen ausblenden (Details zeigen immer ein Cover)';
 
   @override
   String einkPageIndicator(int current, int total) {
@@ -1473,4 +1473,19 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get platformFanqie => 'Fanqie';
+
+  @override
+  String get copyLink => 'Link kopieren';
+
+  @override
+  String get noCoverLabel => 'Kein Cover';
+
+  @override
+  String get metaFormatLabel => 'Format';
+
+  @override
+  String get metaSizeLabel => 'Größe';
+
+  @override
+  String get metaYearLabel => 'Jahr';
 }

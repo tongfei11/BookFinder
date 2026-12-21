@@ -20,6 +20,7 @@ class _FakeBookData {
   final String author = 'Thomas S. Kuhn';
   final String publisher = 'University of Chicago Press';
   final String info = 'English [en], EPUB, 1.5MB, 2012';
+  final String format = 'epub';
   final String? thumbnail;
   final String description;
   _FakeBookData(

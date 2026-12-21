@@ -384,12 +384,12 @@
   "refusalActionSwitchMirror": "Сменить и проверить зеркало",
   "refusalActionOpenMirrors": "Настройки зеркал",
   "einkModeTitle": "Режим экрана E-Ink",
-  "einkModeSubtitle": "Чистый чёрно-белый контраст, без анимаций, постраничный режим, прогресс раз в 3с",
+  "einkModeSubtitle": "Чисто белый фон, черный текст и рамки, без анимаций, постраничные списки, обновление прогресса 3с",
   "reduceAnimationsTitle": "Отключить анимации",
   "reduceAnimationsSubtitle": "Отключает переходы экранов и постоянные индикаторы",
   "reduceAnimationsAutoLowRam": "Включено автоматически при ОЗУ менее 6 ГБ",
   "einkHideCoversTitle": "Скрывать обложки в режиме E-Ink",
-  "einkHideCoversSubtitle": "Меньше мерцания и быстрая перерисовка текста",
+  "einkHideCoversSubtitle": "Скрывать миниатюры только в списках (на странице книги обложка всегда видна)",
   "einkPageIndicator": "Стр. {current} / {total}",
   "einkPrevPage": "Назад",
   "einkNextPage": "Далее",
@@ -486,5 +486,10 @@
   "sourceNodesAvailable": "{reachable}/{total} узлов",
   "platformWeRead": "WeRead",
   "platformDouban": "Douban",
-  "platformFanqie": "Fanqie"
+  "platformFanqie": "Fanqie",
+  "copyLink": "Копировать ссылку",
+  "noCoverLabel": "Нет обложки",
+  "metaFormatLabel": "Формат",
+  "metaSizeLabel": "Размер",
+  "metaYearLabel": "Год"
 }

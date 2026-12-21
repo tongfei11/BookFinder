@@ -542,11 +542,11 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
       body: booksBasedOnGenre.when(
         skipLoadingOnRefresh: false,
         data: (data) {
-          if (hideCovers) {
+          if (einkMode) {
             return LayoutBuilder(
               builder: (context, constraints) {
                 const footerReserve = 62.0;
-                const rowHeight = 68.0;
+                final rowHeight = hideCovers ? 68.0 : 80.0;
                 final usableHeight = (constraints.maxHeight - footerReserve)
                     .clamp(130.0, 2400.0);
                 final perPage = math.max(1, (usableHeight / rowHeight).floor());
@@ -574,6 +574,7 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                           final query = (item.searchQuery?.isNotEmpty == true)
                               ? item.searchQuery!
                               : (item.title ?? '');
+                          final coverUrl = item.thumbnail ?? '';
                           return InkWell(
                             onTap: () {
                               ref.read(enableFiltersState.notifier).state =
@@ -588,33 +589,79 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                             },
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 11),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                  horizontal: 6, vertical: 8),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    item.title ?? '',
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.black,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  if (item.author != null &&
-                                      item.author!.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      item.author!,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.black87,
+                                  if (!hideCovers) ...[
+                                    Container(
+                                      width: 44,
+                                      height: 62,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: Colors.black,
+                                          width: 1,
+                                        ),
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      clipBehavior: Clip.antiAlias,
+                                      child: coverUrl.isNotEmpty
+                                          ? CachedNetworkImage(
+                                              imageUrl: coverUrl,
+                                              httpHeaders: item.coverHeaders,
+                                              fit: BoxFit.cover,
+                                              placeholder: (_, __) =>
+                                                  const SizedBox.shrink(),
+                                              errorWidget: (_, __, ___) =>
+                                                  const Center(
+                                                child: Icon(
+                                                  Icons.menu_book_outlined,
+                                                  size: 18,
+                                                  color: Colors.black,
+                                                ),
+                                              ),
+                                            )
+                                          : const Center(
+                                              child: Icon(
+                                                Icons.menu_book_outlined,
+                                                size: 18,
+                                                color: Colors.black,
+                                              ),
+                                            ),
                                     ),
+                                    const SizedBox(width: 12),
                                   ],
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.title ?? '',
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.black,
+                                          ),
+                                          maxLines: hideCovers ? 1 : 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        if (item.author != null &&
+                                            item.author!.isNotEmpty) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            item.author!,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.black87,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

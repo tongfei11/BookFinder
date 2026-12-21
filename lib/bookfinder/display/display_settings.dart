@@ -7,7 +7,7 @@ class DisplaySettings {
   const DisplaySettings({
     this.einkMode = false,
     this.reduceAnimations = false,
-    this.einkHideCovers = true,
+    this.einkHideCovers = false,
     this.totalRamBytes,
     this.hasManualAnimationOverride = false,
   });

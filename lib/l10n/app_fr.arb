@@ -390,12 +390,12 @@
   "refusalActionSwitchMirror": "Changer et tester les miroirs",
   "refusalActionOpenMirrors": "Gérer les miroirs",
   "einkModeTitle": "Mode écran E-Ink",
-  "einkModeSubtitle": "Contraste noir/blanc pur, sans animations, pagination, progression 3s",
+  "einkModeSubtitle": "Fond blanc pur, texte et bordures noirs, sans animations, listes paginées, progression 3s",
   "reduceAnimationsTitle": "Réduire les animations",
   "reduceAnimationsSubtitle": "Désactive les transitions et indicateurs animés",
   "reduceAnimationsAutoLowRam": "Activé automatiquement sous 6 Go de RAM",
   "einkHideCoversTitle": "Masquer les couvertures en mode E-Ink",
-  "einkHideCoversSubtitle": "Rafraîchissement plus rapide sans images de couverture",
+  "einkHideCoversSubtitle": "Masquer les miniatures uniquement dans les listes (les détails affichent toujours la couverture)",
   "einkPageIndicator": "Page {current} / {total}",
   "einkPrevPage": "Préc.",
   "einkNextPage": "Suiv.",
@@ -492,5 +492,10 @@
   "sourceNodesAvailable": "{reachable}/{total} nœuds",
   "platformWeRead": "WeRead",
   "platformDouban": "Douban",
-  "platformFanqie": "Fanqie"
+  "platformFanqie": "Fanqie",
+  "copyLink": "Copier le lien",
+  "noCoverLabel": "Sans couverture",
+  "metaFormatLabel": "Format",
+  "metaSizeLabel": "Taille",
+  "metaYearLabel": "Année"
 }

@@ -1141,7 +1141,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get einkModeSubtitle =>
-      'Чистый чёрно-белый контраст, без анимаций, постраничный режим, прогресс раз в 3с';
+      'Чисто белый фон, черный текст и рамки, без анимаций, постраничные списки, обновление прогресса 3с';
 
   @override
   String get reduceAnimationsTitle => 'Отключить анимации';
@@ -1159,7 +1159,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get einkHideCoversSubtitle =>
-      'Меньше мерцания и быстрая перерисовка текста';
+      'Скрывать миниатюры только в списках (на странице книги обложка всегда видна)';
 
   @override
   String einkPageIndicator(int current, int total) {
@@ -1462,4 +1462,19 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get platformFanqie => 'Fanqie';
+
+  @override
+  String get copyLink => 'Копировать ссылку';
+
+  @override
+  String get noCoverLabel => 'Нет обложки';
+
+  @override
+  String get metaFormatLabel => 'Формат';
+
+  @override
+  String get metaSizeLabel => 'Размер';
+
+  @override
+  String get metaYearLabel => 'Год';
 }

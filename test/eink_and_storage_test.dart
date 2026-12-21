@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,12 +15,12 @@ import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/display/display_settings.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/core/book_models.dart' show BookData;
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/files.dart'
     show formatStorageDirectoryLabel, generateBookFileName;
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/book_info_page.dart';
 import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/book_info_widget.dart';
 import 'package:openlib/ui/results_page.dart';
@@ -33,6 +34,7 @@ class _FakeBookInfo {
   final String author = 'Thomas S. Kuhn';
   final String publisher = 'University of Chicago Press';
   final String info = 'English [en], EPUB, 1.5MB, 2012';
+  final String format = 'epub';
   final String? thumbnail = '';
   final String description = List.filled(40, 'Long book description line.').join('\n');
 }
@@ -500,5 +502,103 @@ void main() {
       expect(find.text('浅色主题'), findsOneWidget);
       expect(find.text('深色主题'), findsOneWidget);
     }
+  });
+
+  test('einkHideCoversProvider defaults to false so E-Ink shows covers', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(einkHideCoversProvider), isFalse);
+  });
+
+  testWidgets(
+      'BookInfoWidget always renders cover box even when einkHideCovers is true and hides Open in site',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          einkModeProvider.overrideWith((ref) => true),
+          einkHideCoversProvider.overrideWith((ref) => true),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          theme: einkTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: BookInfoWidget(
+              data: _FakeBookInfo(),
+              child: const SizedBox(height: 48),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('book-detail-cover')), findsOneWidget);
+    expect(find.byKey(const Key('book-detail-no-cover')), findsOneWidget);
+    expect(find.text('无封面'), findsOneWidget);
+    expect(find.text('在网页中打开'), findsNothing);
+    expect(find.text('Open in site'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'BookInfoPage AppBar merges share/open into 复制地址 button and copies URL',
+      (tester) async {
+    String? copiedText;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<dynamic, dynamic>;
+        copiedText = args['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    const testUrl = 'https://z-lib.gd/book/abc123/dune.html';
+    final info = BookInfoData(
+      title: 'Dune',
+      author: 'Frank Herbert',
+      thumbnail: '',
+      publisher: 'Chilton Books',
+      info: 'English [en], EPUB, 2.0MB, 1965',
+      link: testUrl,
+      md5: 'abc123',
+      format: 'epub',
+      mirror: null,
+      description: 'Sci-fi classic.',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookInfoProvider.overrideWith((ref, url) async => info),
+          checkIdExists.overrideWith((ref, id) async => false),
+          getBookByIdProvider.overrideWith((ref, id) async => null),
+          activeDownloadsProvider.overrideWith((ref) => Stream.value({})),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          theme: lightTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const BookInfoPage(url: testUrl),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.share_outlined), findsNothing);
+    expect(find.byKey(const Key('copy-book-link-button')), findsOneWidget);
+    expect(find.text('复制地址'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('copy-book-link-button')));
+    await tester.pump();
+    expect(copiedText, testUrl);
+    expect(find.text('已复制书籍链接'), findsOneWidget);
   });
 }

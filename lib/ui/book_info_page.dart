@@ -1,5 +1,6 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +14,6 @@ import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
-import 'package:openlib/services/share_book.dart';
 import 'package:openlib/state/state.dart'
     show
         activeDownloadsProvider,
@@ -49,19 +49,24 @@ class BookInfoPage extends ConsumerWidget {
         actions: [
           bookInfo.maybeWhen(
             data: (data) {
-              return IconButton(
+              final siteUrl = openInSiteUrl(link: data.link);
+              if (siteUrl == null) return const SizedBox.shrink();
+              final l10n = AppLocalizations.of(context);
+              return TextButton.icon(
+                key: const Key('copy-book-link-button'),
                 icon: Icon(
-                  Icons.share_outlined,
-                  color: einkMode ? Colors.black : scheme.onSurface,
+                  Icons.link_rounded,
+                  size: 18,
+                  color: einkMode ? Colors.black : scheme.primary,
                 ),
+                label: Text(l10n.copyLink),
                 onPressed: () async {
-                  final outcome = await shareBook(
-                      data.title, data.link, data.thumbnail ?? '',
-                      format: data.format);
-                  if (context.mounted && outcome == ShareOutcome.pathCopied) {
+                  await Clipboard.setData(ClipboardData(text: siteUrl));
+                  if (context.mounted) {
                     showSnackBar(
-                        context: context,
-                        message: AppLocalizations.of(context).copiedBookLink);
+                      context: context,
+                      message: l10n.copiedBookLink,
+                    );
                   }
                 },
               );
@@ -441,31 +446,45 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
           }
 
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 8,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
               children: [
-                FilledButton.icon(
-                  onPressed: isBusy ? null : _handlePrimaryDownload,
-                  icon: (isBusy && !noMotion)
-                      ? SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: einkMode ? Colors.black : scheme.onPrimary,
-                          ),
-                        )
-                      : const Icon(Icons.download_rounded, size: 18),
-                  label: Text(buttonLabel),
-                ),
-                if (showManualButton)
-                  FilledButton.tonalIcon(
-                    onPressed: isBusy ? null : _handleManualDownload,
-                    icon: const Icon(Icons.open_in_browser_outlined, size: 18),
-                    label: Text(l10n.manualDownload),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      onPressed: isBusy ? null : _handlePrimaryDownload,
+                      icon: (isBusy && !noMotion)
+                          ? SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color:
+                                    einkMode ? Colors.black : scheme.onPrimary,
+                              ),
+                            )
+                          : const Icon(Icons.download_rounded, size: 18),
+                      label: Text(
+                        buttonLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
+                ),
+                if (showManualButton) ...[
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.tonalIcon(
+                      onPressed: isBusy ? null : _handleManualDownload,
+                      icon:
+                          const Icon(Icons.open_in_browser_outlined, size: 18),
+                      label: Text(l10n.manualDownload),
+                    ),
+                  ),
+                ],
               ],
             ),
           );

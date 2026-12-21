@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 // Package imports:
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 // Project imports:
 import 'package:openlib/core/book_description.dart';
+import 'package:openlib/core/book_language.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/state/state.dart'
-    show einkHideCoversProvider, einkModeProvider;
+import 'package:openlib/services/files.dart'
+    show inferFormatFromFilenameOrUrl, normalizeBookFormat;
+import 'package:openlib/state/state.dart' show einkModeProvider;
 
-/// The URL the "open in site" button opens for a book.
-@visibleForTesting
+/// The canonical URL for a book page (copied via the detail AppBar action).
 String? openInSiteUrl({required String link}) {
   final trimmed = link.trim();
   return trimmed.isEmpty ? null : trimmed;
@@ -38,6 +38,63 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
     super.dispose();
   }
 
+  String _extractFormat(dynamic data, String info) {
+    final direct = normalizeBookFormat((data.format ?? '').toString());
+    if (direct.isNotEmpty) return direct.toUpperCase();
+    final inferred = inferFormatFromFilenameOrUrl(info);
+    if (inferred.isNotEmpty) return inferred.toUpperCase();
+    return '';
+  }
+
+  String _extractSize(String info) {
+    final match = RegExp(
+      r'\b(\d+(?:\.\d+)?\s*(?:KB|MB|GB|B))\b',
+      caseSensitive: false,
+    ).firstMatch(info);
+    return match?.group(1)?.replaceAll(RegExp(r'\s+'), ' ').toUpperCase() ?? '';
+  }
+
+  String _extractYear(String info) {
+    final match = RegExp(r'\b((?:18|19|20)\d{2})\b').firstMatch(info);
+    return match?.group(1) ?? '';
+  }
+
+  Widget _buildCoverPlaceholder(
+    BuildContext context,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    bool einkMode,
+  ) {
+    final fg = einkMode ? Colors.black : scheme.onSurfaceVariant;
+    return Container(
+      key: const Key('book-detail-no-cover'),
+      width: 110,
+      height: 160,
+      decoration: BoxDecoration(
+        color: einkMode ? Colors.white : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(einkMode ? 4 : 12),
+        border: Border.all(
+          color: einkMode ? Colors.black : scheme.outlineVariant,
+          width: einkMode ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.menu_book_outlined, size: 30, color: fg),
+          const SizedBox(height: 6),
+          Text(
+            l10n.noCoverLabel,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -45,20 +102,99 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
     final scheme = theme.colorScheme;
     final data = widget.data;
     final einkMode = ref.watch(einkModeProvider);
-    final hideCover = einkMode && ref.watch(einkHideCoversProvider);
 
-    final siteUrl = openInSiteUrl(link: (data.link ?? '').toString());
+    final title = (data.title ?? '').toString();
+    final rawAuthor = (data.author ?? '').toString().trim();
+    final rawPublisher = (data.publisher ?? '').toString().trim();
+    final info = (data.info ?? '').toString().trim();
+    final thumbnail = (data.thumbnail as String?)?.trim() ?? '';
+    final link = (data.link ?? '').toString();
     final description =
         normalizedBookDescription(data.description as String?) ??
             l10n.noDescriptionAvailable;
-    final thumbnail = (data.thumbnail as String?) ?? '';
+
+    final hasAuthor =
+        rawAuthor.isNotEmpty && rawAuthor.toLowerCase() != 'unknown';
+    final hasPublisher =
+        rawPublisher.isNotEmpty && rawPublisher.toLowerCase() != 'unknown';
+
+    final format = _extractFormat(data, info);
+    final size = _extractSize(info);
+    final year = _extractYear(info);
+    final language = bookLanguageName(info) ?? '';
+
+    final stats = <(String, String)>[
+      if (format.isNotEmpty) (l10n.metaFormatLabel, format),
+      if (size.isNotEmpty) (l10n.metaSizeLabel, size),
+      if (year.isNotEmpty) (l10n.metaYearLabel, year),
+      if (language.isNotEmpty) (l10n.bookLanguageLabel, language),
+    ];
 
     final primaryTextColor = einkMode ? Colors.black : scheme.onSurface;
-    final publisherColor = einkMode ? Colors.black : scheme.onSurfaceVariant;
-    final authorColor = einkMode ? Colors.black : scheme.onSurfaceVariant;
-    final metaColor = einkMode ? Colors.black : scheme.onSurfaceVariant;
-    final descriptionBodyColor = einkMode ? Colors.black : scheme.onSurface;
-    final coverRadius = BorderRadius.circular(einkMode ? 4 : 14);
+    final secondaryTextColor =
+        einkMode ? Colors.black87 : scheme.onSurfaceVariant;
+    final coverRadius = BorderRadius.circular(einkMode ? 4 : 12);
+
+    // Book details always display the cover (or an explicit "No cover" box),
+    // even when E-Ink list thumbnails are turned off.
+    final Widget coverWidget = thumbnail.isNotEmpty
+        ? Container(
+            key: const Key('book-detail-cover'),
+            width: 110,
+            height: 160,
+            decoration: BoxDecoration(
+              borderRadius: coverRadius,
+              boxShadow: einkMode
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: scheme.shadow.withValues(alpha: 0.14),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+            ),
+            child: CachedNetworkImage(
+              width: 110,
+              height: 160,
+              imageUrl: thumbnail,
+              httpHeaders:
+                  thumbnail.contains('libgen') ? {'Referer': link} : null,
+              imageBuilder: (context, imageProvider) => Container(
+                decoration: BoxDecoration(
+                  borderRadius: coverRadius,
+                  border: Border.all(
+                    color: einkMode
+                        ? Colors.black
+                        : scheme.outlineVariant.withValues(alpha: 0.6),
+                    width: einkMode ? 1.5 : 1,
+                  ),
+                  image: DecorationImage(
+                    image: imageProvider,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+              placeholder: (context, url) => Container(
+                width: 110,
+                height: 160,
+                decoration: BoxDecoration(
+                  borderRadius: coverRadius,
+                  color:
+                      einkMode ? Colors.white : scheme.surfaceContainerHighest,
+                  border: einkMode
+                      ? Border.all(color: Colors.black, width: 1.5)
+                      : null,
+                ),
+              ),
+              errorWidget: (context, url, error) =>
+                  _buildCoverPlaceholder(context, l10n, scheme, einkMode),
+            ),
+          )
+        : Container(
+            key: const Key('book-detail-cover'),
+            child: _buildCoverPlaceholder(context, l10n, scheme, einkMode),
+          );
 
     return SafeArea(
       top: false,
@@ -70,169 +206,204 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
                 controller: _scrollController,
                 scrollDirection: Axis.vertical,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!hideCover) ...[
-                        const SizedBox(width: double.infinity, height: 12),
-                        Center(
-                          child: CachedNetworkImage(
-                            height: 230,
-                            width: 165,
-                            imageUrl: thumbnail,
-                            httpHeaders: thumbnail.contains('libgen')
-                                ? {'Referer': data.link}
-                                : null,
-                            imageBuilder: (context, imageProvider) => Container(
-                              decoration: BoxDecoration(
-                                borderRadius: coverRadius,
-                                border: einkMode
-                                    ? Border.all(color: Colors.black, width: 1)
-                                    : Border.all(
-                                        color: scheme.outlineVariant
-                                            .withValues(alpha: 0.5),
-                                      ),
-                                image: DecorationImage(
-                                  image: imageProvider,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            ),
-                            placeholder: (context, url) => Container(
-                              decoration: BoxDecoration(
-                                borderRadius: coverRadius,
-                                color: einkMode
-                                    ? Colors.white
-                                    : scheme.surfaceContainerHighest,
-                                border: einkMode
-                                    ? Border.all(color: Colors.black, width: 1)
-                                    : null,
-                              ),
-                              height: 230,
-                              width: 165,
-                            ),
-                            errorWidget: (context, url, error) => Container(
-                              decoration: BoxDecoration(
-                                borderRadius: coverRadius,
-                                color: einkMode
-                                    ? Colors.white
-                                    : scheme.surfaceContainerHighest,
-                                border: einkMode
-                                    ? Border.all(color: Colors.black, width: 1)
-                                    : null,
-                              ),
-                              height: 230,
-                              width: 165,
-                              child: Center(
-                                child: Icon(
-                                  Icons.menu_book_outlined,
-                                  size: 40,
-                                  color: einkMode
-                                      ? Colors.black
-                                      : scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                      // Hero row: cover + title/author/publisher
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          coverWidget,
+                          const SizedBox(width: 16),
                           Expanded(
-                            child: Text(
-                              data.title,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: primaryTextColor,
-                              ),
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontSize: 20,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w700,
+                                    color: primaryTextColor,
+                                  ),
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (hasAuthor) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    rawAuthor,
+                                    style:
+                                        theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: einkMode
+                                          ? Colors.black
+                                          : scheme.primary,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                                if (hasPublisher) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    rawPublisher,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: secondaryTextColor,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                                if (format.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: einkMode
+                                          ? Colors.white
+                                          : scheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(
+                                        einkMode ? 4 : 8,
+                                      ),
+                                      border: einkMode
+                                          ? Border.all(
+                                              color: Colors.black,
+                                              width: 1,
+                                            )
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      format,
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: einkMode
+                                            ? Colors.black
+                                            : scheme.onPrimaryContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.open_in_new, size: 17),
-                            label: Text(
-                              l10n.openInSite,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: primaryTextColor,
-                              side: BorderSide(
-                                color: einkMode
-                                    ? Colors.black
-                                    : scheme.outline,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            onPressed: siteUrl == null
-                                ? null
-                                : () async {
-                                    if (await canLaunchUrl(
-                                        Uri.parse(siteUrl))) {
-                                      await launchUrl(Uri.parse(siteUrl),
-                                          mode: LaunchMode.externalApplication);
-                                    } else if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                            content: Text(
-                                                'Could not open the link.')),
-                                      );
-                                    }
-                                  },
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      _MetaText(
-                        text: data.publisher ?? 'unknown',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: publisherColor,
-                        ),
-                        maxLines: 4,
-                      ),
-                      const SizedBox(height: 6),
-                      _MetaText(
-                        text: data.author ?? 'unknown',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: authorColor,
-                        ),
-                        maxLines: 3,
-                      ),
-                      if ((data.info ?? '').toString().isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        _MetaText(
-                          text: data.info ?? '',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: metaColor,
+                      if (stats.isNotEmpty || info.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (stats.isNotEmpty)
+                                  IntrinsicHeight(
+                                    child: Row(
+                                      children: [
+                                        for (var i = 0;
+                                            i < stats.length;
+                                            i++) ...[
+                                          if (i > 0)
+                                            VerticalDivider(
+                                              width: 16,
+                                              thickness: 1,
+                                              color: einkMode
+                                                  ? Colors.black
+                                                  : scheme.outlineVariant,
+                                            ),
+                                          Expanded(
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  stats[i].$1,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(
+                                                    color: secondaryTextColor,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  stats[i].$2,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: theme
+                                                      .textTheme.titleSmall
+                                                      ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: primaryTextColor,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                if (stats.isNotEmpty && info.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Divider(
+                                    height: 1,
+                                    color: einkMode
+                                        ? Colors.black
+                                        : scheme.outlineVariant,
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                                if (info.isNotEmpty)
+                                  Text(
+                                    info,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: secondaryTextColor,
+                                    ),
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                              ],
+                            ),
                           ),
-                          maxLines: 4,
                         ),
                       ],
-                      const SizedBox(height: 18),
-                      Text(
-                        l10n.descriptionHeading,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: primaryTextColor,
+                      const SizedBox(height: 20),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 2, bottom: 8),
+                        child: Text(
+                          l10n.descriptionHeading,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: primaryTextColor,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                         ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        description,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          height: 1.5,
-                          color: descriptionBodyColor,
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            description,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.6,
+                              color: primaryTextColor,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -257,28 +428,6 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MetaText extends StatelessWidget {
-  const _MetaText({
-    required this.text,
-    required this.style,
-    required this.maxLines,
-  });
-
-  final String text;
-  final TextStyle? style;
-  final int maxLines;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: style,
-      overflow: TextOverflow.ellipsis,
-      maxLines: maxLines,
     );
   }
 }

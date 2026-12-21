@@ -110,7 +110,7 @@ void main(List<String> args) async {
 
   final hideCoversRaw =
       await dataBase.getPreference('einkHideCovers').catchError((e) => null);
-  final bool einkHideCovers = hideCoversRaw == 0 ? false : true;
+  final bool einkHideCovers = hideCoversRaw == 1 || hideCoversRaw == true;
 
   DownloadManager().einkThrottleEnabled = einkMode;
 

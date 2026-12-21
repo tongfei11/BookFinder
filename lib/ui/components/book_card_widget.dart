@@ -88,6 +88,9 @@ class BookInfoCard extends ConsumerWidget {
         einkMode ? Colors.black : scheme.onSurfaceVariant;
     final coverRadius = BorderRadius.circular(einkMode ? 4 : 10);
 
+    final coverWidth = einkMode ? 76.0 : 92.0;
+    final coverHeight = einkMode ? 116.0 : 140.0;
+
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -96,7 +99,7 @@ class BookInfoCard extends ConsumerWidget {
         onLongPress: onLongPress,
         child: SizedBox(
           width: double.infinity,
-          height: hideCovers ? null : 140,
+          height: hideCovers ? null : coverHeight,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
@@ -104,8 +107,8 @@ class BookInfoCard extends ConsumerWidget {
                 Stack(
                   children: [
                     CachedNetworkImage(
-                      height: 140,
-                      width: 92,
+                      height: coverHeight,
+                      width: coverWidth,
                       imageUrl: coverUrl ?? "",
                       httpHeaders: _coverHeaders(coverUrl),
                       imageBuilder: (context, imageProvider) => Container(
@@ -132,8 +135,8 @@ class BookInfoCard extends ConsumerWidget {
                               ? Border.all(color: Colors.black, width: 1)
                               : null,
                         ),
-                        height: 140,
-                        width: 92,
+                        height: coverHeight,
+                        width: coverWidth,
                       ),
                       errorWidget: (context, url, error) => Container(
                         decoration: BoxDecoration(
@@ -144,8 +147,8 @@ class BookInfoCard extends ConsumerWidget {
                               ? Border.all(color: Colors.black, width: 1)
                               : null,
                         ),
-                        height: 140,
-                        width: 92,
+                        height: coverHeight,
+                        width: coverWidth,
                         child: Center(
                           child: Icon(
                             Icons.menu_book_outlined,

@@ -340,12 +340,12 @@
   "refusalActionSwitchMirror": "切换并测速镜像节点",
   "refusalActionOpenMirrors": "打开镜像管理",
   "einkModeTitle": "墨水屏显示模式",
-  "einkModeSubtitle": "纯白底黑字实线边框、关闭动效与封面闪烁、默认分页、3 秒进度节流刷新",
+  "einkModeSubtitle": "纯白底黑字实线边框、关闭动效、默认分页、3 秒进度节流刷新",
   "reduceAnimationsTitle": "减弱或关闭动效",
   "reduceAnimationsSubtitle": "关闭页面切换动画、点击涟漪与持续旋转动画",
   "reduceAnimationsAutoLowRam": "检测到低于 6 GB 运行内存，已默认关闭系统动画",
   "einkHideCoversTitle": "墨水屏列表隐藏封面",
-  "einkHideCoversSubtitle": "以纯文字高对比排版显示，大幅减少残影与刷新闪烁",
+  "einkHideCoversSubtitle": "仅在搜索结果与榜单列表中隐藏封面小图（详情页始终显示封面）",
   "einkPageIndicator": "第 {current} / {total} 页",
   "einkPrevPage": "上一页",
   "einkNextPage": "下一页",
@@ -442,5 +442,10 @@
   "sourceNodesAvailable": "{reachable}/{total} 节点",
   "platformWeRead": "微信读书",
   "platformDouban": "豆瓣读书",
-  "platformFanqie": "番茄小说"
+  "platformFanqie": "番茄小说",
+  "copyLink": "复制地址",
+  "noCoverLabel": "无封面",
+  "metaFormatLabel": "格式",
+  "metaSizeLabel": "大小",
+  "metaYearLabel": "年份"
 }

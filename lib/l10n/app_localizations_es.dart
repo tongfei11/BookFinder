@@ -1147,7 +1147,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get einkModeSubtitle =>
-      'Contraste blanco y negro puro, sin animaciones, paginación y progreso cada 3s';
+      'Fondo blanco puro, texto y bordes negros, sin animaciones, listas paginadas, progreso cada 3s';
 
   @override
   String get reduceAnimationsTitle => 'Reducir animaciones';
@@ -1165,7 +1165,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get einkHideCoversSubtitle =>
-      'Redibujo más rápido sin imágenes de portada';
+      'Ocultar miniaturas solo en listas (los detalles siempre muestran la portada)';
 
   @override
   String einkPageIndicator(int current, int total) {
@@ -1469,4 +1469,19 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get platformFanqie => 'Fanqie';
+
+  @override
+  String get copyLink => 'Copiar enlace';
+
+  @override
+  String get noCoverLabel => 'Sin portada';
+
+  @override
+  String get metaFormatLabel => 'Formato';
+
+  @override
+  String get metaSizeLabel => 'Tamaño';
+
+  @override
+  String get metaYearLabel => 'Año';
 }

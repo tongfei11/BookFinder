@@ -42,45 +42,55 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
         Theme.of(context).scaffoldBackgroundColor == Colors.white;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          FilledButton.icon(
-            onPressed: () async {
-              await openBookExternally(
-                fileName: actualFileName,
-                format: format,
-                context: context,
-                ref: ref,
-              );
-            },
-            icon: const Icon(Icons.menu_book_rounded, size: 18),
-            label: Text(l10n.open),
-          ),
-          const SizedBox(width: 10),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: isEink ? Colors.black : scheme.error,
-              side: BorderSide(
-                color: isEink ? Colors.black : scheme.error.withValues(alpha: 0.6),
-              ),
-            ),
-            onPressed: () {
-              showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (BuildContext context) {
-                  return ShowDeleteDialog(
-                    id: id,
+          Expanded(
+            child: SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  await openBookExternally(
+                    fileName: actualFileName,
                     format: format,
-                    fileName: fileName,
-                    onDelete: onDelete,
+                    context: context,
+                    ref: ref,
                   );
                 },
-              );
-            },
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: Text(l10n.delete),
+                icon: const Icon(Icons.menu_book_rounded, size: 18),
+                label: Text(l10n.open),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: isEink ? Colors.black : scheme.error,
+                side: BorderSide(
+                  color: isEink
+                      ? Colors.black
+                      : scheme.error.withValues(alpha: 0.6),
+                ),
+              ),
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (BuildContext context) {
+                    return ShowDeleteDialog(
+                      id: id,
+                      format: format,
+                      fileName: fileName,
+                      onDelete: onDelete,
+                    );
+                  },
+                );
+              },
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: Text(l10n.delete),
+            ),
           ),
         ],
       ),

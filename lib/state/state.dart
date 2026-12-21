@@ -191,7 +191,7 @@ final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => false);
 // E-Ink & Display adaptation state
 final einkModeProvider = StateProvider<bool>((ref) => false);
 final reduceAnimationsProvider = StateProvider<bool>((ref) => false);
-final einkHideCoversProvider = StateProvider<bool>((ref) => true);
+final einkHideCoversProvider = StateProvider<bool>((ref) => false);
 final deviceTotalRamBytesProvider = StateProvider<int?>((ref) => null);
 
 // Z-Library account & quota state

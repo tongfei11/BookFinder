@@ -2,6 +2,7 @@ import 'dart:async';
 
 // Flutter imports:
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +11,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/library_book_details.dart';
-import 'package:openlib/services/share_book.dart';
 import 'package:openlib/state/state.dart'
     show einkModeProvider, reduceAnimationsProvider;
 import 'package:openlib/ui/components/book_info_widget.dart';
@@ -67,30 +67,28 @@ class _BookPageState extends ConsumerState<BookPage> {
           FutureBuilder(
             future: bookInfo,
             builder: (BuildContext context, AsyncSnapshot<MyBook?> snapshot) {
-              if (snapshot.hasData &&
-                  snapshot.data?.title != null &&
-                  snapshot.data?.link != null) {
-                return IconButton(
-                  icon: Icon(
-                    Icons.share_outlined,
-                    color: einkMode ? Colors.black : scheme.onSurface,
-                  ),
-                  onPressed: () async {
-                    final outcome = await shareBook(snapshot.data!.title,
-                        snapshot.data!.link, snapshot.data?.thumbnail ?? '',
-                        fileName: snapshot.data?.fileName,
-                        format: snapshot.data?.format);
-                    if (context.mounted &&
-                        outcome == ShareOutcome.pathCopied) {
-                      showSnackBar(
-                          context: context,
-                          message: AppLocalizations.of(context).copiedBookPath);
-                    }
-                  },
-                );
-              } else {
-                return const SizedBox.shrink();
-              }
+              if (!snapshot.hasData) return const SizedBox.shrink();
+              final siteUrl = openInSiteUrl(link: snapshot.data!.link);
+              if (siteUrl == null) return const SizedBox.shrink();
+              final l10n = AppLocalizations.of(context);
+              return TextButton.icon(
+                key: const Key('copy-book-link-button'),
+                icon: Icon(
+                  Icons.link_rounded,
+                  size: 18,
+                  color: einkMode ? Colors.black : scheme.primary,
+                ),
+                label: Text(l10n.copyLink),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: siteUrl));
+                  if (context.mounted) {
+                    showSnackBar(
+                      context: context,
+                      message: l10n.copiedBookLink,
+                    );
+                  }
+                },
+              );
             },
           ),
         ],

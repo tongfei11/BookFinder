@@ -390,12 +390,12 @@
   "refusalActionSwitchMirror": "Spiegel wechseln & testen",
   "refusalActionOpenMirrors": "Spiegel verwalten",
   "einkModeTitle": "E-Ink-Anzeigemodus",
-  "einkModeSubtitle": "Reiner Schwarz-Weiß-Kontrast, keine Animationen, Seitenumbruch, 3s-Fortschrittsdrosselung",
+  "einkModeSubtitle": "Reinweißer Hintergrund, schwarzer Text und Rahmen, ohne Animationen, seitenweise Listen, 3s Fortschritt",
   "reduceAnimationsTitle": "Animationen reduzieren",
   "reduceAnimationsSubtitle": "Seitenübergänge, Ripples und Spinner deaktivieren",
   "reduceAnimationsAutoLowRam": "Automatisch aktiviert bei unter 6 GB RAM",
   "einkHideCoversTitle": "Cover im E-Ink-Modus ausblenden",
-  "einkHideCoversSubtitle": "Schnellerer Bildaufbau ohne Cover-Bitmaps",
+  "einkHideCoversSubtitle": "Cover-Vorschaubilder nur in Listen ausblenden (Details zeigen immer ein Cover)",
   "einkPageIndicator": "Seite {current} / {total}",
   "einkPrevPage": "Zurück",
   "einkNextPage": "Weiter",
@@ -492,5 +492,10 @@
   "sourceNodesAvailable": "{reachable}/{total} Knoten",
   "platformWeRead": "WeRead",
   "platformDouban": "Douban",
-  "platformFanqie": "Fanqie"
+  "platformFanqie": "Fanqie",
+  "copyLink": "Link kopieren",
+  "noCoverLabel": "Kein Cover",
+  "metaFormatLabel": "Format",
+  "metaSizeLabel": "Größe",
+  "metaYearLabel": "Jahr"
 }

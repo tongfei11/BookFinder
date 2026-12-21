@@ -1134,7 +1134,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get einkModeSubtitle =>
-      'Pure white & black contrast, no animations, paginated lists, 3s progress throttle';
+      'Pure white background, black text & borders, no animations, paged lists, 3s throttled progress';
 
   @override
   String get reduceAnimationsTitle => 'Reduce Animations';
@@ -1152,7 +1152,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get einkHideCoversSubtitle =>
-      'Faster e-paper redraws and cleaner typography without cover bitmaps';
+      'Hide cover thumbnails in lists only (book details always show covers)';
 
   @override
   String einkPageIndicator(int current, int total) {
@@ -1456,4 +1456,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get platformFanqie => 'Fanqie';
+
+  @override
+  String get copyLink => 'Copy link';
+
+  @override
+  String get noCoverLabel => 'No cover';
+
+  @override
+  String get metaFormatLabel => 'Format';
+
+  @override
+  String get metaSizeLabel => 'Size';
+
+  @override
+  String get metaYearLabel => 'Year';
 }
