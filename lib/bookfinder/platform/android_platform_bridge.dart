@@ -49,6 +49,48 @@ class AndroidPlatformBridge {
     }
   }
 
+  static Future<int?> getAndroidSdkInt() async {
+    if (!isAndroidSupported) return null;
+    try {
+      final result = await _channel.invokeMethod<dynamic>('getAndroidSdkInt');
+      if (result is int) return result;
+      if (result is num) return result.toInt();
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> openUrl(String url) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openUrl', {'url': url});
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> shareFile({
+    required String path,
+    String mimeType = 'text/plain',
+    String? subject,
+    String? text,
+  }) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('shareFile', {
+        'path': path,
+        'mimeType': mimeType,
+        if (subject != null) 'subject': subject,
+        if (text != null) 'text': text,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> secureWrite(String key, String value) async {
     if (!isAndroidSupported) return false;
     try {

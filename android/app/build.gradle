@@ -31,6 +31,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resourceConfigurations += ["en", "zh", "de", "es", "fr", "ru"]
     }
 
     dependenciesInfo {
@@ -55,9 +56,12 @@ android {
 
     buildTypes {
         release {
-            // Only use release signing if key.properties exists
+            // Fall back to the local debug keystore when key.properties is
+            // absent so local release builds stay signed and installable.
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
             }
 
             // Code shrinking (R8) and resource shrinking keep release
@@ -69,6 +73,16 @@ android {
                 getDefaultProguardFile('proguard-android-optimize.txt'),
                 'proguard-rules.pro'
             )
+        }
+    }
+
+    packaging {
+        jniLibs {
+            excludes += [
+                "lib/armeabi-v7a/**",
+                "lib/x86/**",
+                "lib/x86_64/**"
+            ]
         }
     }
 

@@ -20,7 +20,6 @@ import 'package:openlib/services/files.dart'
     show moveFilesToAndroidInternalStorage;
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/platform_utils.dart';
-import 'package:openlib/services/upgrade_detector.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
 import 'package:openlib/state/state.dart'
     show
@@ -33,8 +32,6 @@ import 'package:openlib/state/state.dart'
         installedReadersProvider,
         localeOverrideProvider,
         mirrorStatusRevisionProvider,
-        openEpubWithExternalAppProvider,
-        openPdfWithExternalAppProvider,
         reduceAnimationsProvider,
         selectedFileTypeState,
         selectedIndexProvider,
@@ -54,7 +51,6 @@ import 'package:openlib/ui/onboarding/onboarding_page.dart';
 import 'package:openlib/ui/rankings_page.dart';
 import 'package:openlib/ui/settings_page.dart';
 import 'package:openlib/ui/themes.dart';
-import 'package:openlib/ui/whats_new_page.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,20 +60,6 @@ void main(List<String> args) async {
   await DownloadManager().initialize();
 
   ThemeMode startThemeMode = await ThemeModeNotifier.getInitialTheme();
-
-  bool openPdfwithExternalapp = await dataBase
-              .getPreference('openPdfwithExternalApp')
-              .catchError((e) => null) ==
-          0
-      ? false
-      : true;
-
-  bool openEpubwithExternalapp = await dataBase
-              .getPreference('openEpubwithExternalApp')
-              .catchError((e) => null) ==
-          0
-      ? false
-      : true;
 
   bool showManualDownloadButton = await dataBase
               .getPreference('showManualDownloadButton')
@@ -166,16 +148,6 @@ void main(List<String> args) async {
           .catchError((e) => 0) ==
       1;
 
-  // Upgrade check: shows the what's-new screen once after a real
-  // version bump (never on first install - onboarding covers that).
-  // A failed check must not block startup.
-  UpgradeCheck? upgrade;
-  try {
-    upgrade = await UpgradeDetector().checkAndRecord();
-  } catch (_) {
-    upgrade = null;
-  }
-
   if (Platform.isAndroid) {
     // Android-specific setup for system UI overlay colors
     ThemeModeNotifier.updateSystemUi(einkMode ? ThemeMode.light : startThemeMode);
@@ -200,10 +172,6 @@ void main(List<String> args) async {
         themeModeProvider
             .overrideWith((ref) => ThemeModeNotifier(startThemeMode)),
         localeOverrideProvider.overrideWith((ref) => startLocale),
-        openPdfWithExternalAppProvider
-            .overrideWith((ref) => openPdfwithExternalapp),
-        openEpubWithExternalAppProvider
-            .overrideWith((ref) => openEpubwithExternalapp),
         showManualDownloadButtonProvider
             .overrideWith((ref) => showManualDownloadButton),
         backgroundVerificationProvider
@@ -224,7 +192,6 @@ void main(List<String> args) async {
       ],
       child: MyApp(
         onboardingCompleted: onboardingCompleted,
-        upgrade: upgrade,
       ),
     ),
   );
@@ -263,11 +230,7 @@ final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
 class MyApp extends ConsumerWidget {
   final bool onboardingCompleted;
-
-  /// Non-null with [UpgradeCheck.isUpgrade] when this launch follows a
-  /// version bump; drives the what's-new screen.
-  final UpgradeCheck? upgrade;
-  const MyApp({super.key, this.onboardingCompleted = false, this.upgrade});
+  const MyApp({super.key, this.onboardingCompleted = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -314,12 +277,7 @@ class MyApp extends ConsumerWidget {
           effectiveReduceMotion ? Duration.zero : kThemeAnimationDuration,
       home: !onboardingCompleted
           ? const OnboardingPage()
-          : (upgrade?.isUpgrade ?? false)
-              ? WhatsNewPage(
-                  fromVersion: upgrade!.fromVersion,
-                  toVersion: upgrade!.toVersion,
-                )
-              : const MainScreen(),
+          : const MainScreen(),
     );
   }
 }

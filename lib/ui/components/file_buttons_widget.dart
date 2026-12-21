@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_file/open_file.dart';
 
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
@@ -98,19 +97,6 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
   }
 }
 
-const Set<String> _externalReaderFormats = {
-  'epub',
-  'pdf',
-  'mobi',
-  'azw',
-  'azw3',
-  'fb2',
-  'djvu',
-  'txt',
-  'cbz',
-  'cbr',
-};
-
 /// Opens a downloaded book using the configured external reader app or
 /// the system file chooser when no dedicated reader is pinned.
 Future<void> openBookExternally({
@@ -137,21 +123,13 @@ Future<void> openBookExternally({
       resolvedFormat = inferFormatFromFilenameOrUrl(path);
     }
 
-    if (_externalReaderFormats.contains(resolvedFormat) ||
-        path.startsWith('content://')) {
-      final reader =
-          await ref.read(readerPreferencesProvider).read(resolvedFormat);
-      await ref.read(readerAppsProvider).openBook(
-            path: path,
-            format: resolvedFormat,
-            reader: reader,
-          );
-    } else {
-      final result = await OpenFile.open(path, linuxByProcess: true);
-      if (result.type != ResultType.done && context.mounted) {
-        showSnackBar(context: context, message: l10n.unableToOpenFile);
-      }
-    }
+    final reader =
+        await ref.read(readerPreferencesProvider).read(resolvedFormat);
+    await ref.read(readerAppsProvider).openBook(
+          path: path,
+          format: resolvedFormat,
+          reader: reader,
+        );
   } catch (_) {
     if (context.mounted) {
       showSnackBar(context: context, message: l10n.unableToOpenFile);

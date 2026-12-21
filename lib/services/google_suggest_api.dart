@@ -1,46 +1,53 @@
 // lib/services/google_suggest_api.dart
 
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
 
 class GoogleSuggestApi {
-  // Base URL for the Google Autocomplete service
-  static const String _baseUrl = 'https://suggestqueries.google.com/complete/search'; 
+  GoogleSuggestApi({Dio? dio})
+      : _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 3),
+                receiveTimeout: const Duration(seconds: 3),
+              ),
+            );
+
+  static const String _baseUrl =
+      'https://suggestqueries.google.com/complete/search';
+
+  final Dio _dio;
 
   /// Fetches a list of search suggestions using the Google Autocomplete endpoint.
   Future<List<String>> fetchSuggestions(String query) async {
     final cleanQuery = query.trim();
-    if (cleanQuery.isEmpty) return [];
-
-    // Construct the URL with required parameters
-    final url = Uri.parse(_baseUrl).replace(queryParameters: {
-      'client': 'firefox', // Client parameter for a clean array response
-      'q': cleanQuery, 
-    }); 
+    if (cleanQuery.isEmpty) return const [];
 
     try {
-      final response = await http.get(url);
+      final response = await _dio.get<dynamic>(
+        _baseUrl,
+        queryParameters: {
+          'client': 'firefox',
+          'q': cleanQuery,
+        },
+      );
 
-      if (response.statusCode == 200) {
-        // Google Suggest returns a JSON array. We expect the suggestions to be the second element (index 1).
-        final List data = jsonDecode(response.body);
-        
-        if (data.length > 1 && data[1] is List) {
-          final List rawSuggestions = data[1];
-          
-          return rawSuggestions
-              .map<String>((item) => item.toString())
-              .where((s) => s.isNotEmpty)
-              .toList();
-        }
-        return [];
-      } else {
-        // Google Suggest Error: Status ${response.statusCode}
-        return ['Suggestion Error'];
+      if (response.statusCode != 200) return const [];
+      final raw = response.data;
+      final data = raw is List
+          ? raw
+          : (raw is String ? jsonDecode(raw) : null);
+
+      if (data is List && data.length > 1 && data[1] is List) {
+        final List rawSuggestions = data[1];
+        return rawSuggestions
+            .map<String>((item) => item.toString())
+            .where((s) => s.isNotEmpty)
+            .toList();
       }
-    } catch (e) {
-      // Network Error: $e
-      return ['Network Error'];
+      return const [];
+    } catch (_) {
+      return const [];
     }
   }
 }

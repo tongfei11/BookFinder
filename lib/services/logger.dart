@@ -8,10 +8,10 @@ import 'package:flutter/foundation.dart';
 
 // Package imports:
 import 'package:dio/dio.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:openlib/services/platform_utils.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+
+// Project imports:
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 
 /// Log entry class to store individual log messages
 class LogEntry {
@@ -296,37 +296,16 @@ class AppLogger {
           .replaceAll('.', '-');
       final fileName = 'openlib_logs_$timestamp.txt';
 
-      if (PlatformUtils.isDesktop) {
-        // file_picker 12: saveFile takes the bytes and returns a file Uri.
-        final outputFile = await FilePicker.saveFile(
-          dialogTitle: 'Save Logs',
-          fileName: fileName,
-          type: FileType.custom,
-          allowedExtensions: ['txt'],
-          bytes: Uint8List.fromList(utf8.encode(logsContent)),
-        );
+      final tempDir = await getTemporaryDirectory();
+      final file = File('${tempDir.path}/$fileName');
+      await file.writeAsString(logsContent);
 
-        if (outputFile != null) {
-          info('Logs saved to $outputFile', tag: 'AppLogger');
-        }
-      } else {
-        // Get temporary directory
-        final tempDir = await getTemporaryDirectory();
-        final file = File('${tempDir.path}/$fileName');
-
-        // Write logs to file
-        await file.writeAsString(logsContent);
-
-        // Share the file
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path)],
-            subject: 'OpenlibExtended App Logs - $timestamp',
-            text:
-                'OpenlibExtended app logs for the past ${_logRetentionDuration.inMinutes} minutes',
-          ),
-        );
-      }
+      await AndroidPlatformBridge.shareFile(
+        path: file.path,
+        mimeType: 'text/plain',
+        subject: 'BookFinder Diagnostic Logs - $timestamp',
+        text: 'BookFinder diagnostic logs',
+      );
 
       info('Logs exported successfully', tag: 'AppLogger');
     } catch (e, stackTrace) {

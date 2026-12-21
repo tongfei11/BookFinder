@@ -22,8 +22,7 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# --- url_launcher, share_plus, path_provider, package_info_plus,
-# --- device_info_plus, file_picker: Pigeon-generated interfaces and
+# --- path_provider, package_info_plus: Pigeon-generated interfaces and
 # --- event channels reference classes by name.
 -keep class io.flutter.plugins.** { *; }
 -keep class dev.flutter.plugins.** { *; }

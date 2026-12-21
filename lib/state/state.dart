@@ -257,19 +257,12 @@ final userAgentProvider = StateProvider<String>((ref) => "");
 final webViewLoadingState = StateProvider.autoDispose<bool>((ref) => true);
 
 // External Reader States
-final openPdfWithExternalAppProvider = StateProvider<bool>((ref) => true);
-final openEpubWithExternalAppProvider = StateProvider<bool>((ref) => true);
 final readerPreferencesProvider =
     Provider<ReaderPreferences>((ref) => ReaderPreferences());
 final readerAppsProvider = Provider<ReaderApps>((ref) => const ReaderApps());
 final readerPreferenceProvider =
     FutureProvider.family<String, String>((ref, format) {
-  final legacyExternal = ref.watch(format == 'pdf'
-      ? openPdfWithExternalAppProvider
-      : openEpubWithExternalAppProvider);
-  return ref
-      .watch(readerPreferencesProvider)
-      .read(format, legacyExternal: legacyExternal);
+  return ref.watch(readerPreferencesProvider).read(format);
 });
 final installedReadersProvider = FutureProvider.family<List<ReaderApp>, String>(
     (ref, format) => ref.watch(readerAppsProvider).installedReaders(format));

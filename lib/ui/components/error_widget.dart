@@ -2,12 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-// Package imports:
-import 'package:flutter_svg/svg.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 // Project imports:
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/network_error.dart';
@@ -46,8 +43,6 @@ class CustomErrorWidget extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 28),
-            _buildErrorIcon(context, networkError.type),
-            const SizedBox(height: 20),
             _buildErrorTitle(context, networkError),
             const SizedBox(height: 16),
             _buildSolutionCard(context, networkError),
@@ -82,25 +77,12 @@ class CustomErrorWidget extends StatelessWidget {
     return NetworkError.fromException(error);
   }
 
-  Widget _buildErrorIcon(BuildContext context, NetworkErrorType type) {
-    final String assetPath = (type == NetworkErrorType.noInternet ||
-            type == NetworkErrorType.dnsError)
-        ? "assets/no_internet.svg"
-        : "assets/error_fixing_bugs.svg";
-
-    return Center(
-      child: SvgPicture.asset(
-        assetPath,
-        width: 168,
-        height: 168,
-      ),
-    );
-  }
-
   Widget _buildErrorTitle(BuildContext context, NetworkError networkError) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
+    final isEink = scheme.primary == Colors.black &&
+        theme.scaffoldBackgroundColor == Colors.white;
 
     final (IconData iconData, Color iconColor) = switch (networkError.type) {
       NetworkErrorType.noInternet => (Icons.wifi_off_rounded, scheme.error),
@@ -118,10 +100,26 @@ class CustomErrorWidget extends StatelessWidget {
       _ => (Icons.error_outline_rounded, scheme.error),
     };
 
+    final effectiveColor = isEink ? Colors.black : iconColor;
+
     return Column(
       children: [
-        Icon(iconData, size: 44, color: iconColor),
-        const SizedBox(height: 10),
+        Container(
+          width: 68,
+          height: 68,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isEink
+                ? Colors.white
+                : iconColor.withValues(alpha: 0.12),
+            border: isEink
+                ? Border.all(color: Colors.black, width: 1.5)
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Icon(iconData, size: 36, color: effectiveColor),
+        ),
+        const SizedBox(height: 16),
         Text(
           LocalizedErrors.errorTitle(l10n, networkError.type),
           textAlign: TextAlign.center,
@@ -326,8 +324,7 @@ class CustomErrorWidget extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: () async {
                 Navigator.pop(context);
-                final uri = Uri.parse(targetUrl);
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
+                await AndroidPlatformBridge.openUrl(targetUrl);
               },
               icon: const Icon(Icons.language),
               label: Text(l10n.systemBrowser),
@@ -371,7 +368,7 @@ class CustomErrorWidget extends StatelessWidget {
         }
       });
     } else {
-      launchUrl(Uri.parse(targetUrl), mode: LaunchMode.externalApplication);
+      AndroidPlatformBridge.openUrl(targetUrl);
     }
   }
 

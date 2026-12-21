@@ -134,26 +134,35 @@ void main() {
     expect(find.text('Example Reader'), findsOneWidget);
   });
 
-  test('iOS external opening presents an app chooser, not document preview',
-      () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-        const MethodChannel('openlib/readers'), null);
-    MethodCall? externalCall;
-    messenger.setMockMethodCallHandler(const MethodChannel('open_file'),
-        (call) async {
-      externalCall = call;
-      return '{"type":0,"message":"done"}';
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(
-        const MethodChannel('open_file'), null));
-    await const ReaderApps()
-        .openBook(path: '/tmp/book.epub', format: 'epub', reader: 'ask');
-    expect(externalCall!.arguments['isIOSAppOpen'], isTrue);
-    expect(externalCall!.arguments['type'], 'application/epub+zip');
+  testWidgets('non-standard format (prc) also opens via openlib/readers channel',
+      (tester) async {
+    File('${paths.root.path}/sample.prc')
+        .writeAsStringSync('reader handoff fixture');
+    final preferences = _MemoryPreferences()
+      ..values['prc'] = 'com.example.reader';
+    late WidgetRef captured;
+    await tester.pumpWidget(ProviderScope(
+        overrides: [
+          readerPreferencesProvider.overrideWithValue(preferences),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: Consumer(builder: (context, ref, _) {
+            captured = ref;
+            return const Text('prc target');
+          })),
+        )));
+    final context = tester.element(find.text('prc target'));
+    await tester.runAsync(() => openBookExternally(
+          fileName: 'sample.prc',
+          format: 'prc',
+          context: context,
+          ref: captured,
+        ));
+    final open = calls.where((call) => call.method == 'open').single;
+    expect(open.arguments['reader'], 'com.example.reader');
+    expect(open.arguments['path'], '${paths.root.path}/sample.prc');
   });
 
   testWidgets('desktop external option describes the system default',

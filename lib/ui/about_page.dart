@@ -1,12 +1,11 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 
 // Package imports:
-import 'package:url_launcher/url_launcher.dart';
-import 'package:yaml/yaml.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
@@ -29,9 +28,10 @@ class _AboutPageState extends State<AboutPage> {
 
   Future<void> _loadVersion() async {
     try {
-      final yamlString = await rootBundle.loadString('pubspec.yaml');
-      final yamlMap = loadYaml(yamlString);
-      final version = yamlMap['version'] as String;
+      final info = await PackageInfo.fromPlatform();
+      final version = info.buildNumber.isNotEmpty
+          ? '${info.version}+${info.buildNumber}'
+          : info.version;
       if (!mounted) return;
       setState(() {
         _version = version;
@@ -153,10 +153,9 @@ class _UrlTile extends StatelessWidget {
       trailing: Icon(Icons.open_in_new, size: 18, color: scheme.primary),
       onTap: () async {
         final l10n = AppLocalizations.of(context);
-        final Uri uri = Uri.parse(url);
-        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        if (!await AndroidPlatformBridge.openUrl(url)) {
           if (context.mounted) {
-            showSnackBar(context: context, message: l10n.couldNotLaunch('$uri'));
+            showSnackBar(context: context, message: l10n.couldNotLaunch(url));
           }
         }
       },

@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 // Package imports:
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -98,9 +97,8 @@ Future<void> scanAndImportBooks(
 Future<void> requestStoragePermission() async {
   if (PlatformUtils.isDesktop || !Platform.isAndroid) return;
 
-  final plugin = DeviceInfoPlugin();
-  final android = await plugin.androidInfo;
-  if (android.version.sdkInt <= 29) {
+  final sdkInt = await AndroidPlatformBridge.getAndroidSdkInt();
+  if (sdkInt != null && sdkInt <= 29) {
     final result = await Permission.storage.request();
     if (result.isPermanentlyDenied) {
       await openAppSettings();

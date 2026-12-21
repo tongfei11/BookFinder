@@ -1549,14 +1549,6 @@ class SearchManager {
         _providerPrefsKey, current.map((p) => p.name).join(','));
   }
 
-  /// Turns every search provider back on. Used by the upgrade flow so
-  /// a new release's providers are not silently disabled by an old
-  /// install's saved toggles.
-  Future<void> enableAllProviders() async {
-    await _database.savePreference(_providerPrefsKey,
-        SearchProviderId.values.map((p) => p.name).join(','));
-  }
-
   /// Concurrent streaming fan-out across enabled providers.
   ///
   /// As soon as each provider responds, its deduplicated results are emitted

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
@@ -767,13 +766,25 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
-                          width: 200,
-                          height: 200,
-                          child: SvgPicture.asset(
-                            'assets/no_results.svg',
-                            width: 200,
-                            fit: BoxFit.contain,
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: einkMode
+                                ? Colors.white
+                                : scheme.surfaceContainerHighest,
+                            border: einkMode
+                                ? Border.all(color: Colors.black, width: 1.5)
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.search_off_rounded,
+                            size: 42,
+                            color: einkMode
+                                ? Colors.black
+                                : scheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: 24),

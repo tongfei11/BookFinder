@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -75,6 +76,61 @@ class MainActivity : FlutterActivity() {
                             result.success(memInfo.totalMem)
                         } catch (e: Exception) {
                             result.error("ram_query_failed", e.message, null)
+                        }
+                    }
+
+                    "getAndroidSdkInt" -> {
+                        result.success(Build.VERSION.SDK_INT)
+                    }
+
+                    "openUrl" -> {
+                        val rawUrl = call.argument<String>("url")
+                        val uri = if (!rawUrl.isNullOrBlank()) runCatching { Uri.parse(rawUrl) }.getOrNull() else null
+                        val scheme = uri?.scheme?.lowercase()
+                        if (uri == null || (scheme != "http" && scheme != "https")) {
+                            result.success(false)
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+
+                    "shareFile" -> {
+                        val path = call.argument<String>("path")
+                        val mimeType = call.argument<String>("mimeType") ?: "text/plain"
+                        val subject = call.argument<String>("subject")
+                        val text = call.argument<String>("text")
+                        val file = if (!path.isNullOrEmpty()) File(path) else null
+                        if (file == null || !file.isFile) {
+                            result.error("share_failed", "File not found", null)
+                        } else {
+                            try {
+                                val uri = FileProvider.getUriForFile(
+                                    this,
+                                    "$packageName.fileprovider",
+                                    file
+                                )
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = mimeType
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    if (!subject.isNullOrEmpty()) {
+                                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                                    }
+                                    if (!text.isNullOrEmpty()) {
+                                        putExtra(Intent.EXTRA_TEXT, text)
+                                    }
+                                    clipData = ClipData.newRawUri("Share", uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(shareIntent, null))
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.error("share_failed", e.message, null)
+                            }
                         }
                     }
 
@@ -318,7 +374,7 @@ class MainActivity : FlutterActivity() {
     private fun mimeForBookExtension(ext: String): String? = when (ext.lowercase()) {
         "epub" -> "application/epub+zip"
         "pdf" -> "application/pdf"
-        "mobi", "azw", "azw3" -> "application/x-mobipocket-ebook"
+        "mobi", "prc", "azw", "azw3" -> "application/x-mobipocket-ebook"
         "fb2" -> "application/x-fictionbook+xml"
         "djvu" -> "image/vnd.djvu"
         "txt" -> "text/plain"

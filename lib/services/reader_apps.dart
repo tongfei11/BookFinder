@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import 'package:open_file/open_file.dart';
 import 'package:openlib/services/database.dart';
 
 class ReaderApp {
@@ -91,14 +90,8 @@ class ReaderApps {
         'reader': reader,
       });
     } on MissingPluginException {
-      final result = await OpenFile.open(path,
-          type: mimeType(format),
-          linuxByProcess: true,
-          isIOSAppOpen: defaultTargetPlatform == TargetPlatform.iOS);
-      if (result.type != ResultType.done) {
-        throw PlatformException(
-            code: 'reader_unavailable', message: result.message);
-      }
+      throw PlatformException(
+          code: 'reader_unavailable', message: 'No reader channel available');
     }
   }
 }
