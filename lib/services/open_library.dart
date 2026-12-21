@@ -29,21 +29,31 @@ abstract class TrendingBooksImpl {
   };
 
   String url = '';
-  int timeOutDuration = 8;
+  int timeOutDuration = 6;
   final AppLogger _logger = AppLogger();
   List<TrendingBookData> _parser(dynamic data);
 
-  Future<List<TrendingBookData>> trendingBooks() async {
+  Future<List<TrendingBookData>> trendingBooks({Dio? dio}) async {
     try {
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 6),
-          receiveTimeout: Duration(seconds: timeOutDuration),
-          sendTimeout: const Duration(seconds: 6),
-          headers: _defaultHeaders,
+      final client = dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 5),
+              receiveTimeout: Duration(seconds: timeOutDuration),
+              sendTimeout: const Duration(seconds: 5),
+              headers: _defaultHeaders,
+            ),
+          );
+      final response = await client.get<dynamic>(
+        url,
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
         ),
       );
-      final response = await dio.get(url);
+      if (response.statusCode != 200 || response.data == null) {
+        return [];
+      }
       return _parser(response.data.toString());
     } on DioException catch (e) {
       _logger.warning('Failed to fetch trending books',
@@ -52,61 +62,6 @@ abstract class TrendingBooksImpl {
     } catch (e) {
       _logger.warning('Failed to fetch trending books',
           tag: 'TrendingBooks', metadata: {'url': url, 'error': '$e'});
-      return [];
-    }
-  }
-}
-
-class OpenLibrary extends TrendingBooksImpl {
-  OpenLibrary() {
-    super.url = "https://openlibrary.org/trending/daily";
-  }
-
-  @override
-  List<TrendingBookData> _parser(data) {
-    var document = parse(data.toString());
-    var bookList =
-        document.querySelectorAll('li[class="searchResultItem sri--w-main"]');
-    List<TrendingBookData> trendingBooks = [];
-    for (var element in bookList) {
-      if (element.querySelector('h3[class="booktitle"]')?.text != null &&
-          element.querySelector('img[itemprop="image" ]')?.attributes['src'] !=
-              null) {
-        String? thumbnail =
-            element.querySelector('img[itemprop="image" ]')?.attributes['src'];
-        trendingBooks.add(
-          TrendingBookData(
-              title:
-                  element.querySelector('h3[class="booktitle"]')?.text.trim(),
-              thumbnail: 'https:${thumbnail.toString()}'),
-        );
-      }
-    }
-    return trendingBooks;
-  }
-
-  @override
-  Future<List<TrendingBookData>> trendingBooks() async {
-    try {
-      final dio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 6),
-          receiveTimeout: const Duration(seconds: 6),
-          sendTimeout: const Duration(seconds: 6),
-          headers: TrendingBooksImpl._defaultHeaders,
-        ),
-      );
-      final response = await dio.get(url);
-      final response2 =
-          await dio.get("https://openlibrary.org/trending/daily?page=2");
-      return _parser('${response.data.toString()}${response2.data.toString()}');
-    } on DioException catch (e) {
-      _logger.warning('Failed to fetch OpenLibrary trending books',
-          tag: 'OpenLibrary', metadata: {'error': e.message});
-      return [];
-    } catch (e) {
-      _logger.warning('Failed to fetch OpenLibrary trending books',
-          tag: 'OpenLibrary', metadata: {'error': '$e'});
       return [];
     }
   }
@@ -129,6 +84,7 @@ class GoodReads extends TrendingBooksImpl {
               null &&
           element.querySelector('img')?.attributes['src'] != null) {
         String? thumbnail = element.querySelector('img')?.attributes['src'];
+        final author = element.querySelector('a.authorName')?.text.trim();
         trendingBooks.add(
           TrendingBookData(
               title: element
@@ -136,6 +92,7 @@ class GoodReads extends TrendingBooksImpl {
                   ?.attributes['title']
                   .toString()
                   .trim(),
+              author: (author == null || author.isEmpty) ? null : author,
               thumbnail: thumbnail
                   .toString()
                   .replaceAll("._SY75_.", "._SY225_.")
@@ -171,36 +128,6 @@ class PenguinRandomHouse extends TrendingBooksImpl {
           TrendingBookData(
               title: element
                   .querySelector('div[class="title"]')
-                  ?.text
-                  .toString()
-                  .trim(),
-              thumbnail: thumbnail.toString()),
-        );
-      }
-    }
-    return trendingBooks;
-  }
-}
-
-class BookDigits extends TrendingBooksImpl {
-  BookDigits() {
-    super.url = "https://bookdigits.com/fresh";
-  }
-
-  @override
-  List<TrendingBookData> _parser(data) {
-    var document = parse(data.toString());
-    var bookList = document.querySelectorAll('div[class="list-row"]');
-    List<TrendingBookData> trendingBooks = [];
-    for (var element in bookList) {
-      if (element.querySelector('div[class="list-title link-reg"]')?.text !=
-              null &&
-          element.querySelector('img')?.attributes['src'] != null) {
-        String? thumbnail = element.querySelector('img')?.attributes['src'];
-        trendingBooks.add(
-          TrendingBookData(
-              title: element
-                  .querySelector('div[class="list-title link-reg"]')
                   ?.text
                   .toString()
                   .trim(),

@@ -639,4 +639,171 @@ void main() {
       );
     });
   });
+
+  group('Trending fallback & cache resilience', () {
+    test('en trending falls back to WeRead/Douban when overseas sources fail',
+        () async {
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              final host = options.uri.host;
+              if (host.contains('weread.qq.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'books': [
+                      {
+                        'bookInfo': {
+                          'title': '三体',
+                          'author': '刘慈欣',
+                          'cover': 'https://cdn.weread.qq.com/santi.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              if (host.contains('m.douban.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'subject_collection_items': [
+                      {
+                        'title': '活着',
+                        'info': '余华 / 作家出版社',
+                        'cover': {'url': 'https://img9.doubanio.com/s1.jpg'},
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'unavailable',
+              ));
+            },
+          ),
+        );
+
+      final books = await fetchTrendingForLanguage('en', dio: fakeDio);
+      final titles = books.map((b) => b.title).toList();
+      expect(titles, containsAll(['三体', '活着']));
+    });
+
+    test('zh trending falls back to OpenLibrary/PRH when domestic sources fail',
+        () async {
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              final host = options.uri.host;
+              if (host.contains('openlibrary.org')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'works': [
+                      {
+                        'title': 'Atomic Habits',
+                        'author_name': ['James Clear'],
+                        'cover_i': 12539702,
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              if (host.contains('penguinrandomhouse.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data:
+                      '<div class="book"><div class="title">Dune</div><img class="responsive_img" src="https://images.example/dune.jpg" /></div>',
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'unavailable',
+              ));
+            },
+          ),
+        );
+
+      final books = await fetchTrendingForLanguage('zh', dio: fakeDio);
+      final titles = books.map((b) => b.title).toList();
+      expect(titles, containsAll(['Atomic Habits', 'Dune']));
+    });
+
+    test('persists last-good trending cache and serves it when all sources fail',
+        () async {
+      final memStore = MemoryPreferenceStore();
+      final okDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.uri.host.contains('weread.qq.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'books': [
+                      {
+                        'bookInfo': {
+                          'title': '长安的荔枝',
+                          'author': '马伯庸',
+                          'cover': 'https://cdn.weread.qq.com/lychee.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'unavailable',
+              ));
+            },
+          ),
+        );
+
+      final fresh = await fetchTrendingForLanguage(
+        'zh',
+        dio: okDio,
+        cacheStore: memStore,
+      );
+      expect(fresh.map((b) => b.title), ['长安的荔枝']);
+
+      final failDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'offline',
+              ));
+            },
+          ),
+        );
+
+      final cached = await fetchTrendingForLanguage(
+        'zh',
+        dio: failDio,
+        cacheStore: memStore,
+      );
+      expect(cached.map((b) => b.title), ['长安的荔枝']);
+      expect(cached.single.author, '马伯庸');
+      expect(cached.single.thumbnail, 'https://cdn.weread.qq.com/lychee.jpg');
+    });
+  });
 }
