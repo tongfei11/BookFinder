@@ -31,22 +31,13 @@ import 'package:openlib/state/state.dart'
         syncTraditionalSimplifiedProvider,
         typeValues,
         yearValues;
-import 'package:openlib/ui/components/active_downloads_widget.dart';
-import 'package:openlib/ui/components/page_title_widget.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
 import 'package:openlib/ui/results_page.dart';
-
-// ====================================================================
-// Suggestion Providers
-// ====================================================================
 
 final searchSuggestionProvider = StateProvider<List<String>>((ref) => []);
 final suggestionsLoadingProvider = StateProvider<bool>((ref) => false);
 
-// ====================================================================
-// SearchPage Implementation
-// ====================================================================
-
+/// Google MD3 SearchView-style route with compact filter chips and modal sheet.
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key, this.showTitle = true});
 
@@ -59,7 +50,6 @@ class SearchPage extends ConsumerStatefulWidget {
 class _SearchPageState extends ConsumerState<SearchPage> {
   Timer? _debounce;
   late final TextEditingController _searchController;
-  final TextEditingController _advancedController = TextEditingController();
   final GoogleSuggestApi _apiService = GoogleSuggestApi();
 
   @override
@@ -81,7 +71,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   void dispose() {
     _debounce?.cancel();
     _searchController.dispose();
-    _advancedController.dispose();
     super.dispose();
   }
 
@@ -115,17 +104,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     ref.read(suggestionsLoadingProvider.notifier).state = false;
   }
 
-  void onSubmit(BuildContext context) {
+  void _submit(BuildContext context) {
     final searchQuery = ref.read(searchQueryProvider).trim();
     if (searchQuery.isNotEmpty) {
       ref.read(searchSuggestionProvider.notifier).state = [];
       ref.read(enableFiltersState.notifier).state = true;
-      Navigator.push(context,
-          MaterialPageRoute(builder: (BuildContext context) {
-        return ResultPage(searchQuery: searchQuery);
-      }));
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ResultPage(searchQuery: searchQuery)),
+      );
     } else {
-      showSnackBar(context: context, message: 'Search field is empty');
+      showSnackBar(
+        context: context,
+        message: AppLocalizations.of(context).searchPromptEmpty,
+      );
     }
   }
 
@@ -144,210 +136,25 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     MyLibraryDb.instance.savePreference('filterYear', 'All');
   }
 
-  Widget _buildFilterDropdown({
-    required BuildContext context,
-    required String label,
-    required String value,
-    required List<DropdownMenuItem<String>> items,
-    required ValueChanged<String?> onChanged,
-    required bool einkMode,
-  }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: theme.textTheme.labelMedium?.copyWith(
-          color: einkMode ? Colors.black : scheme.primary,
-          fontWeight: FontWeight.w600,
-        ),
-        isDense: true,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      ),
-      icon: const Icon(Icons.arrow_drop_down),
-      items: items,
-      onChanged: onChanged,
+  Future<void> _openFiltersSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _SearchFiltersSheet(onReset: _resetAllFilters),
     );
   }
 
-  Widget _buildFiltersCard(BuildContext context, AppLocalizations l10n) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final einkMode = ref.watch(einkModeProvider);
-    final dropdownTypeValue = ref.watch(selectedTypeState);
-    final dropdownSortValue = ref.watch(selectedSortState);
-    final dropDownFileTypeValue = ref.watch(selectedFileTypeState);
-    final dropdownLanguageValue = ref.watch(selectedLanguageState);
-    final dropdownYearValue = ref.watch(selectedYearState);
-
-    final dropdowns = [
-      _buildFilterDropdown(
-        context: context,
-        label: l10n.filterFileTypeLabel,
-        value: dropDownFileTypeValue,
-        einkMode: einkMode,
-        items: fileType
-            .map((value) => DropdownMenuItem(
-                  value: value,
-                  child: Text(
-                    LocalizedErrors.filterAllOrValue(l10n, value),
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ))
-            .toList(),
-        onChanged: (val) {
-          ref.read(selectedFileTypeState.notifier).state = val ?? 'All';
-          MyLibraryDb.instance.savePreference('filterFileType', val ?? 'All');
-        },
-      ),
-      _buildFilterDropdown(
-        context: context,
-        label: l10n.filterLanguageLabel,
-        value: dropdownLanguageValue,
-        einkMode: einkMode,
-        items: languageValues.keys
-            .map((value) => DropdownMenuItem(
-                  value: value,
-                  child: Text(
-                    LocalizedErrors.filterLanguage(l10n, value),
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ))
-            .toList(),
-        onChanged: (val) {
-          ref.read(selectedLanguageState.notifier).state = val ?? 'All';
-          MyLibraryDb.instance.savePreference('filterLanguage', val ?? 'All');
-        },
-      ),
-      _buildFilterDropdown(
-        context: context,
-        label: l10n.filterTypeLabel,
-        value: dropdownTypeValue,
-        einkMode: einkMode,
-        items: typeValues.keys
-            .map((value) => DropdownMenuItem(
-                  value: value,
-                  child: Text(
-                    LocalizedErrors.filterType(l10n, value),
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ))
-            .toList(),
-        onChanged: (val) {
-          ref.read(selectedTypeState.notifier).state = val ?? 'All';
-          MyLibraryDb.instance.savePreference('filterType', val ?? 'All');
-        },
-      ),
-      _buildFilterDropdown(
-        context: context,
-        label: l10n.filterYearLabel,
-        value: dropdownYearValue,
-        einkMode: einkMode,
-        items: yearValues
-            .map((value) => DropdownMenuItem(
-                  value: value,
-                  child: Text(
-                    LocalizedErrors.filterAllOrValue(l10n, value),
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ))
-            .toList(),
-        onChanged: (val) {
-          ref.read(selectedYearState.notifier).state = val ?? 'All';
-          MyLibraryDb.instance.savePreference('filterYear', val ?? 'All');
-        },
-      ),
-      _buildFilterDropdown(
-        context: context,
-        label: l10n.filterSortLabel,
-        value: dropdownSortValue,
-        einkMode: einkMode,
-        items: sortValues.keys
-            .map((value) => DropdownMenuItem(
-                  value: value,
-                  child: Text(
-                    LocalizedErrors.filterSort(l10n, value),
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ))
-            .toList(),
-        onChanged: (val) {
-          ref.read(selectedSortState.notifier).state = val ?? 'Most Relevant';
-          MyLibraryDb.instance
-              .savePreference('filterSort', val ?? 'Most Relevant');
-        },
-      ),
-    ];
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.tune_rounded,
-                  size: 18,
-                  color: einkMode ? Colors.black : scheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  l10n.searchFiltersTitle,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: einkMode ? Colors.black : scheme.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final twoColumns = constraints.maxWidth >= 340;
-                if (!twoColumns) {
-                  return Column(
-                    children: [
-                      for (var i = 0; i < dropdowns.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 10),
-                        dropdowns[i],
-                      ],
-                    ],
-                  );
-                }
-                final itemWidth = (constraints.maxWidth - 10) / 2;
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 12,
-                  children: [
-                    for (var i = 0; i < dropdowns.length; i++)
-                      SizedBox(
-                        width: i == dropdowns.length - 1 &&
-                                dropdowns.length.isOdd
-                            ? constraints.maxWidth
-                            : itemWidth,
-                        child: dropdowns[i],
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            Divider(color: scheme.outlineVariant),
-            _AdvancedSearchPanel(controller: _advancedController),
-          ],
-        ),
-      ),
-    );
+  int _activeFilterCount() {
+    var count = 0;
+    if (ref.watch(selectedTypeState) != 'All') count++;
+    if (ref.watch(selectedSortState) != 'Most Relevant') count++;
+    if (ref.watch(selectedFileTypeState) != 'All') count++;
+    if (ref.watch(selectedLanguageState) != 'All') count++;
+    if (ref.watch(selectedYearState) != 'All') count++;
+    if (ref.watch(searchAuthorProvider).isNotEmpty) count++;
+    if (ref.watch(searchPublisherProvider).isNotEmpty) count++;
+    return count;
   }
 
   @override
@@ -355,243 +162,246 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dropdownTypeValue = ref.watch(selectedTypeState);
-    final dropdownSortValue = ref.watch(selectedSortState);
-    final dropDownFileTypeValue = ref.watch(selectedFileTypeState);
-    final dropdownLanguageValue = ref.watch(selectedLanguageState);
-    final dropdownYearValue = ref.watch(selectedYearState);
     final syncS2T = ref.watch(syncTraditionalSimplifiedProvider);
     final einkMode = ref.watch(einkModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
-    final hasAnyFilter = dropdownTypeValue != 'All' ||
-        dropdownSortValue != 'Most Relevant' ||
-        dropDownFileTypeValue != 'All' ||
-        dropdownLanguageValue != 'All' ||
-        dropdownYearValue != 'All' ||
-        ref.watch(searchAuthorProvider).isNotEmpty ||
-        ref.watch(searchPublisherProvider).isNotEmpty;
-
+    final activeCount = _activeFilterCount();
     final suggestions = ref.watch(searchSuggestionProvider);
     final isLoadingSuggestions = ref.watch(suggestionsLoadingProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.showTitle)
-          Padding(
-            padding: const EdgeInsets.only(left: 5, right: 5, top: 8),
-            child: TitleText(l10n.navSearch),
-          ),
-        Expanded(
-          child: CustomScrollView(
-            slivers: [
-              const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _searchController,
-                        builder: (context, value, _) {
-                          return TextField(
-                            controller: _searchController,
-                            showCursor: true,
-                            cursorColor:
-                                einkMode ? Colors.black : scheme.primary,
-                            textInputAction: TextInputAction.search,
-                            decoration: InputDecoration(
-                              hintText: l10n.searchHint,
-                              hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                                color: einkMode
-                                    ? Colors.black54
-                                    : scheme.onSurfaceVariant,
-                              ),
-                              filled: true,
-                              fillColor: einkMode
-                                  ? Colors.white
-                                  : scheme.surfaceContainerHigh,
-                              prefixIcon: Icon(
-                                Icons.search_rounded,
-                                color: einkMode
-                                    ? Colors.black
-                                    : scheme.onSurfaceVariant,
-                              ),
-                              suffixIcon: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (value.text.isNotEmpty)
-                                    IconButton(
-                                      tooltip: l10n.close,
-                                      icon: const Icon(Icons.clear_rounded,
-                                          size: 20),
-                                      onPressed: _clearSearchQuery,
-                                    ),
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 8, 4),
+              child: Row(
+                children: [
+                  if (Navigator.canPop(context))
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: () => Navigator.pop(context),
+                    )
+                  else
+                    const SizedBox(width: 12),
+                  Expanded(
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (context, value, _) {
+                        return TextField(
+                          controller: _searchController,
+                          autofocus: Navigator.canPop(context),
+                          showCursor: true,
+                          cursorColor:
+                              einkMode ? Colors.black : scheme.primary,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            hintText: l10n.searchHint,
+                            filled: true,
+                            fillColor: einkMode
+                                ? Colors.white
+                                : scheme.surfaceContainerHigh,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
+                            suffixIcon: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (value.text.isNotEmpty)
                                   IconButton(
-                                    color: einkMode
-                                        ? Colors.black
-                                        : scheme.primary,
-                                    tooltip: l10n.navSearch,
-                                    icon: isLoadingSuggestions
-                                        ? (reduceAnimations
-                                            ? const Icon(Icons.hourglass_empty,
-                                                size: 20)
-                                            : SizedBox(
-                                                width: 18,
-                                                height: 18,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2.0,
-                                                  color: scheme.primary,
-                                                ),
-                                              ))
-                                        : const Icon(
-                                            Icons.arrow_forward_rounded,
-                                            size: 22,
-                                          ),
-                                    onPressed: () => onSubmit(context),
+                                    tooltip: l10n.close,
+                                    icon: const Icon(Icons.clear_rounded,
+                                        size: 20),
+                                    onPressed: _clearSearchQuery,
                                   ),
-                                ],
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderSide: BorderSide(
-                                  color: einkMode
-                                      ? Colors.black
-                                      : scheme.outlineVariant,
-                                  width: einkMode ? 1.5 : 1,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                    einkMode ? 4 : 28),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderSide: BorderSide(
+                                IconButton(
                                   color:
                                       einkMode ? Colors.black : scheme.primary,
-                                  width: 2,
+                                  tooltip: l10n.navSearch,
+                                  icon: isLoadingSuggestions
+                                      ? (reduceAnimations
+                                          ? const Icon(Icons.hourglass_empty,
+                                              size: 20)
+                                          : SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: scheme.primary,
+                                              ),
+                                            ))
+                                      : const Icon(Icons.search_rounded),
+                                  onPressed: () => _submit(context),
                                 ),
-                                borderRadius: BorderRadius.circular(
-                                    einkMode ? 4 : 28),
-                              ),
+                              ],
                             ),
-                            onSubmitted: (_) => onSubmit(context),
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: einkMode ? Colors.black : scheme.onSurface,
-                            ),
-                            onChanged: _onSearchQueryChanged,
-                          );
-                        },
-                      ),
-                      if (suggestions.isNotEmpty &&
-                          _searchController.text.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Card(
-                            clipBehavior: Clip.antiAlias,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxHeight: 240),
-                              child: ListView.separated(
-                                shrinkWrap: true,
-                                itemCount: suggestions.length,
-                                separatorBuilder: (_, __) => Divider(
-                                  height: 1,
-                                  color: scheme.outlineVariant,
-                                ),
-                                itemBuilder: (context, index) {
-                                  final suggestion = suggestions[index];
-                                  return ListTile(
-                                    dense: true,
-                                    leading: const Icon(
-                                        Icons.menu_book_outlined,
-                                        size: 18),
-                                    title: Text(
-                                      suggestion,
-                                      style: theme.textTheme.bodyMedium,
-                                    ),
-                                    onTap: () {
-                                      ref
-                                          .read(searchQueryProvider.notifier)
-                                          .state = suggestion;
-                                      ref
-                                          .read(
-                                              searchSuggestionProvider.notifier)
-                                          .state = [];
-                                      onSubmit(context);
-                                    },
-                                  );
-                                },
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(
+                                color: einkMode
+                                    ? Colors.black
+                                    : scheme.outlineVariant,
+                                width: einkMode ? 1.5 : 1,
                               ),
+                              borderRadius:
+                                  BorderRadius.circular(einkMode ? 4 : 28),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderSide: BorderSide(
+                                color:
+                                    einkMode ? Colors.black : scheme.primary,
+                                width: 1.8,
+                              ),
+                              borderRadius:
+                                  BorderRadius.circular(einkMode ? 4 : 28),
                             ),
                           ),
-                        ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          FilterChip(
-                            key: const Key('sync-s2t-toggle'),
-                            selected: syncS2T,
-                            label: Text(
-                              l10n.syncTraditionalSimplified,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            tooltip: l10n.syncTraditionalSimplifiedHint,
-                            onSelected: (value) {
-                              ref
-                                  .read(syncTraditionalSimplifiedProvider
-                                      .notifier)
-                                  .state = value;
-                              MyLibraryDb.instance.savePreference(
-                                'syncTraditionalSimplified',
-                                value ? 1 : 0,
-                              );
-                            },
+                          onSubmitted: (_) => _submit(context),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: einkMode ? Colors.black : scheme.onSurface,
                           ),
-                          if (hasAnyFilter)
-                            ActionChip(
-                              key: const Key('clear-filters-button'),
-                              avatar:
-                                  const Icon(Icons.filter_alt_off, size: 16),
-                              label: Text(
-                                l10n.clearFilters,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              onPressed: _resetAllFilters,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _buildFiltersCard(context, l10n),
-                    ],
+                          onChanged: _onSearchQueryChanged,
+                        );
+                      },
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilterChip(
+                    key: const Key('sync-s2t-toggle'),
+                    selected: syncS2T,
+                    label: Text(
+                      l10n.syncTraditionalSimplified,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    tooltip: l10n.syncTraditionalSimplifiedHint,
+                    onSelected: (value) {
+                      ref
+                          .read(syncTraditionalSimplifiedProvider.notifier)
+                          .state = value;
+                      MyLibraryDb.instance.savePreference(
+                        'syncTraditionalSimplified',
+                        value ? 1 : 0,
+                      );
+                    },
+                  ),
+                  FilterChip(
+                    key: const Key('open-filters-sheet-button'),
+                    selected: activeCount > 0,
+                    avatar: const Icon(Icons.tune_rounded, size: 16),
+                    label: Text(
+                      activeCount > 0
+                          ? l10n.filtersActiveCount(activeCount)
+                          : l10n.filtersButtonLabel,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onSelected: (_) => _openFiltersSheet(),
+                  ),
+                  if (activeCount > 0)
+                    ActionChip(
+                      key: const Key('clear-filters-button'),
+                      avatar: const Icon(Icons.filter_alt_off, size: 16),
+                      label: Text(
+                        l10n.clearFilters,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: _resetAllFilters,
+                    ),
+                ],
+              ),
+            ),
+            Divider(
+              height: 1,
+              color: einkMode ? Colors.black : scheme.outlineVariant,
+            ),
+            Expanded(
+              child: suggestions.isNotEmpty && _searchController.text.isNotEmpty
+                  ? ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: suggestions.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        indent: 56,
+                        color: einkMode ? Colors.black : scheme.outlineVariant,
+                      ),
+                      itemBuilder: (context, index) {
+                        final suggestion = suggestions[index];
+                        return ListTile(
+                          leading: Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: einkMode
+                                ? Colors.black
+                                : scheme.onSurfaceVariant,
+                          ),
+                          title: Text(
+                            suggestion,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          onTap: () {
+                            ref.read(searchQueryProvider.notifier).state =
+                                suggestion;
+                            ref.read(searchSuggestionProvider.notifier).state =
+                                [];
+                            _submit(context);
+                          },
+                        );
+                      },
+                    )
+                  : Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.search_rounded,
+                              size: 40,
+                              color: einkMode
+                                  ? Colors.black54
+                                  : scheme.onSurfaceVariant
+                                      .withValues(alpha: 0.5),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              l10n.searchPromptEmpty,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: einkMode
+                                    ? Colors.black87
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-// ====================================================================
-// ADVANCED SEARCH PANEL
-// ====================================================================
+class _SearchFiltersSheet extends ConsumerStatefulWidget {
+  const _SearchFiltersSheet({required this.onReset});
 
-class _AdvancedSearchPanel extends ConsumerStatefulWidget {
-  const _AdvancedSearchPanel({required this.controller});
-
-  final TextEditingController controller;
+  final VoidCallback onReset;
 
   @override
-  ConsumerState<_AdvancedSearchPanel> createState() =>
-      _AdvancedSearchPanelState();
+  ConsumerState<_SearchFiltersSheet> createState() =>
+      _SearchFiltersSheetState();
 }
 
-class _AdvancedSearchPanelState extends ConsumerState<_AdvancedSearchPanel> {
-  bool _expanded = false;
+class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
   late final TextEditingController _authorController;
   late final TextEditingController _publisherController;
 
@@ -611,77 +421,206 @@ class _AdvancedSearchPanelState extends ConsumerState<_AdvancedSearchPanel> {
     super.dispose();
   }
 
+  Widget _dropdown({
+    required BuildContext context,
+    required String label,
+    required String value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      items: items,
+      onChanged: onChanged,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final hasActiveFields = ref.watch(searchAuthorProvider).isNotEmpty ||
-        ref.watch(searchPublisherProvider).isNotEmpty;
+    final viewInsets = MediaQuery.of(context).viewInsets;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => setState(() => _expanded = !_expanded),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-            child: Row(
-              children: [
-                Icon(
-                  _expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 20,
-                  color: scheme.primary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  l10n.advancedSearch,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (hasActiveFields) ...[
-                  const SizedBox(width: 6),
-                  Icon(Icons.filter_alt, size: 15, color: scheme.primary),
-                ],
-              ],
+    final dropdowns = [
+      _dropdown(
+        context: context,
+        label: l10n.filterFileTypeLabel,
+        value: ref.watch(selectedFileTypeState),
+        items: [
+          for (final value in fileType)
+            DropdownMenuItem(
+              value: value,
+              child: Text(LocalizedErrors.filterAllOrValue(l10n, value)),
             ),
+        ],
+        onChanged: (val) {
+          ref.read(selectedFileTypeState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterFileType', val ?? 'All');
+        },
+      ),
+      _dropdown(
+        context: context,
+        label: l10n.filterLanguageLabel,
+        value: ref.watch(selectedLanguageState),
+        items: [
+          for (final value in languageValues.keys)
+            DropdownMenuItem(
+              value: value,
+              child: Text(LocalizedErrors.filterLanguage(l10n, value)),
+            ),
+        ],
+        onChanged: (val) {
+          ref.read(selectedLanguageState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterLanguage', val ?? 'All');
+        },
+      ),
+      _dropdown(
+        context: context,
+        label: l10n.filterTypeLabel,
+        value: ref.watch(selectedTypeState),
+        items: [
+          for (final value in typeValues.keys)
+            DropdownMenuItem(
+              value: value,
+              child: Text(LocalizedErrors.filterType(l10n, value)),
+            ),
+        ],
+        onChanged: (val) {
+          ref.read(selectedTypeState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterType', val ?? 'All');
+        },
+      ),
+      _dropdown(
+        context: context,
+        label: l10n.filterYearLabel,
+        value: ref.watch(selectedYearState),
+        items: [
+          for (final value in yearValues)
+            DropdownMenuItem(
+              value: value,
+              child: Text(LocalizedErrors.filterAllOrValue(l10n, value)),
+            ),
+        ],
+        onChanged: (val) {
+          ref.read(selectedYearState.notifier).state = val ?? 'All';
+          MyLibraryDb.instance.savePreference('filterYear', val ?? 'All');
+        },
+      ),
+      _dropdown(
+        context: context,
+        label: l10n.filterSortLabel,
+        value: ref.watch(selectedSortState),
+        items: [
+          for (final value in sortValues.keys)
+            DropdownMenuItem(
+              value: value,
+              child: Text(LocalizedErrors.filterSort(l10n, value)),
+            ),
+        ],
+        onChanged: (val) {
+          ref.read(selectedSortState.notifier).state = val ?? 'Most Relevant';
+          MyLibraryDb.instance
+              .savePreference('filterSort', val ?? 'Most Relevant');
+        },
+      ),
+    ];
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + viewInsets.bottom),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.searchFiltersTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      _authorController.clear();
+                      _publisherController.clear();
+                      widget.onReset();
+                    },
+                    child: Text(l10n.clearFilters),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(l10n.done),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final twoCols = constraints.maxWidth >= 340;
+                  if (!twoCols) {
+                    return Column(
+                      children: [
+                        for (var i = 0; i < dropdowns.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 10),
+                          dropdowns[i],
+                        ],
+                      ],
+                    );
+                  }
+                  final itemWidth = (constraints.maxWidth - 10) / 2;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 12,
+                    children: [
+                      for (var i = 0; i < dropdowns.length; i++)
+                        SizedBox(
+                          width: i == dropdowns.length - 1 &&
+                                  dropdowns.length.isOdd
+                              ? constraints.maxWidth
+                              : itemWidth,
+                          child: dropdowns[i],
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _authorController,
+                decoration: InputDecoration(
+                  labelText: l10n.author,
+                  isDense: true,
+                ),
+                onChanged: (value) => ref
+                    .read(searchAuthorProvider.notifier)
+                    .state = value.trim(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _publisherController,
+                decoration: InputDecoration(
+                  labelText: l10n.publisher,
+                  isDense: true,
+                ),
+                onChanged: (value) => ref
+                    .read(searchPublisherProvider.notifier)
+                    .state = value.trim(),
+              ),
+            ],
           ),
         ),
-        if (_expanded)
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 4),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _authorController,
-                  decoration: InputDecoration(
-                    labelText: l10n.author,
-                    isDense: true,
-                  ),
-                  style: theme.textTheme.bodyMedium,
-                  onChanged: (value) => ref
-                      .read(searchAuthorProvider.notifier)
-                      .state = value.trim(),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _publisherController,
-                  decoration: InputDecoration(
-                    labelText: l10n.publisher,
-                    isDense: true,
-                  ),
-                  style: theme.textTheme.bodyMedium,
-                  onChanged: (value) => ref
-                      .read(searchPublisherProvider.notifier)
-                      .state = value.trim(),
-                ),
-              ],
-            ),
-          ),
-      ],
+      ),
     );
   }
 }

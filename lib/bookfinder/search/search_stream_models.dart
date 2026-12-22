@@ -1,5 +1,5 @@
 // Project imports:
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
 
 /// Live search lifecycle of one search provider during a streaming search.
 enum ProviderSearchPhase {

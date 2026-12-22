@@ -16,11 +16,14 @@ import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
+import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/l10n/locale_resolution.dart';
 import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/reader_apps.dart';
 import 'package:openlib/services/libgen_service.dart';
+import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/files.dart';
 import 'package:openlib/services/open_library.dart';
@@ -191,7 +194,7 @@ final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => false);
 // E-Ink & Display adaptation state
 final einkModeProvider = StateProvider<bool>((ref) => false);
 final reduceAnimationsProvider = StateProvider<bool>((ref) => false);
-final einkHideCoversProvider = StateProvider<bool>((ref) => true);
+final einkHideCoversProvider = StateProvider<bool>((ref) => false);
 final deviceTotalRamBytesProvider = StateProvider<int?>((ref) => null);
 
 // Z-Library account & quota state
@@ -204,8 +207,9 @@ final zlibCredentialsProvider = FutureProvider<ZlibraryCredentials?>((ref) async
 });
 
 class ZlibraryQuotaNotifier extends StateNotifier<AsyncValue<ZlibraryQuota?>> {
-  ZlibraryQuotaNotifier(this._service) : super(const AsyncValue.loading()) {
-    _loadInitial();
+  ZlibraryQuotaNotifier(this._service, {bool autoLoad = true})
+      : super(const AsyncValue.loading()) {
+    if (autoLoad) _loadInitial();
   }
 
   final ZlibraryAccountService _service;
@@ -251,25 +255,17 @@ final zlibQuotaProvider =
 });
 
 // Web/Download States
-final donationKeyProvider = StateProvider<String>((ref) => "");
 final cookieProvider = StateProvider<String>((ref) => "");
 final userAgentProvider = StateProvider<String>((ref) => "");
 final webViewLoadingState = StateProvider.autoDispose<bool>((ref) => true);
 
 // External Reader States
-final openPdfWithExternalAppProvider = StateProvider<bool>((ref) => true);
-final openEpubWithExternalAppProvider = StateProvider<bool>((ref) => true);
 final readerPreferencesProvider =
     Provider<ReaderPreferences>((ref) => ReaderPreferences());
 final readerAppsProvider = Provider<ReaderApps>((ref) => const ReaderApps());
 final readerPreferenceProvider =
     FutureProvider.family<String, String>((ref, format) {
-  final legacyExternal = ref.watch(format == 'pdf'
-      ? openPdfWithExternalAppProvider
-      : openEpubWithExternalAppProvider);
-  return ref
-      .watch(readerPreferencesProvider)
-      .read(format, legacyExternal: legacyExternal);
+  return ref.watch(readerPreferencesProvider).read(format);
 });
 final installedReadersProvider = FutureProvider.family<List<ReaderApp>, String>(
     (ref, format) => ref.watch(readerAppsProvider).installedReaders(format));
@@ -312,6 +308,7 @@ final mirrorStatusRevisionProvider = StateProvider<int>((ref) => 0);
 /// shown in Settings > Mirrors.
 final serviceInstancesProvider =
     FutureProvider.family<List<InstanceView>, MirrorService>((ref, service) {
+  ref.watch(mirrorStatusRevisionProvider);
   return ref.watch(instanceManagerProvider).instances(service);
 });
 
@@ -321,14 +318,14 @@ final providerMirrorSummaryProvider = FutureProvider.family<
   ref.watch(mirrorStatusRevisionProvider);
   final manager = ref.watch(instanceManagerProvider);
   switch (id) {
-    case SearchProviderId.annasArchive:
-      final views = await manager.cachedInstances(MirrorService.annasArchive);
-      return ProviderMirrorSummary.fromInstances(id, views);
     case SearchProviderId.libgen:
       final views = await manager.cachedInstances(MirrorService.libgen);
       return ProviderMirrorSummary.fromInstances(id, views);
     case SearchProviderId.zlibrary:
       final views = await manager.cachedInstances(MirrorService.zlibrary);
+      return ProviderMirrorSummary.fromInstances(id, views);
+    case SearchProviderId.welib:
+      final views = await manager.cachedInstances(MirrorService.welib);
       return ProviderMirrorSummary.fromInstances(id, views);
     case SearchProviderId.haodoo:
       const host = 'www.haodoo.net';
@@ -344,24 +341,21 @@ final providerMirrorSummaryProvider = FutureProvider.family<
         host,
         manager.directProbeResultFor('kgbook'),
       );
+    case SearchProviderId.ixdzs8:
+      const host = 'ixdzs8.com';
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor('ixdzs8'),
+      );
+    case SearchProviderId.yabook:
+      const host = 'yabook.blog';
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor('yabook'),
+      );
   }
-});
-
-/// The Anna's Archive base URL the "open in site" button uses, or null
-/// when no attemptable mirror is known.
-///
-/// Resolved here, not inside a widget's build: mirrors come from the
-/// catalogue (network on a cold cache), and doing that during build
-/// started I/O no widget test could settle - it left pending timers
-/// behind. A bundled value keeps the button free of I/O and lets tests
-/// stub the mirror.
-final annaArchiveBaseUrlProvider = FutureProvider<String?>((ref) async {
-  final urls = await ref
-      .watch(instanceManagerProvider)
-      .enabledUrls(MirrorService.annasArchive);
-  if (urls.isEmpty) return null;
-  final base = urls.first;
-  return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
 });
 
 // ====================================================================
@@ -404,7 +398,10 @@ final trendingBooksForLocaleProvider =
 final getTrendingBooks = FutureProvider<List<TrendingBookData>>((ref) async {
   final overrideLocale = ref.watch(localeOverrideProvider);
   final langCode = overrideLocale?.languageCode ??
-      ui.PlatformDispatcher.instance.locale.languageCode;
+      resolveAppLocale(
+        ui.PlatformDispatcher.instance.locales,
+        AppLocalizations.supportedLocales,
+      ).languageCode;
   return ref.watch(trendingBooksForLocaleProvider(langCode).future);
 });
 
@@ -534,12 +531,9 @@ final searchProviderToggles = FutureProvider<Set<SearchProviderId>>(
 
 // Provider for Book Info Details
 //
-// Routes by URL through routeBookDetail: libgen detail pages
-// Book detail routing sends LibGen URLs to LibgenService (ads.php?md5=),
-// Z-Library /book/ pages to ZlibraryProvider, Haodoo/KGbook to their
-// respective providers, and everything else to Anna's Archive. The route comes
-// from the open-slum.org catalogue (which mirror belongs to which service), so
-// it keeps working when SLUM lists a mirror this build never shipped.
+// Routes by URL through routeBookDetail: LibGen URLs to LibgenService
+// (ads.php?md5=), Z-Library /book/ pages to ZlibraryProvider, and
+// Haodoo/KGbook to their respective providers. Unsupported URLs fail cleanly.
 final bookInfoProvider =
     FutureProvider.family<BookInfoData, String>((ref, url) async {
   final route = await routeBookDetail(url);
@@ -551,11 +545,16 @@ final bookInfoProvider =
       }
       return data;
     case BookDetailRoute.zlibrary:
-      final data = await ZlibraryProvider().bookInfo(url);
-      if (data == null) {
-        throw Exception('Could not read this Z-Library book page');
-      }
-      return data;
+      final result = await ZlibraryProvider().fetchBookInfoWithDiagnostics(url);
+      if (result.data != null) return result.data!;
+      throw result.error ??
+          NetworkError(
+            type: NetworkErrorType.unknown,
+            userMessage: 'Could not read this Z-Library book page',
+            solution:
+                'Try switching proxy region or mirror and retry.',
+            blockedUrl: url,
+          );
     case BookDetailRoute.haodoo:
       final data = await HaodooProvider().bookInfo(url);
       if (data == null) {
@@ -568,10 +567,26 @@ final bookInfoProvider =
         throw Exception('Could not read this KGbook book page');
       }
       return data;
-    case BookDetailRoute.annasArchive:
-      final AnnasArchieve annasArchieve = AnnasArchieve();
-      final donationKey = ref.watch(donationKeyProvider);
-      return annasArchieve.bookInfo(url: url, donationKey: donationKey);
+    case BookDetailRoute.welib:
+      final data = await WelibProvider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this WeLib book page');
+      }
+      return data;
+    case BookDetailRoute.ixdzs8:
+      final data = await Ixdzs8Provider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this Ixdzs8 book page');
+      }
+      return data;
+    case BookDetailRoute.yabook:
+      final data = await YabookProvider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this Yabook book page');
+      }
+      return data;
+    case null:
+      throw Exception('Unsupported book source');
   }
 });
 

@@ -105,10 +105,15 @@ class MirrorProber {
   final DiamWallSolver _diamWall = DiamWallSolver();
 
   /// Probes [sites] with at most [maxConcurrency] in-flight probes at once.
+  ///
+  /// When [onResult] is supplied, it fires immediately as each probe completes
+  /// so callers can update UI state progressively without waiting for the
+  /// slowest timeout in the batch.
   Future<Map<String, ProbeResult>> probeBatch(
     MirrorService service,
-    List<SlumSite> sites,
-  ) async {
+    List<SlumSite> sites, {
+    void Function(String key, ProbeResult result)? onResult,
+  }) async {
     if (sites.isEmpty) return const {};
 
     final results = <String, ProbeResult>{};
@@ -122,7 +127,9 @@ class MirrorProber {
         if (i >= sites.length) return;
         final site = sites[i];
         final key = mirrorAuthorityForUrl(site.url, fallbackHost: site.host);
-        results[key] = await probeSite(service, site.url);
+        final result = await probeSite(service, site.url);
+        results[key] = result;
+        onResult?.call(key, result);
       }
     }
 

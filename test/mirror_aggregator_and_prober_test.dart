@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 // Package imports:
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Project imports:
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/slum_catalogue.dart';
+import 'package:openlib/state/state.dart';
 
 String _slumCardHtml(String host, {String status = 'up'}) => '''
 <div class="card" id="service.$host">
@@ -235,7 +237,7 @@ ${rows.toString()}
       final sites = [
         for (var i = 0; i < 6; i++)
           SlumSite(
-            service: MirrorService.annasArchive,
+            service: MirrorService.libgen,
             url: 'http://127.0.0.1:${servers[i].port}',
             host: '127.0.0.1',
             status: SlumStatus.up,
@@ -243,7 +245,7 @@ ${rows.toString()}
           ),
       ];
 
-      final results = await prober.probeBatch(MirrorService.annasArchive, sites);
+      final results = await prober.probeBatch(MirrorService.libgen, sites);
       expect(results.length, 6);
       expect(maxObserved, lessThanOrEqualTo(2));
     });
@@ -298,15 +300,15 @@ ${rows.toString()}
         const Duration(seconds: 120),
       );
 
-      breaker.recordRateLimit(MirrorService.annasArchive,
+      breaker.recordRateLimit(MirrorService.libgen,
           retryAfterHeader: '30');
-      expect(breaker.isProviderRateLimited(MirrorService.annasArchive), isTrue);
-      expect(breaker.providerCooldownRemaining(MirrorService.annasArchive),
+      expect(breaker.isProviderRateLimited(MirrorService.libgen), isTrue);
+      expect(breaker.providerCooldownRemaining(MirrorService.libgen),
           const Duration(seconds: 30));
 
       now = now.add(const Duration(seconds: 31));
       expect(
-          breaker.isProviderRateLimited(MirrorService.annasArchive), isFalse);
+          breaker.isProviderRateLimited(MirrorService.libgen), isFalse);
     });
   });
 
@@ -400,6 +402,165 @@ ${rows.toString()}
         'http://127.0.0.1:${goodZlib.port}',
       ]);
       expect(normalizeCustomMirrorUrl('example.com/abc'), 'https://example.com');
+    });
+
+    test(
+        'persists lastWorkingHosts priority across instances and emits progressive statusRevision',
+        () async {
+      final probeLog = <String>[];
+      final m1Unreachable =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final m2Fast = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final m3Slow = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final slumServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(m1Unreachable.close);
+      addTearDown(m2Fast.close);
+      addTearDown(m3Slow.close);
+      addTearDown(slumServer.close);
+
+      m1Unreachable.listen((req) async {
+        probeLog.add('m1');
+        req.response.statusCode = 500;
+        await req.response.close();
+      });
+      m2Fast.listen((req) async {
+        probeLog.add('m2');
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'success': 1, 'domains': ['fast.local']}));
+        } else {
+          req.response.statusCode = 404;
+        }
+        await req.response.close();
+      });
+      m3Slow.listen((req) async {
+        probeLog.add('m3');
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        if (req.uri.path == '/eapi/info/domains') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'success': 1, 'domains': ['slow.local']}));
+        } else {
+          req.response.statusCode = 404;
+        }
+        await req.response.close();
+      });
+
+      slumServer.listen((req) async {
+        if (req.uri.path == '/zlibrary.html') {
+          // Put m1 (unprotected up) ahead of m2/m3 (protected) so default
+          // SLUM sortAuto probes m1 first unless lastWorkingHosts overrides it.
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.html
+            ..write('''
+<div class="card" id="z.m1">
+  <a class="card-title" href="http://127.0.0.1:${m1Unreachable.port}">http://127.0.0.1:${m1Unreachable.port}</a>
+  <span class="status-badge up">up</span>
+</div>
+<div class="card" id="z.m3">
+  <a class="card-title" href="http://127.0.0.1:${m3Slow.port}">http://127.0.0.1:${m3Slow.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+<div class="card" id="z.m2">
+  <a class="card-title" href="http://127.0.0.1:${m2Fast.port}">http://127.0.0.1:${m2Fast.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+''');
+        } else {
+          req.response.statusCode = 200;
+          req.response.write('');
+        }
+        await req.response.close();
+      });
+
+      final sharedStore = MemoryPreferenceStore();
+      final first = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slumServer.port}'),
+        store: sharedStore,
+        prober: MirrorProber(maxConcurrency: 1),
+      );
+
+      final revisions = <int>[];
+      first.statusRevision.addListener(() {
+        revisions.add(first.statusRevision.value);
+      });
+
+      await first.probeService(MirrorService.zlibrary);
+      expect(probeLog, ['m1', 'm3', 'm2']);
+      // Start + 3 progressive mirror callbacks + finish = 5 notifications.
+      expect(revisions.length, 5);
+      expect(
+        await first.lastWorkingHosts(MirrorService.zlibrary),
+        [
+          '127.0.0.1:${m2Fast.port}',
+          '127.0.0.1:${m3Slow.port}',
+        ],
+      );
+
+      probeLog.clear();
+      final second = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slumServer.port}'),
+        store: sharedStore,
+        prober: MirrorProber(maxConcurrency: 1),
+      );
+      await second.probeService(MirrorService.zlibrary);
+      expect(probeLog, ['m2', 'm3', 'm1']);
+    });
+
+    test(
+        'serviceInstancesProvider re-evaluates when mirrorStatusRevisionProvider increments',
+        () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final slumServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      addTearDown(slumServer.close);
+
+      server.listen((req) async {
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({'success': 1, 'domains': ['ok.local']}));
+        await req.response.close();
+      });
+
+      slumServer.listen((req) async {
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write(req.uri.path == '/zlibrary.html'
+              ? '''
+<div class="card" id="z.ok">
+  <a class="card-title" href="http://127.0.0.1:${server.port}">http://127.0.0.1:${server.port}</a>
+  <span class="status-badge protected">protected</span>
+</div>
+'''
+              : '');
+        await req.response.close();
+      });
+
+      final manager = InstanceManager.forTest(
+        catalogue: SlumCatalogue(baseUrl: 'http://127.0.0.1:${slumServer.port}'),
+        store: MemoryPreferenceStore(),
+      );
+      final container = ProviderContainer(
+        overrides: [instanceManagerProvider.overrideWithValue(manager)],
+      );
+      addTearDown(container.dispose);
+
+      final initial = await container
+          .read(serviceInstancesProvider(MirrorService.zlibrary).future);
+      expect(initial.single.probeResult, isNull);
+
+      await manager.probeService(MirrorService.zlibrary);
+      container.read(mirrorStatusRevisionProvider.notifier).state++;
+
+      final updated = await container
+          .read(serviceInstancesProvider(MirrorService.zlibrary).future);
+      expect(updated.single.probeResult?.reachable, isTrue);
     });
   });
 }

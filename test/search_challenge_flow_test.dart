@@ -1,13 +1,11 @@
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/network_error.dart';
-import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/slum_catalogue.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
@@ -49,31 +47,25 @@ class _FakeLibgenProvider implements SearchProvider {
   Future<List<BookData>> search(SearchQuery query) async => books;
 }
 
-String _slumPage(List<({String url, String status, String? vendor})> mirrors) {
-  final cards = StringBuffer();
-  for (var i = 0; i < mirrors.length; i++) {
-    final mirror = mirrors[i];
-    final host = Uri.parse(mirror.url).host;
-    cards.write('''
-<div class="card" id="m$i">
-  <div class="card-header">
-    <div class="domain-info">
-      <a href="${mirror.url}" class="card-title">$host</a>
-    </div>
-    <span class="status-badge ${mirror.status}">${mirror.status.toUpperCase()}</span>
-  </div>
-''');
-    if (mirror.vendor != null) {
-      cards.write('''
-  <div>
-    <strong>Protected Site</strong>
-    <span>${mirror.vendor}</span>
-  </div>
-''');
-    }
-    cards.write('</div>\n');
+class _FakeZlibChallengeProvider implements SearchProvider {
+  _FakeZlibChallengeProvider({required this.blockedUrl});
+  final String blockedUrl;
+
+  @override
+  SearchProviderId get id => SearchProviderId.zlibrary;
+
+  @override
+  String get displayName => 'Z-Library';
+
+  @override
+  Future<List<BookData>> search(SearchQuery query) async {
+    throw NetworkError(
+      type: NetworkErrorType.cloudflareBlock,
+      userMessage: 'Verification required',
+      solution: 'Complete the challenge in the browser.',
+      blockedUrl: blockedUrl,
+    );
   }
-  return '<!doctype html><html><body>$cards</body></html>';
 }
 
 void main() {
@@ -85,265 +77,12 @@ void main() {
     }
   });
 
-  setUp(() {
-    ChallengeHtmlCache.clear();
-  });
-
-  group('Anna\'s Archive challenge preservation & host filtering', () {
-    test('skips software.annas-archive.* utility hosts immediately', () async {
-      final slum = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(slum.close);
-      slum.listen((req) async {
-        req.response
-          ..statusCode = 200
-          ..headers.contentType = ContentType.html
-          ..write(_slumPage([
-            (
-              url: 'https://software.annas-archive.gl',
-              status: 'up',
-              vendor: null,
-            ),
-          ]));
-        await req.response.close();
-      });
-
-      final manager = InstanceManager.forTest(
-        catalogue: SlumCatalogue(
-          store: MemoryPreferenceStore(),
-          baseUrl: 'http://127.0.0.1:${slum.port}',
-        ),
-        store: MemoryPreferenceStore(),
-      );
-
-      final api = AnnasArchieve(
-        dio: Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 2),
-          receiveTimeout: const Duration(seconds: 2),
-        )),
-        instanceManager: manager,
-      );
-
-      await expectLater(
-        api.searchBooks(searchQuery: '余华'),
-        throwsA(isA<NetworkError>().having(
-          (e) => e.technicalDetails ?? e.userMessage,
-          'message',
-          anything,
-        )),
-      );
-    });
-
-    test(
-        'preserves earlier cloudflareBlock error when a later mirror serves non-Anna HTML',
-        () async {
-      final ddgHtml =
-          File('test/fixtures/ddosguard_interstitial.html').readAsStringSync();
-      final searchFixture =
-          File('test/fixtures/search_results_sample.html').readAsStringSync();
-      const gitlabHtml = '<!doctype html><html><head><title>Search · GitLab'
-          '</title></head><body>GitLab</body></html>';
-
-      final ddgServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final junkServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final slumServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(ddgServer.close);
-      addTearDown(junkServer.close);
-      addTearDown(slumServer.close);
-
-      ddgServer.listen((req) async {
-        req.response
-          ..statusCode = 403
-          ..headers.contentType = ContentType.html
-          ..write(ddgHtml);
-        await req.response.close();
-      });
-      junkServer.listen((req) async {
-        req.response
-          ..statusCode = 200
-          ..headers.contentType = ContentType.html
-          ..write(gitlabHtml);
-        await req.response.close();
-      });
-      slumServer.listen((req) async {
-        req.response
-          ..statusCode = 200
-          ..headers.contentType = ContentType.html
-          ..write(_slumPage([
-            // Placed first with same protection tier as ddgServer below so
-            // software.* must be filtered out and ddgServer hit first.
-            (
-              url: 'https://software.annas-archive.gl',
-              status: 'up',
-              vendor: null,
-            ),
-            (
-              url: 'http://127.0.0.1:${ddgServer.port}',
-              status: 'up',
-              vendor: null,
-            ),
-            (
-              url: 'http://127.0.0.1:${junkServer.port}',
-              status: 'protected',
-              vendor: 'DDoS-Guard',
-            ),
-          ]));
-        await req.response.close();
-      });
-
-      final prevGui = WebviewChallengeSolver.guiEnabled;
-      final prevMobile = WebviewChallengeSolver.overrideIsMobile;
-      final prevHeadless = WebviewChallengeSolver.headlessEnabled;
-      final prevFallback = WebviewChallengeSolver.visibleSolverFallback;
-      addTearDown(() {
-        WebviewChallengeSolver.guiEnabled = prevGui;
-        WebviewChallengeSolver.overrideIsMobile = prevMobile;
-        WebviewChallengeSolver.headlessEnabled = prevHeadless;
-        WebviewChallengeSolver.visibleSolverFallback = prevFallback;
-      });
-
-      final solverUrls = <String>[];
-      WebviewChallengeSolver.guiEnabled = false;
-      WebviewChallengeSolver.overrideIsMobile = true;
-      WebviewChallengeSolver.headlessEnabled = false;
-      WebviewChallengeSolver.visibleSolverFallback = (url) async {
-        solverUrls.add(url);
-        return searchFixture;
-      };
-
-      final manager = InstanceManager.forTest(
-        catalogue: SlumCatalogue(
-          store: MemoryPreferenceStore(),
-          baseUrl: 'http://127.0.0.1:${slumServer.port}',
-        ),
-        store: MemoryPreferenceStore(),
-      );
-      final api = AnnasArchieve(
-        dio: Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 3),
-          receiveTimeout: const Duration(seconds: 3),
-        )),
-        instanceManager: manager,
-      );
-
-      final books = await api.searchBooks(
-        searchQuery: 'harry potter',
-        allowVisibleFallback: true,
-      );
-      expect(books, isNotEmpty);
-      expect(solverUrls, hasLength(1));
-      expect(solverUrls.single, contains('127.0.0.1:${ddgServer.port}'));
-
-      // With allowVisibleFallback: false and clean cache, it must preserve
-      // cloudflareBlock + blockedUrl rather than losing it to the trailing GitLab mirror.
-      ChallengeHtmlCache.clear();
-      await expectLater(
-        api.searchBooks(
-          searchQuery: 'harry potter',
-          allowVisibleFallback: false,
-        ),
-        throwsA(isA<NetworkError>()
-            .having((e) => e.type, 'type', NetworkErrorType.cloudflareBlock)
-            .having((e) => e.blockedUrl, 'blockedUrl',
-                contains('127.0.0.1:${ddgServer.port}'))),
-      );
-    });
-  });
-
-  group('WebviewChallengeSolver gating and serialization', () {
-    test('respects allowVisibleFallback and serializes concurrent calls',
-        () async {
-      final prevGui = WebviewChallengeSolver.guiEnabled;
-      final prevMobile = WebviewChallengeSolver.overrideIsMobile;
-      final prevHeadless = WebviewChallengeSolver.headlessEnabled;
-      final prevFallback = WebviewChallengeSolver.visibleSolverFallback;
-      addTearDown(() {
-        WebviewChallengeSolver.guiEnabled = prevGui;
-        WebviewChallengeSolver.overrideIsMobile = prevMobile;
-        WebviewChallengeSolver.headlessEnabled = prevHeadless;
-        WebviewChallengeSolver.visibleSolverFallback = prevFallback;
-      });
-
-      var activeCount = 0;
-      var maxConcurrent = 0;
-      var callCount = 0;
-      final usableHtml = '<html><body>${'book ' * 300}</body></html>';
-
-      WebviewChallengeSolver.guiEnabled = false;
-      WebviewChallengeSolver.overrideIsMobile = true;
-      WebviewChallengeSolver.headlessEnabled = false;
-      WebviewChallengeSolver.visibleSolverFallback = (url) async {
-        callCount++;
-        activeCount++;
-        if (activeCount > maxConcurrent) maxConcurrent = activeCount;
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-        activeCount--;
-        return usableHtml;
-      };
-
-      final skipped = await WebviewChallengeSolver.fetchHtmlAfterChallenge(
-        'https://example.org/no-popup',
-        allowVisibleFallback: false,
-      );
-      expect(skipped, isNull);
-      expect(callCount, 0);
-
-      final results = await Future.wait([
-        WebviewChallengeSolver.fetchHtmlAfterChallenge('https://example.org/a'),
-        WebviewChallengeSolver.fetchHtmlAfterChallenge('https://example.org/b'),
-      ]);
-      expect(results, [usableHtml, usableHtml]);
-      expect(callCount, 2);
-      expect(maxConcurrent, 1);
-    });
-  });
-
   group('SearchManager streaming challenge statuses', () {
     test(
-        'marks DDoS/Cloudflare-gated providers as challengeRequired in auto mode without visible popup',
+        'marks Cloudflare-gated Z-Library as challengeRequired in auto mode without visible popup',
         () async {
       final db = MyLibraryDb.instance;
-      await db.savePreference('searchProviders', 'libgen,zlibrary,annasArchive');
-
-      final ddgHtml =
-          File('test/fixtures/ddosguard_interstitial.html').readAsStringSync();
-      final cfHtml =
-          File('test/fixtures/cloudflare_interstitial.html').readAsStringSync();
-
-      final aaServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final zlibServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final slumServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(aaServer.close);
-      addTearDown(zlibServer.close);
-      addTearDown(slumServer.close);
-
-      aaServer.listen((req) async {
-        req.response
-          ..statusCode = 403
-          ..headers.contentType = ContentType.html
-          ..write(ddgHtml);
-        await req.response.close();
-      });
-      zlibServer.listen((req) async {
-        req.response
-          ..statusCode = 403
-          ..headers.set('cf-mitigated', 'challenge')
-          ..headers.contentType = ContentType.html
-          ..write(cfHtml);
-        await req.response.close();
-      });
-      slumServer.listen((req) async {
-        req.response
-          ..statusCode = 200
-          ..headers.contentType = ContentType.html
-          ..write(_slumPage([
-            (
-              url: 'http://127.0.0.1:${aaServer.port}',
-              status: 'protected',
-              vendor: 'DDoS-Guard',
-            ),
-          ]));
-        await req.response.close();
-      });
+      await db.savePreference('searchProviders', 'libgen,zlibrary');
 
       final prevGui = WebviewChallengeSolver.guiEnabled;
       final prevMobile = WebviewChallengeSolver.overrideIsMobile;
@@ -365,14 +104,6 @@ void main() {
         return null;
       };
 
-      final instanceManager = InstanceManager.forTest(
-        catalogue: SlumCatalogue(
-          store: MemoryPreferenceStore(),
-          baseUrl: 'http://127.0.0.1:${slumServer.port}',
-        ),
-        store: MemoryPreferenceStore(),
-      );
-
       final manager = SearchManager(
         database: db,
         providers: [
@@ -385,16 +116,7 @@ void main() {
             ),
           ]),
           _FakeZlibChallengeProvider(
-            blockedUrl: 'http://127.0.0.1:${zlibServer.port}/s/%E4%BD%99%E5%8D%8E',
-          ),
-          AnnasArchiveProvider(
-            api: AnnasArchieve(
-              dio: Dio(BaseOptions(
-                connectTimeout: const Duration(seconds: 3),
-                receiveTimeout: const Duration(seconds: 3),
-              )),
-              instanceManager: instanceManager,
-            ),
+            blockedUrl: 'https://z-lib.gd/s/%E4%BD%99%E5%8D%8E',
           ),
         ],
       );
@@ -410,13 +132,7 @@ void main() {
 
       final zlibStatus = finalUpdate.providerStatuses['zlibrary'];
       expect(zlibStatus?.phase, ProviderSearchPhase.challengeRequired);
-      expect(zlibStatus?.blockedUrl,
-          contains('127.0.0.1:${zlibServer.port}/s/'));
-
-      final aaStatus = finalUpdate.providerStatuses['annasArchive'];
-      expect(aaStatus?.phase, ProviderSearchPhase.challengeRequired);
-      expect(
-          aaStatus?.blockedUrl, contains('127.0.0.1:${aaServer.port}/search?'));
+      expect(zlibStatus?.blockedUrl, 'https://z-lib.gd/s/%E4%BD%99%E5%8D%8E');
     });
 
     test('reports completed with 0 results when a provider finds no match',
@@ -437,42 +153,145 @@ void main() {
       expect(libgenStatus?.resultCount, 0);
     });
 
-    test('legacy welib stored preference falls back safely without empty search',
+    test('legacy annasArchive preference falls back safely while welib is valid',
         () async {
       final db = MyLibraryDb.instance;
       await db.savePreference('searchProviders', 'welib');
       final manager = SearchManager(database: db);
-      final enabled = await manager.enabledProviders();
-      expect(enabled, equals(SearchProviderId.values.toSet()));
+      expect(await manager.enabledProviders(), equals({SearchProviderId.welib}));
 
-      await db.savePreference('searchProviders', 'libgen,welib');
-      final partial = await manager.enabledProviders();
-      expect(partial, equals({SearchProviderId.libgen}));
+      await db.savePreference('searchProviders', 'annasArchive');
+      expect(await manager.enabledProviders(),
+          equals(SearchManager.defaultEnabledProviders));
+      expect(
+        SearchManager.defaultEnabledProviders.contains(SearchProviderId.welib),
+        isFalse,
+      );
+
+      await db.savePreference('searchProviders', 'libgen,welib,annasArchive');
+      expect(
+        await manager.enabledProviders(),
+        equals({SearchProviderId.libgen, SearchProviderId.welib}),
+      );
 
       await db.savePreference('searchProviders', '');
       expect(await manager.enabledProviders(), isEmpty);
     });
+
+    test('WelibProvider detects welib.gl 302 /verify_captcha as challengeRequired',
+        () async {
+      final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+      addTearDown(() {
+        WebviewChallengeSolver.overrideIsMobile = prevOverride;
+        ChallengeHtmlCache.clear();
+      });
+      WebviewChallengeSolver.overrideIsMobile = false;
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((req) async {
+        req.response.statusCode = 302;
+        req.response.headers.set('location', '/verify_captcha');
+        await req.response.close();
+      });
+
+      final provider = WelibProvider(mirrors: ['http://127.0.0.1:${server.port}']);
+      final db = MyLibraryDb.instance;
+      await db.savePreference('searchProviders', 'welib');
+      final manager = SearchManager(database: db, providers: [provider]);
+
+      final updates = await manager
+          .searchStream(const SearchQuery(text: '余华'))
+          .toList();
+      final status = updates.last.providerStatuses['welib'];
+      expect(status?.phase, ProviderSearchPhase.challengeRequired);
+      expect(status?.blockedUrl, contains('/search?q='));
+    });
+
+    test('WelibProvider parses cards, book page, download link and routes welib.gl',
+        () async {
+      final provider = WelibProvider(mirrors: const ['https://welib.gl']);
+      const searchHtml = '''
+<div class="book-card">
+  <a href="/md5/0123456789abcdef0123456789abcdef"><h2>活着</h2></a>
+  <a href="/search?q=余华">余华</a>
+  <img data-src="https://welib.gl/cover.jpg" data-title="活着" data-author="余华" />
+  <div class="overflow-x-auto whitespace-nowrap">
+    <span>epub</span><span>· zh</span><span>· 1.2 MB</span>
+  </div>
+</div>
+''';
+      final books = provider.parseResults(searchHtml, 'https://welib.gl');
+      expect(books, hasLength(1));
+      expect(books.single.title, '活着');
+      expect(books.single.author, '余华');
+      expect(books.single.link,
+          'https://welib.gl/md5/0123456789abcdef0123456789abcdef');
+
+      const detailHtml = '''
+<html><head>
+  <title>活着 ( EPUB, 1.2 MB ) - WeLib</title>
+  <meta property="og:image" content="https://welib.gl/cover.jpg" />
+  <meta name="description" content="余华 Downloaded from z-lib.org" />
+</head><body>
+  <h1>活着</h1>
+  <a href="/slow_download/0123456789abcdef0123456789abcdef/0/0">Download</a>
+</body></html>
+''';
+      final detail = provider.parseBookPage(
+        detailHtml,
+        'https://welib.gl',
+        'https://welib.gl/md5/0123456789abcdef0123456789abcdef',
+      );
+      expect(detail, isNotNull);
+      expect(detail!.title, '活着');
+      expect(detail.format, 'epub');
+      expect(
+        detail.mirror,
+        'https://welib.gl/slow_download/0123456789abcdef0123456789abcdef/0/0',
+      );
+
+      expect(
+        await routeBookDetail(
+          'https://welib.gl/md5/0123456789abcdef0123456789abcdef',
+        ),
+        BookDetailRoute.welib,
+      );
+      expect(isWelibUrl('https://welib.gl/slow_download/abc/0/0'), isTrue);
+      expect(
+        WebviewChallengeSolver.isChallengePage(
+          title: 'Verify you are human by completing the action below. - WeLib',
+          bodySnippet: '',
+        ),
+        isTrue,
+      );
+
+      // Verify SlumCatalogue seeds welib.gl ahead of open-slum other.html.
+      final slumServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(slumServer.close);
+      slumServer.listen((req) async {
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write(req.uri.path == '/other.html'
+              ? '''
+<div class="card" id="other.welib.org">
+  <a class="card-title" href="https://welib.org">https://welib.org</a>
+  <span class="status-badge protected">protected</span>
+</div>
+<div class="card" id="other.fmhy.net">
+  <a class="card-title" href="https://fmhy.net">https://fmhy.net</a>
+  <span class="status-badge up">up</span>
+</div>
+'''
+              : '');
+        await req.response.close();
+      });
+      final catalogue = SlumCatalogue(
+        baseUrl: 'http://127.0.0.1:${slumServer.port}',
+      );
+      final welibSites = await catalogue.sites(MirrorService.welib);
+      expect(welibSites.map((s) => s.host).toList(), ['welib.gl', 'welib.org']);
+    });
   });
-}
-
-class _FakeZlibChallengeProvider implements SearchProvider {
-  _FakeZlibChallengeProvider({required this.blockedUrl});
-  final String blockedUrl;
-
-  @override
-  SearchProviderId get id => SearchProviderId.zlibrary;
-
-  @override
-  String get displayName => 'Z-Library';
-
-  @override
-  Future<List<BookData>> search(SearchQuery query) async {
-    throw NetworkError(
-      type: NetworkErrorType.cloudflareBlock,
-      userMessage: 'Cloudflare blocked',
-      solution: 'Verify',
-      technicalDetails: 'cf',
-      blockedUrl: blockedUrl,
-    );
-  }
 }

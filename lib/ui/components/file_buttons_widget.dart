@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_file/open_file.dart';
 
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
@@ -41,65 +40,73 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
     final isEink = scheme.primary == Colors.black &&
         Theme.of(context).scaffoldBackgroundColor == Colors.white;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        children: [
-          FilledButton.icon(
-            onPressed: () async {
-              await openBookExternally(
-                fileName: actualFileName,
-                format: format,
-                context: context,
-                ref: ref,
-              );
-            },
-            icon: const Icon(Icons.menu_book_rounded, size: 18),
-            label: Text(l10n.open),
-          ),
-          const SizedBox(width: 10),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: isEink ? Colors.black : scheme.error,
-              side: BorderSide(
-                color: isEink ? Colors.black : scheme.error.withValues(alpha: 0.6),
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                shape: const StadiumBorder(),
+                foregroundColor: isEink ? Colors.black : scheme.error,
+                side: BorderSide(
+                  color: isEink
+                      ? Colors.black
+                      : scheme.error.withValues(alpha: 0.6),
+                ),
+              ),
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (BuildContext context) {
+                    return ShowDeleteDialog(
+                      id: id,
+                      format: format,
+                      fileName: fileName,
+                      onDelete: onDelete,
+                    );
+                  },
+                );
+              },
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: Text(
+                l10n.delete,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            onPressed: () {
-              showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (BuildContext context) {
-                  return ShowDeleteDialog(
-                    id: id,
-                    format: format,
-                    fileName: fileName,
-                    onDelete: onDelete,
-                  );
-                },
-              );
-            },
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: Text(l10n.delete),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () async {
+                await openBookExternally(
+                  fileName: actualFileName,
+                  format: format,
+                  context: context,
+                  ref: ref,
+                );
+              },
+              icon: const Icon(Icons.menu_book_rounded, size: 18),
+              label: Text(
+                l10n.open,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
-
-const Set<String> _externalReaderFormats = {
-  'epub',
-  'pdf',
-  'mobi',
-  'azw',
-  'azw3',
-  'fb2',
-  'djvu',
-  'txt',
-  'cbz',
-  'cbr',
-};
 
 /// Opens a downloaded book using the configured external reader app or
 /// the system file chooser when no dedicated reader is pinned.
@@ -127,21 +134,13 @@ Future<void> openBookExternally({
       resolvedFormat = inferFormatFromFilenameOrUrl(path);
     }
 
-    if (_externalReaderFormats.contains(resolvedFormat) ||
-        path.startsWith('content://')) {
-      final reader =
-          await ref.read(readerPreferencesProvider).read(resolvedFormat);
-      await ref.read(readerAppsProvider).openBook(
-            path: path,
-            format: resolvedFormat,
-            reader: reader,
-          );
-    } else {
-      final result = await OpenFile.open(path, linuxByProcess: true);
-      if (result.type != ResultType.done && context.mounted) {
-        showSnackBar(context: context, message: l10n.unableToOpenFile);
-      }
-    }
+    final reader =
+        await ref.read(readerPreferencesProvider).read(resolvedFormat);
+    await ref.read(readerAppsProvider).openBook(
+          path: path,
+          format: resolvedFormat,
+          reader: reader,
+        );
   } catch (_) {
     if (context.mounted) {
       showSnackBar(context: context, message: l10n.unableToOpenFile);

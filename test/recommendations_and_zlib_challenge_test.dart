@@ -6,18 +6,26 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/goodreads.dart';
 import 'package:openlib/services/instance_manager.dart';
+import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/slum_catalogue.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
+import 'package:openlib/ui/components/error_widget.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
+
   group('MirrorProber Z-Library challenge & redirect fixes', () {
     test(
         '301 redirect dropping /eapi/info/domains re-targets domains endpoint on destination host',
@@ -637,6 +645,415 @@ void main() {
         requestedUris.any((u) => u.host.contains('fanqienovel.com')),
         isFalse,
       );
+    });
+  });
+
+  group('Trending fallback & cache resilience', () {
+    test('en trending falls back to WeRead/Douban when overseas sources fail',
+        () async {
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              final host = options.uri.host;
+              if (host.contains('weread.qq.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'books': [
+                      {
+                        'bookInfo': {
+                          'title': '三体',
+                          'author': '刘慈欣',
+                          'cover': 'https://cdn.weread.qq.com/santi.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              if (host.contains('m.douban.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'subject_collection_items': [
+                      {
+                        'title': '活着',
+                        'info': '余华 / 作家出版社',
+                        'cover': {'url': 'https://img9.doubanio.com/s1.jpg'},
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'unavailable',
+              ));
+            },
+          ),
+        );
+
+      final books = await fetchTrendingForLanguage('en', dio: fakeDio);
+      final titles = books.map((b) => b.title).toList();
+      expect(titles, containsAll(['三体', '活着']));
+    });
+
+    test('zh trending falls back to OpenLibrary/PRH when domestic sources fail',
+        () async {
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              final host = options.uri.host;
+              if (host.contains('openlibrary.org')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'works': [
+                      {
+                        'title': 'Atomic Habits',
+                        'author_name': ['James Clear'],
+                        'cover_i': 12539702,
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              if (host.contains('penguinrandomhouse.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data:
+                      '<div class="book"><div class="title">Dune</div><img class="responsive_img" src="https://images.example/dune.jpg" /></div>',
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'unavailable',
+              ));
+            },
+          ),
+        );
+
+      final books = await fetchTrendingForLanguage('zh', dio: fakeDio);
+      final titles = books.map((b) => b.title).toList();
+      expect(titles, containsAll(['Atomic Habits', 'Dune']));
+    });
+
+    test('persists last-good trending cache and serves it when all sources fail',
+        () async {
+      final memStore = MemoryPreferenceStore();
+      final okDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.uri.host.contains('weread.qq.com')) {
+                handler.resolve(Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: jsonEncode({
+                    'books': [
+                      {
+                        'bookInfo': {
+                          'title': '长安的荔枝',
+                          'author': '马伯庸',
+                          'cover': 'https://cdn.weread.qq.com/lychee.jpg',
+                        },
+                      },
+                    ],
+                  }),
+                ));
+                return;
+              }
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'unavailable',
+              ));
+            },
+          ),
+        );
+
+      final fresh = await fetchTrendingForLanguage(
+        'zh',
+        dio: okDio,
+        cacheStore: memStore,
+      );
+      expect(fresh.map((b) => b.title), ['长安的荔枝']);
+
+      final failDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.resolve(Response<dynamic>(
+                requestOptions: options,
+                statusCode: 500,
+                data: 'offline',
+              ));
+            },
+          ),
+        );
+
+      final cached = await fetchTrendingForLanguage(
+        'zh',
+        dio: failDio,
+        cacheStore: memStore,
+      );
+      expect(cached.map((b) => b.title), ['长安的荔枝']);
+      expect(cached.single.author, '马伯庸');
+      expect(cached.single.thumbnail, 'https://cdn.weread.qq.com/lychee.jpg');
+    });
+  });
+
+  group('Z-Library detail diagnostics & proxy-region hints', () {
+    test('classifies HTTP 451 geo-block with blockedUrl and body', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((req) async {
+        req.response
+          ..statusCode = 451
+          ..write('Unavailable For Legal Reasons in your region');
+        await req.response.close();
+      });
+
+      final provider =
+          ZlibraryProvider(mirrors: ['http://127.0.0.1:${server.port}']);
+      final res = await provider.fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${server.port}/book/123/test.html',
+      );
+      expect(res.data, isNull);
+      expect(res.error?.type, NetworkErrorType.forbidden);
+      expect(
+        res.error?.blockedUrl,
+        'http://127.0.0.1:${server.port}/book/123/test.html',
+      );
+      expect(res.error?.rawResponseBody, contains('Unavailable For Legal Reasons'));
+    });
+
+    test('classifies HTTP 517 DiamWall and 403 CF challenge as cloudflareBlock',
+        () async {
+      final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+      WebviewChallengeSolver.overrideIsMobile = false;
+      addTearDown(() => WebviewChallengeSolver.overrideIsMobile = prevOverride);
+
+      final server517 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final server403 = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server517.close);
+      addTearDown(server403.close);
+      server517.listen((req) async {
+        req.response
+          ..statusCode = 517
+          ..write('<title>Access Denied | DiamWall</title>');
+        await req.response.close();
+      });
+      server403.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('<title>Just a moment...</title>');
+        await req.response.close();
+      });
+
+      final res517 = await ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${server517.port}'],
+      ).fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${server517.port}/book/1/a.html',
+      );
+      expect(res517.error?.type, NetworkErrorType.cloudflareBlock);
+      expect(res517.error?.blockedUrl, contains('/book/1/a.html'));
+      expect(res517.error?.rawResponseBody, contains('DiamWall'));
+
+      final res403 = await ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${server403.port}'],
+      ).fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${server403.port}/book/2/b.html',
+      );
+      expect(res403.error?.type, NetworkErrorType.cloudflareBlock);
+      expect(res403.error?.blockedUrl, contains('/book/2/b.html'));
+    });
+
+    test('classifies HTTP 200 non-book interstitial as cloudflareBlock',
+        () async {
+      final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+      WebviewChallengeSolver.overrideIsMobile = false;
+      addTearDown(() => WebviewChallengeSolver.overrideIsMobile = prevOverride);
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((req) async {
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write('<html><body>Unrecognized anti-bot gate</body></html>');
+        await req.response.close();
+      });
+
+      final res = await ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${server.port}'],
+      ).fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${server.port}/book/3/c.html',
+      );
+      expect(res.data, isNull);
+      expect(res.error?.type, NetworkErrorType.cloudflareBlock);
+      expect(res.error?.rawResponseBody, contains('anti-bot gate'));
+    });
+
+    testWidgets(
+        'CustomErrorWidget displays factual diagnostics without hardcoded countries',
+        (tester) async {
+      final err = NetworkError(
+        type: NetworkErrorType.cloudflareBlock,
+        userMessage: 'Blocked',
+        solution: 'Switch node',
+        technicalDetails: 'Z-Library HTTP 517 | WebView verification did not complete',
+        blockedUrl: 'https://z-lib.gd/book/123/test.html',
+        rawResponseBody: '<html>Access Denied</html>',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CustomErrorWidget(
+              error: err,
+              stackTrace: StackTrace.empty,
+              onRefresh: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('美国节点'), findsNothing);
+      expect(find.textContaining('新加坡'), findsNothing);
+      expect(find.textContaining('人机验证'), findsWidgets);
+      expect(find.textContaining('Z-Library HTTP 517'), findsOneWidget);
+      expect(find.text('在浏览器中验证'), findsOneWidget);
+      expect(find.text('查看拦截页面详情'), findsOneWidget);
+    });
+
+    test(
+        'fetchBookInfoWithDiagnostics hands off 403/517 to visibleSolverFallback without HTTP timeout killing it',
+        () async {
+      final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+      final prevGui = WebviewChallengeSolver.guiEnabled;
+      final prevFallback = WebviewChallengeSolver.visibleSolverFallback;
+      addTearDown(() {
+        WebviewChallengeSolver.overrideIsMobile = prevOverride;
+        WebviewChallengeSolver.guiEnabled = prevGui;
+        WebviewChallengeSolver.visibleSolverFallback = prevFallback;
+        ChallengeHtmlCache.clear();
+      });
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('<title>Just a moment...</title>');
+        await req.response.close();
+      });
+
+      WebviewChallengeSolver.overrideIsMobile = true;
+      WebviewChallengeSolver.guiEnabled = false;
+      WebviewChallengeSolver.visibleSolverFallback = (url) async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        final padding = '<!-- ${'x' * 1100} -->';
+        return '''
+<html><body>
+  $padding
+  <h1 itemprop="name">Dune</h1>
+  <a class="color1" href="/author/Frank">Frank Herbert</a>
+  <div id="bookDescriptionBox">Desert planet classic.</div>
+  <a class="addDownloadedBook" href="/dl/999">Download</a>
+</body></html>
+''';
+      };
+
+      final res = await ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${server.port}'],
+      ).fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${server.port}/book/99/dune.html',
+        timeout: const Duration(milliseconds: 100),
+      );
+      expect(res.data, isNotNull);
+      expect(res.error, isNull);
+      expect(res.data!.title, 'Dune');
+    });
+
+    test(
+        'fetchBookInfoWithDiagnostics follows cross-origin 302 and strips account credentials on untrusted hosts',
+        () async {
+      final redirServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final untrustedDest =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(redirServer.close);
+      addTearDown(untrustedDest.close);
+
+      String? receivedCookieOnRedir;
+      String? receivedCookieOnDest;
+      String? receivedUserIdOnDest;
+      String? receivedUserKeyOnDest;
+
+      redirServer.listen((req) async {
+        receivedCookieOnRedir = req.headers.value('cookie');
+        req.response.statusCode = 302;
+        req.response.headers.set(
+          'location',
+          'http://127.0.0.1:${untrustedDest.port}/book/42/redirected.html',
+        );
+        await req.response.close();
+      });
+
+      untrustedDest.listen((req) async {
+        receivedCookieOnDest = req.headers.value('cookie');
+        receivedUserIdOnDest = req.headers.value('remix-userid');
+        receivedUserKeyOnDest = req.headers.value('remix-userkey');
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write('''
+<html><body>
+  <h1 itemprop="name">Redirected Book</h1>
+  <a class="color1" href="/author/Tester">Tester</a>
+  <div id="bookDescriptionBox">Loaded across 302.</div>
+  <a class="addDownloadedBook" href="/dl/42">Download</a>
+</body></html>
+''');
+        await req.response.close();
+      });
+
+      final provider = ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${redirServer.port}'],
+        credentialsProvider: () async => ZlibraryCredentials(
+          userId: '12345',
+          userKey: 'secret-key',
+          savedAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final res = await provider.fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${redirServer.port}/book/42/origin.html',
+      );
+      expect(res.error, isNull);
+      expect(res.data, isNotNull);
+      expect(res.data!.title, 'Redirected Book');
+      expect(receivedCookieOnRedir, contains('remix_userid=12345'));
+      expect(receivedCookieOnDest, isNull);
+      expect(receivedUserIdOnDest, isNull);
+      expect(receivedUserKeyOnDest, isNull);
     });
   });
 }

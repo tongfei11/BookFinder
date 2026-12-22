@@ -9,7 +9,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/library_book_details.dart';
-import 'package:openlib/state/state.dart';
 import 'package:openlib/ui/components/book_info_widget.dart';
 import 'package:openlib/ui/mybook_page.dart';
 
@@ -69,9 +68,6 @@ void main() {
     testWidgets('missing description $missing never renders null',
         (tester) async {
       await tester.pumpWidget(ProviderScope(
-        overrides: [
-          annaArchiveBaseUrlProvider.overrideWith((ref) async => null)
-        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -129,7 +125,6 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         libraryBookDetailsProvider.overrideWithValue(service),
-        annaArchiveBaseUrlProvider.overrideWith((ref) async => null),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,

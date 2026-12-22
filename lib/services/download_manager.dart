@@ -11,6 +11,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/downloads/zip_txt_extractor.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb, MyBook;
 import 'package:openlib/services/download_notification.dart';
@@ -56,9 +57,11 @@ String mirrorSourceLabel(String url) {
     return 'Z-Library';
   }
   if (host.contains('ipfs')) return 'IPFS';
-  if (host.contains('annas')) return "Anna's Archive";
   if (host.contains('haodoo')) return '好读网';
   if (host.contains('kgbook')) return '苦瓜书盘';
+  if (host.contains('ixdzs8')) return '爱下电子书';
+  if (host.contains('yabook')) return '雅书';
+  if (host.contains('welib')) return 'WeLib';
   return host;
 }
 
@@ -1076,6 +1079,34 @@ class DownloadManager {
       effectiveFormat = await sniffFormatFromFile(filePath);
     }
 
+    var activeFilePath = filePath;
+    var activeFileName = fileName;
+
+    // Auto-extract `.txt` from novel `.zip` archives (e.g. ixdzs8.com) so
+    // external e-book readers can open them directly without manual unzipping.
+    if (effectiveFormat == 'zip' ||
+        effectiveFormat == 'txt' ||
+        activeFilePath.toLowerCase().endsWith('.zip')) {
+      if (await ZipTxtExtractor.isZipFile(activeFilePath)) {
+        try {
+          final extractedPath =
+              await ZipTxtExtractor.extractPrimaryTxt(activeFilePath);
+          if (extractedPath != null) {
+            activeFilePath = extractedPath;
+            activeFileName =
+                extractedPath.split(Platform.pathSeparator).last;
+            effectiveFormat = 'txt';
+            _logger.info('Extracted TXT from downloaded ZIP archive',
+                tag: 'DownloadManager',
+                metadata: {'extracted': activeFileName});
+          }
+        } catch (e) {
+          _logger.warning('Failed to extract TXT from ZIP archive, keeping raw file',
+              tag: 'DownloadManager', error: e);
+        }
+      }
+    }
+
     final effectiveFileName = generateBookFileName(
       title: task.title,
       author: task.author,
@@ -1084,8 +1115,6 @@ class DownloadManager {
       md5: task.md5,
     );
 
-    var activeFilePath = filePath;
-    var activeFileName = fileName;
     final storedDir =
         (await _database.getPreference('bookStorageDirectory'))?.toString() ??
             '';

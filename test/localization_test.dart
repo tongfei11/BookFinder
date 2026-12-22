@@ -139,9 +139,13 @@ void main() {
     );
     // The settings page polls mirror health, so it never settles; a fixed
     // frame budget is enough to assert the rendered strings.
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.byKey(const Key('settings-nav-display')));
+    await tester.tap(find.byKey(const Key('settings-nav-display')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    // The Language settings card must be present and labeled.
+    // The Language settings card must be present inside DisplaySettingsPage.
     expect(find.text('Language'), findsOneWidget);
     expect(find.text('System default'), findsOneWidget);
   });

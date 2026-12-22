@@ -79,11 +79,34 @@ class SlumCatalogue {
   /// Kept as `baseUrl` for callers that only ever read it.
   static const String baseUrl = defaultBaseUrl;
 
-  /// Page per service.
+  /// Page per service. `welib` lives on SLUM's "other" page (plus built-in
+  /// `welib.gl` seed).
   static const Map<MirrorService, String> pages = {
-    MirrorService.annasArchive: 'annas.html',
     MirrorService.libgen: 'libgen.html',
     MirrorService.zlibrary: 'zlibrary.html',
+    MirrorService.welib: 'other.html',
+  };
+
+  /// Built-in seed mirrors merged ahead of SLUM when open-slum.org has not
+  /// yet listed a newer mirror.
+  static const Map<MirrorService, List<SlumSite>> _builtInSeeds = {
+    MirrorService.welib: [
+      SlumSite(
+        service: MirrorService.welib,
+        url: 'https://welib.gl',
+        host: 'welib.gl',
+        status: SlumStatus.up,
+        protection: Protection.none,
+      ),
+    ],
+  };
+
+  /// Hosts on the "other" page that are not WeLib.
+  static const Set<String> _otherPageSkipHosts = {
+    'libstc.nexus',
+    'liber3.eth.limo',
+    'library.memoryoftheworld.org',
+    'fmhy.net',
   };
 
   /// How long a fetched catalogue stays fresh.
@@ -162,6 +185,12 @@ class SlumCatalogue {
       final combined = <SlumSite>[];
       final seenAuthorities = <String>{};
 
+      for (final seed in _builtInSeeds[service] ?? const <SlumSite>[]) {
+        final key = mirrorAuthorityForUrl(seed.url, fallbackHost: seed.host);
+        if (seenAuthorities.add(key)) {
+          combined.add(seed);
+        }
+      }
       for (final site in results[i]) {
         final key = mirrorAuthorityForUrl(site.url, fallbackHost: site.host);
         if (seenAuthorities.add(key)) {
@@ -254,7 +283,11 @@ class SlumCatalogue {
   /// cache) can feed captured HTML without network.
   @visibleForTesting
   List<SlumSite> parsePage(String html, MirrorService service) {
-    return parseSlumPage(html, service: service);
+    return parseSlumPage(
+      html,
+      service: service,
+      skipHosts: _otherPageSkipHosts,
+    );
   }
 
   /// Auto order: never-down mirrors first by protection difficulty

@@ -1,8 +1,9 @@
 // Locale-aware trending recommendations & genre listings:
 // - Chinese locales (`zh*`) use fast direct domestic sources (WeRead + Douban)
 //   that work cleanly from mainland China without VPN timeouts.
-// - Non-Chinese locales use OpenLibrary JSON + GoodReads + PRH + BookDigits
-//   with short timeouts so one unreachable site never stalls the feed.
+// - Non-Chinese locales use OpenLibrary JSON + GoodReads + PRH with short
+//   timeouts and automatically fall back across regions + persistent cache
+//   so one unreachable network never blanks out Home.
 
 // Dart imports:
 import 'dart:convert';
@@ -14,9 +15,11 @@ import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 
 // Project imports:
+import 'package:openlib/services/database.dart';
 import 'package:openlib/services/goodreads.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/open_library.dart';
+import 'package:openlib/services/preference_store.dart';
 
 const String _browserUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -247,9 +250,9 @@ List<TrendingBookData> parseOpenLibraryTrendingJson(dynamic jsonPayload) {
 Dio _defaultRecommendationsDio() {
   return Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 6),
-      receiveTimeout: const Duration(seconds: 8),
-      sendTimeout: const Duration(seconds: 6),
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 6),
+      sendTimeout: const Duration(seconds: 5),
       headers: _browserHeaders,
     ),
   );
@@ -367,35 +370,109 @@ List<TrendingBookData> _interleaveAndDedupe(List<List<TrendingBookData>> lists) 
   return merged;
 }
 
+String _encodeTrendingCache(List<TrendingBookData> items) {
+  final payload = [
+    for (final item in items.take(30))
+      <String, dynamic>{
+        'title': item.title,
+        'thumbnail': item.thumbnail,
+        if (item.author != null) 'author': item.author,
+        if (item.searchQuery != null) 'searchQuery': item.searchQuery,
+        if (item.coverHeaders != null) 'coverHeaders': item.coverHeaders,
+      },
+  ];
+  return jsonEncode(payload);
+}
+
+List<TrendingBookData> _decodeTrendingCache(Object? raw) {
+  if (raw is! String || raw.trim().isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    final items = <TrendingBookData>[];
+    for (final entry in decoded) {
+      if (entry is! Map) continue;
+      final title = entry['title']?.toString().trim() ?? '';
+      if (title.isEmpty) continue;
+      final rawHeaders = entry['coverHeaders'];
+      Map<String, String>? coverHeaders;
+      if (rawHeaders is Map) {
+        coverHeaders = rawHeaders.map(
+          (k, v) => MapEntry(k.toString(), v.toString()),
+        );
+      }
+      final author = entry['author']?.toString().trim();
+      final query = entry['searchQuery']?.toString().trim();
+      items.add(TrendingBookData(
+        title: title,
+        thumbnail: entry['thumbnail']?.toString() ?? '',
+        author: (author == null || author.isEmpty) ? null : author,
+        searchQuery: (query == null || query.isEmpty) ? null : query,
+        coverHeaders: coverHeaders,
+      ));
+    }
+    return items;
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// Fetches locale-appropriate trending books (`zh*` -> WeRead + Douban; other
-/// locales -> OpenLibrary + GoodReads + PenguinRandomHouse + BookDigits).
+/// locales -> OpenLibrary JSON + GoodReads + PenguinRandomHouse), falling back
+/// to the opposite region's feeds and then a persistent last-good cache.
 Future<List<TrendingBookData>> fetchTrendingForLanguage(
   String languageCode, {
   Dio? dio,
+  PreferenceStore? cacheStore,
 }) async {
   final isChinese = languageCode.toLowerCase().startsWith('zh');
-  final List<List<TrendingBookData>> batches;
+  final cacheKey = 'trending_cache_v1_${isChinese ? 'zh' : 'en'}';
+  final store = cacheStore ??
+      (dio == null ? DbPreferenceStore(database: MyLibraryDb.instance) : null);
 
-  if (isChinese) {
-    batches = await Future.wait<List<TrendingBookData>>([
-      fetchWeReadCategory('all', dio: dio),
-      fetchWeReadCategory('rising', dio: dio),
-      fetchDoubanCollection('book_bestseller', dio: dio),
-    ]);
-  } else {
-    batches = await Future.wait<List<TrendingBookData>>([
-      fetchOpenLibraryTrending(dio: dio),
-      GoodReads().trendingBooks(),
-      PenguinRandomHouse().trendingBooks(),
-      BookDigits().trendingBooks(),
-    ]);
-  }
+  Future<List<List<TrendingBookData>>> fetchDomestic() =>
+      Future.wait<List<TrendingBookData>>([
+        fetchWeReadCategory('all', dio: dio),
+        fetchWeReadCategory('rising', dio: dio),
+        fetchDoubanCollection('book_bestseller', dio: dio),
+      ]);
 
-  final merged = _interleaveAndDedupe(batches);
+  Future<List<List<TrendingBookData>>> fetchOverseas() =>
+      Future.wait<List<TrendingBookData>>([
+        fetchOpenLibraryTrending(dio: dio),
+        GoodReads().trendingBooks(dio: dio),
+        PenguinRandomHouse().trendingBooks(dio: dio),
+      ]);
+
+  final primary = await (isChinese ? fetchDomestic() : fetchOverseas());
+  var merged = _interleaveAndDedupe(primary);
+
   if (merged.isEmpty) {
-    throw Exception('No trending recommendations available');
+    final fallback = await (isChinese ? fetchOverseas() : fetchDomestic());
+    merged = _interleaveAndDedupe(fallback);
   }
-  return merged;
+
+  if (merged.isNotEmpty) {
+    if (store != null) {
+      try {
+        await store.write(cacheKey, _encodeTrendingCache(merged));
+      } catch (_) {
+        // Best-effort cache write must never break trending display.
+      }
+    }
+    return merged;
+  }
+
+  if (store != null) {
+    try {
+      final cached = _decodeTrendingCache(await store.read(cacheKey));
+      if (cached.isNotEmpty) return cached;
+    } catch (_) {
+      // Ignore cache read failures and report unavailable below.
+    }
+  }
+
+  throw Exception('No trending recommendations available');
 }
 
 const Duration _fanqieCacheTtl = Duration(minutes: 15);

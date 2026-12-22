@@ -7,7 +7,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:meta/meta.dart';
 
 // Project imports:
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/logger.dart';
 

@@ -36,7 +36,26 @@ void main() {
     });
 
     test('debug builds are not minified', () {
-      expect(gradle, isNot(contains('debug')));
+      expect(gradle, isNot(matches(RegExp(r'\bdebug\s*\{'))));
+    });
+
+    test('does not strip Chinese Android resource locales', () {
+      expect(gradle, isNot(contains('resourceConfigurations')));
+      expect(
+        File('android/app/src/main/res/values-zh-rCN/strings.xml').existsSync(),
+        isTrue,
+      );
+      expect(
+        File('android/app/src/main/res/values-zh-rTW/strings.xml').existsSync(),
+        isTrue,
+      );
+    });
+
+    test('packaging gates ABI exclusions on target-platform', () {
+      expect(gradle, contains("project.hasProperty('target-platform')"));
+      expect(gradle, contains('jniLibs'));
+      expect(gradle, isNot(contains('"lib/armeabi-v7a/**"')));
+      expect(gradle, isNot(contains('"lib/x86_64/**"')));
     });
 
     test('ABI splits produce no hardcoded gradle splits block', () {
@@ -77,7 +96,7 @@ void main() {
   });
 
   group('bundled assets audit', () {
-    test('pubspec excludes removed reader, TTS, desktop, and font packages',
+    test('pubspec excludes removed reader, TTS, desktop, font, and pruned packages',
         () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       for (final pkg in [
@@ -86,21 +105,32 @@ void main() {
         'pdfrx:',
         'flutter_tts:',
         'desktop_webview_window:',
+        'open_file:',
+        'flutter_svg:',
+        'url_launcher:',
+        'file_picker:',
+        'file_picker_platform_interface:',
+        'device_info_plus:',
+        'http:',
+        'share_plus:',
+        'yaml:',
+        'android_package_installer:',
+        'apk_sideload:',
+        'flutter_markdown:',
       ]) {
         expect(pubspec, isNot(contains(pkg)));
       }
     });
 
-    test('every shipped asset is referenced by the app', () {
-      final referenced = _referencedAssetNames();
+    test('no unused runtime assets or SVG illustrations are bundled', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(pubspec, isNot(contains('- assets/icons/')));
+      expect(pubspec, isNot(contains('- pubspec.yaml')));
+      expect(pubspec, isNot(contains('- assets/')));
       for (final entity in Directory('assets').listSync(recursive: true)) {
         if (entity is! File) continue;
-        // Launcher icons are build-time inputs for flutter_launcher_icons,
-        // declared in pubspec's flutter_icons: section - not runtime assets.
-        if (entity.path.contains('assets/icons/')) continue;
-        final name = entity.path.split('/').last;
-        expect(referenced, contains(name),
-            reason: 'asset $name is shipped but never referenced');
+        expect(entity.path.endsWith('.svg'), isFalse,
+            reason: 'unused SVG asset ${entity.path} should be removed');
       }
     });
 
@@ -133,23 +163,4 @@ String _releaseBuildType(String gradle) {
     }
   }
   return gradle.substring(releaseIdx, end);
-}
-
-/// Collects asset basenames referenced anywhere in the Dart source.
-Set<String> _referencedAssetNames() {
-  final names = <String>{};
-  final libDir = Directory('lib');
-  final pubspec = File('pubspec.yaml').readAsStringSync();
-  for (final entity in libDir.listSync(recursive: true)) {
-    if (entity is! File || !entity.path.endsWith('.dart')) continue;
-    final source = entity.readAsStringSync();
-    for (final assetEntity in Directory('assets').listSync(recursive: true)) {
-      if (assetEntity is! File) continue;
-      final name = assetEntity.path.split('/').last;
-      if (source.contains(name)) names.add(name);
-    }
-  }
-  // pubspec itself lists directories, not files; nothing to add there.
-  expect(pubspec, contains('assets/'));
-  return names;
 }

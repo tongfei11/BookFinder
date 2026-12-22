@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,25 +15,26 @@ import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/display/display_settings.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/annas_archieve.dart' show BookData;
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/files.dart'
     show formatStorageDirectoryLabel, generateBookFileName;
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/book_info_page.dart';
 import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/book_info_widget.dart';
 import 'package:openlib/ui/results_page.dart';
+import 'package:openlib/ui/settings_page.dart';
 import 'package:openlib/ui/themes.dart';
 
 class _FakeBookInfo {
   final String md5 = '7b2e2c05501894b229e309e39ec0d05d';
-  final String link =
-      'https://annas-archive.gl/md5/7b2e2c05501894b229e309e39ec0d05d';
+  final String link = 'https://z-lib.gd/book/7b2e2c0550/structure.html';
   final String title = 'Structure of Scientific Revolutions';
   final String author = 'Thomas S. Kuhn';
   final String publisher = 'University of Chicago Press';
   final String info = 'English [en], EPUB, 1.5MB, 2012';
+  final String format = 'epub';
   final String? thumbnail = '';
   final String description = List.filled(40, 'Long book description line.').join('\n');
 }
@@ -222,7 +224,8 @@ void main() {
     expect(find.text('Dune'), findsOneWidget);
   });
 
-  testWidgets('BookInfoWidget keeps bottom action bar sticky while scrolling',
+  testWidgets(
+      'BookInfoWidget places Play Books action button above collapsible description',
       (tester) async {
     tester.view.physicalSize = const Size(400, 680);
     tester.view.devicePixelRatio = 1;
@@ -235,21 +238,21 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          annaArchiveBaseUrlProvider.overrideWith((ref) async => null),
           einkModeProvider.overrideWith((ref) => true),
           einkHideCoversProvider.overrideWith((ref) => true),
         ],
         child: MaterialApp(
+          locale: const Locale('zh'),
           theme: einkTheme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: BookInfoWidget(
               data: data,
-              child: ElevatedButton(
+              child: FilledButton(
                 key: actionKey,
                 onPressed: () {},
-                child: const Text('Add To My Library'),
+                child: const Text('下载'),
               ),
             ),
           ),
@@ -258,13 +261,20 @@ void main() {
     );
     await tester.pump();
 
-    final beforeY = tester.getTopLeft(find.byKey(actionKey)).dy;
-    await tester.drag(
-        find.byType(SingleChildScrollView), const Offset(0, -350));
-    await tester.pump();
-    final afterY = tester.getTopLeft(find.byKey(actionKey)).dy;
+    expect(find.text('关于此电子书'), findsOneWidget);
+    expect(find.byType(Card), findsNothing);
+    final actionY = tester.getTopLeft(find.byKey(actionKey)).dy;
+    final descY = tester.getTopLeft(find.text('关于此电子书')).dy;
+    expect(actionY, lessThan(descY));
 
-    expect(afterY, equals(beforeY));
+    // Collapsible toggle hides/shows description text cleanly.
+    expect(find.text(data.description), findsOneWidget);
+    await tester.tap(find.byKey(const Key('about-ebook-toggle')));
+    await tester.pump();
+    expect(find.text(data.description), findsNothing);
+    await tester.tap(find.byKey(const Key('about-ebook-toggle')));
+    await tester.pump();
+    expect(find.text(data.description), findsOneWidget);
   });
 
   testWidgets(
@@ -388,5 +398,216 @@ void main() {
       ),
     );
     expect(find.textContaining('45s'), findsOneWidget);
+  });
+
+  test('ThemeData.lerp succeeds across light/dark/eink themes', () {
+    for (final pair in [
+      (lightTheme, einkTheme),
+      (einkTheme, lightTheme),
+      (darkTheme, einkTheme),
+      (einkTheme, darkTheme),
+    ]) {
+      for (final t in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final lerped = ThemeData.lerp(pair.$1, pair.$2, t);
+        expect(lerped.colorScheme, isNotNull);
+      }
+    }
+  });
+
+  testWidgets(
+      'toggling E-Ink mode on DisplaySettingsPage interpolates cleanly with no ErrorWidget',
+      (tester) async {
+    Future<void> pumpHarness({required ThemeMode initialTheme}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            einkModeProvider.overrideWith((ref) => false),
+            reduceAnimationsProvider.overrideWith((ref) => false),
+            themeModeProvider.overrideWith(
+              (ref) => ThemeModeNotifier(initialTheme),
+            ),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              final einkMode = ref.watch(einkModeProvider);
+              final reduceAnimations = ref.watch(reduceAnimationsProvider);
+              final effectiveReduceMotion = einkMode || reduceAnimations;
+              return MaterialApp(
+                locale: const Locale('zh'),
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                theme: einkMode ? einkTheme : lightTheme,
+                darkTheme: einkMode ? einkTheme : darkTheme,
+                themeMode: einkMode
+                    ? ThemeMode.light
+                    : ref.watch(themeModeProvider),
+                themeAnimationDuration: effectiveReduceMotion
+                    ? Duration.zero
+                    : kThemeAnimationDuration,
+                home: Scaffold(
+                  body: Column(
+                    children: [
+                      const Expanded(child: DisplaySettingsPage()),
+                      Wrap(
+                        children: [
+                          FilledButton(
+                            onPressed: () {},
+                            child: const Text('Filled'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () {},
+                            child: const Text('Elevated'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () {},
+                            child: const Text('Outlined'),
+                          ),
+                          TextButton(
+                            onPressed: () {},
+                            child: const Text('Text'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await pumpHarness(initialTheme: mode);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DisplaySettingsPage)),
+      );
+
+      // OFF -> ON
+      container.read(einkModeProvider.notifier).state = true;
+      container.read(reduceAnimationsProvider.notifier).state = true;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull, reason: '$mode OFF->ON frame $i');
+        expect(find.byType(ErrorWidget), findsNothing,
+            reason: '$mode OFF->ON frame $i');
+      }
+
+      // ON -> OFF
+      container.read(einkModeProvider.notifier).state = false;
+      container.read(reduceAnimationsProvider.notifier).state = false;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.takeException(), isNull, reason: '$mode ON->OFF frame $i');
+        expect(find.byType(ErrorWidget), findsNothing,
+            reason: '$mode ON->OFF frame $i');
+      }
+
+      expect(find.byKey(const Key('theme-mode-selector')), findsOneWidget);
+      expect(find.text('跟随系统'), findsOneWidget);
+      expect(find.text('浅色主题'), findsOneWidget);
+      expect(find.text('深色主题'), findsOneWidget);
+    }
+  });
+
+  test('einkHideCoversProvider defaults to false so E-Ink shows covers', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    expect(container.read(einkHideCoversProvider), isFalse);
+  });
+
+  testWidgets(
+      'BookInfoWidget always renders cover box even when einkHideCovers is true and hides Open in site',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          einkModeProvider.overrideWith((ref) => true),
+          einkHideCoversProvider.overrideWith((ref) => true),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          theme: einkTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: BookInfoWidget(
+              data: _FakeBookInfo(),
+              child: const SizedBox(height: 48),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('book-detail-cover')), findsOneWidget);
+    expect(find.byKey(const Key('book-detail-no-cover')), findsOneWidget);
+    expect(find.text('无封面'), findsOneWidget);
+    expect(find.text('在网页中打开'), findsNothing);
+    expect(find.text('Open in site'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'BookInfoPage AppBar merges share/open into 复制地址 button and copies URL',
+      (tester) async {
+    String? copiedText;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<dynamic, dynamic>;
+        copiedText = args['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    const testUrl = 'https://z-lib.gd/book/abc123/dune.html';
+    final info = BookInfoData(
+      title: 'Dune',
+      author: 'Frank Herbert',
+      thumbnail: '',
+      publisher: 'Chilton Books',
+      info: 'English [en], EPUB, 2.0MB, 1965',
+      link: testUrl,
+      md5: 'abc123',
+      format: 'epub',
+      mirror: null,
+      description: 'Sci-fi classic.',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookInfoProvider.overrideWith((ref, url) async => info),
+          checkIdExists.overrideWith((ref, id) async => false),
+          getBookByIdProvider.overrideWith((ref, id) async => null),
+          activeDownloadsProvider.overrideWith((ref) => Stream.value({})),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          theme: lightTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const BookInfoPage(url: testUrl),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.share_outlined), findsNothing);
+    expect(find.byKey(const Key('copy-book-link-button')), findsOneWidget);
+    expect(find.text('复制地址'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('copy-book-link-button')));
+    await tester.pump();
+    expect(copiedText, testUrl);
+    expect(find.text('已复制书籍链接'), findsOneWidget);
   });
 }

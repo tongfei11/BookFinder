@@ -55,9 +55,12 @@ android {
 
     buildTypes {
         release {
-            // Only use release signing if key.properties exists
+            // Fall back to the local debug keystore when key.properties is
+            // absent so local release builds stay signed and installable.
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
             }
 
             // Code shrinking (R8) and resource shrinking keep release
@@ -69,6 +72,31 @@ android {
                 getDefaultProguardFile('proguard-android-optimize.txt'),
                 'proguard-rules.pro'
             )
+        }
+    }
+
+    // Only strip non-requested ABIs when `-Ptarget-platform` is explicitly set
+    // (e.g. `flutter build apk --release --target-platform android-arm64` for
+    // arm64-only test builds). Unset target-platform (default release /
+    // `--split-per-abi` / AAB) keeps all ABIs intact for formal releases.
+    def requestedPlatforms = project.hasProperty('target-platform')
+        ? project.property('target-platform').toString().split(',').collect { it.trim() }
+        : []
+    if (!requestedPlatforms.isEmpty()) {
+        def platformAbiMap = [
+            'android-arm'  : 'armeabi-v7a',
+            'android-arm64': 'arm64-v8a',
+            'android-x86'  : 'x86',
+            'android-x64'  : 'x86_64',
+        ]
+        def keptAbis = requestedPlatforms.collect { platformAbiMap[it] }.findAll { it != null } as Set
+        def excludedAbis = (platformAbiMap.values() as Set) - keptAbis
+        if (!excludedAbis.isEmpty()) {
+            packaging {
+                jniLibs {
+                    excludes += excludedAbis.collect { "lib/${it}/**" }
+                }
+            }
         }
     }
 

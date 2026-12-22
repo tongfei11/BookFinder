@@ -11,10 +11,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 // Project imports:
 import 'package:openlib/bookfinder/mirrors/mirror_circuit_breaker.dart';
 import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
-import 'package:openlib/core/annas_archive.dart';
 import 'package:openlib/core/book_language.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/core/slum.dart';
-import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/search_manager.dart';
 
@@ -77,19 +76,6 @@ void main() {
     test('bookLanguageNames pins Chinese first', () {
       expect(bookLanguageNames.keys.first, 'zh');
       expect(bookLanguageNames['zh'], 'Chinese');
-    });
-
-    test('ArchiveParsing.buildSearchUrl percent-encodes CJK and special chars', () {
-      final url = ArchiveParsing.buildSearchUrl(
-        baseUrl: 'https://annas.example',
-        query: '三体 & C++',
-        author: '刘慈欣',
-      );
-      expect(url, contains('%E4%B8%89%E4%BD%93'));
-      expect(url, contains('%26'));
-      expect(url, contains('C%2B%2B'));
-      expect(url, contains('author:%22%E5%88%98%E6%85%88%E6%AC%A3%22'));
-      expect(url.contains('三体'), isFalse);
     });
 
     test('LibgenProvider & ZlibraryProvider transmit UTF-8 CJK queries cleanly',

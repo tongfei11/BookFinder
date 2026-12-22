@@ -11,17 +11,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/state/state.dart' show annaArchiveBaseUrlProvider;
 import 'package:openlib/ui/components/book_info_widget.dart';
 
 class _FakeBookData {
   final String md5 = '7b2e2c05501894b229e309e39ec0d05d';
-  final String link =
-      'https://annas-archive.gl/md5/7b2e2c05501894b229e309e39ec0d05d';
+  final String link = 'https://z-lib.gd/book/7b2e2c0550/structure.html';
   final String title = 'Structure of Scientific Revolutions';
   final String author = 'Thomas S. Kuhn';
   final String publisher = 'University of Chicago Press';
   final String info = 'English [en], EPUB, 1.5MB, 2012';
+  final String format = 'epub';
   final String? thumbnail;
   final String description;
   _FakeBookData(
@@ -44,7 +43,6 @@ void main() {
         description:
             '${List.filled(40, "A long book description.").join("\n")}\nFinal line.');
     await tester.pumpWidget(ProviderScope(
-      overrides: [annaArchiveBaseUrlProvider.overrideWith((ref) async => null)],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -74,12 +72,6 @@ void main() {
     final data = _FakeBookData();
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [
-        // The "open in site" button resolves its mirror through the
-        // catalogue provider; this test is about text selection, so the
-        // mirror is stubbed instead of letting build() start I/O.
-        annaArchiveBaseUrlProvider.overrideWith((ref) async => null),
-      ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -116,7 +108,6 @@ void main() {
     final data = _FakeBookData(thumbnail: null);
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [annaArchiveBaseUrlProvider.overrideWith((ref) async => null)],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

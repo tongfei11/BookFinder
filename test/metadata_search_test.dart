@@ -16,7 +16,6 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // Project imports:
-import 'package:openlib/services/annas_archieve.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/library_organization.dart';
@@ -49,65 +48,6 @@ class _FakePathProvider extends PathProviderPlatform {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  final api = AnnasArchieve();
-  const base = 'https://annas-archive.example';
-
-  group("Anna's Archive field-scoped query", () {
-    test('author and publisher become q= field terms', () {
-      final url = api.urlEncoder(
-        searchQuery: 'hobbit',
-        content: '',
-        sort: '',
-        fileType: '',
-        language: '',
-        year: '',
-        author: 'j r r tolkien',
-        publisher: 'harper collins',
-        enableFilters: true,
-        currentBaseUrl: base,
-      );
-      expect(url, startsWith('$base/search?index=&sort='));
-      expect(
-          url,
-          contains(
-              'q=author:%22j+r+r+tolkien%22+publisher:%22harper+collins%22+hobbit'));
-    });
-
-    test('fields without values keep the plain query untouched', () {
-      final url = api.urlEncoder(
-        searchQuery: 'dune',
-        content: '',
-        sort: '',
-        fileType: '',
-        language: '',
-        year: '',
-        author: '',
-        publisher: '',
-        enableFilters: true,
-        currentBaseUrl: base,
-      );
-      expect(url, contains('q=dune'));
-      expect(url, isNot(contains('author:')));
-      expect(url, isNot(contains('publisher:')));
-    });
-
-    test('whitespace-only fields are ignored', () {
-      final url = api.urlEncoder(
-        searchQuery: 'dune',
-        content: '',
-        sort: '',
-        fileType: '',
-        language: '',
-        year: '',
-        author: '   ',
-        publisher: '',
-        enableFilters: true,
-        currentBaseUrl: base,
-      );
-      expect(url, isNot(contains('author:')));
-    });
-  });
 
   group('SearchQuery metadata plumbing', () {
     test('isEmpty is false when only metadata fields are set', () {

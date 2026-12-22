@@ -199,7 +199,7 @@ abstract class AppLocalizations {
   /// Application name shown in the app bar and about page
   ///
   /// In en, this message translates to:
-  /// **'OpenlibExtended'**
+  /// **'BookFinder'**
   String get appTitle;
 
   /// Bottom navigation label
@@ -409,7 +409,7 @@ abstract class AppLocalizations {
   /// Short app description on the About page
   ///
   /// In en, this message translates to:
-  /// **'An Open source app to download and read books from shadow library (Anna\'s Archive).'**
+  /// **'An open-source app to search and download ebooks from multiple sources with E-Ink support.'**
   String get aboutDescription;
 
   /// Fork attribution line
@@ -625,18 +625,6 @@ abstract class AppLocalizations {
   /// Settings tile title
   ///
   /// In en, this message translates to:
-  /// **'Anna\'s Archive Donation Key'**
-  String get donationKeyTitle;
-
-  /// Settings tile subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Enter key for faster downloads'**
-  String get enterKeyForFasterDownloads;
-
-  /// Settings tile title
-  ///
-  /// In en, this message translates to:
   /// **'About OpenlibExtended'**
   String get aboutOpenlib;
 
@@ -669,18 +657,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Failed to export logs: {error}'**
   String failedExportLogs(String error);
-
-  /// Dialog title for the donation key
-  ///
-  /// In en, this message translates to:
-  /// **'Donation Key'**
-  String get donationKeyDialog;
-
-  /// Donation key field hint
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your key'**
-  String get enterYourKey;
 
   /// Snackbar after switching instance
   ///
@@ -784,12 +760,6 @@ abstract class AppLocalizations {
   /// **'Ranking complete'**
   String get rankingComplete;
 
-  /// Anna's Archive provider subtitle
-  ///
-  /// In en, this message translates to:
-  /// **'Searched last - protected by DDoS-Guard'**
-  String get providerSourceOriginal;
-
   /// Libgen provider subtitle
   ///
   /// In en, this message translates to:
@@ -825,12 +795,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That file is not an OpenlibExtended backup'**
   String get notABackup;
-
-  /// Helper text under the donation key field
-  ///
-  /// In en, this message translates to:
-  /// **'Used for faster downloads on Anna\'s Archive'**
-  String get donationKeyHelper;
 
   /// Snackbar after ranking mirrors
   ///
@@ -1222,24 +1186,6 @@ abstract class AppLocalizations {
   /// **'Get pre-release versions (beta updates) when available.'**
   String get betaUpdatesNote;
 
-  /// Onboarding donation page heading
-  ///
-  /// In en, this message translates to:
-  /// **'Support Anna\'s Archive'**
-  String get supportAnnasArchive;
-
-  /// Onboarding donation page body
-  ///
-  /// In en, this message translates to:
-  /// **'Donating to Anna\'s Archive provides faster downloads and helps them keep the service running for everyone. You can enter your secret key below.'**
-  String get donationPitch;
-
-  /// Donation key field label on onboarding
-  ///
-  /// In en, this message translates to:
-  /// **'Anna\'s Archive Secret Key'**
-  String get annasSecretKey;
-
   /// Onboarding sponsor page heading
   ///
   /// In en, this message translates to:
@@ -1414,12 +1360,6 @@ abstract class AppLocalizations {
   /// **'Z-Library'**
   String get sourceZlib;
 
-  /// Short source label for Anna's Archive results
-  ///
-  /// In en, this message translates to:
-  /// **'Anna\'s Archive'**
-  String get sourceAnnas;
-
   /// Notification/UI text naming the mirror serving the download
   ///
   /// In en, this message translates to:
@@ -1540,11 +1480,11 @@ abstract class AppLocalizations {
   /// **'DiamWall mirrors solve headlessly'**
   String get mirrorZlibSubtitle;
 
-  /// Subtitle for Annas Archive section on mirrors page
+  /// Subtitle for WeLib section on mirrors page
   ///
   /// In en, this message translates to:
-  /// **'Reading, details and downloads'**
-  String get mirrorAnnasSubtitle;
+  /// **'Large fallback catalog (search requires browser captcha)'**
+  String get mirrorWelibSubtitle;
 
   /// Snackbar when mirror refresh has no changes
   ///
@@ -1969,7 +1909,7 @@ abstract class AppLocalizations {
   /// Suggested solutions for DDoS/Cloudflare blocks
   ///
   /// In en, this message translates to:
-  /// **'• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked'**
+  /// **'• Tap Verify in Browser below to complete verification manually, or inspect the blocked page\n• If verification fails to open or times out, try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes'**
   String get errorSolutionCloudflare;
 
   /// Suggested solutions for timeout errors
@@ -2215,7 +2155,7 @@ abstract class AppLocalizations {
   /// Settings switch subtitle for E-Ink mode
   ///
   /// In en, this message translates to:
-  /// **'Pure white & black contrast, no animations, paginated lists, 3s progress throttle'**
+  /// **'Pure white background, black text & borders, no animations, paged lists, 3s throttled progress'**
   String get einkModeSubtitle;
 
   /// Settings switch title disabling transitions and ripples
@@ -2245,7 +2185,7 @@ abstract class AppLocalizations {
   /// Settings switch subtitle for E-Ink cover hiding
   ///
   /// In en, this message translates to:
-  /// **'Faster e-paper redraws and cleaner typography without cover bitmaps'**
+  /// **'Hide cover thumbnails in lists only (book details always show covers)'**
   String get einkHideCoversSubtitle;
 
   /// Pagination footer text in E-Ink results view
@@ -2560,6 +2500,12 @@ abstract class AppLocalizations {
   /// **'Untested'**
   String get mirrorStatusUntested;
 
+  /// Short status badge while local mirror speed testing is in progress
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get mirrorStatusProbing;
+
   /// Short status badge when no mirrors are currently reachable
   ///
   /// In en, this message translates to:
@@ -2632,11 +2578,185 @@ abstract class AppLocalizations {
   /// **'Description'**
   String get descriptionHeading;
 
+  /// Collapsible Play Books style section heading above the book description
+  ///
+  /// In en, this message translates to:
+  /// **'About this ebook'**
+  String get aboutThisEbook;
+
   /// Primary action button to run a local connectivity and speed test on all sources
   ///
   /// In en, this message translates to:
   /// **'Run Speed Test'**
   String get runSpeedTest;
+
+  /// Tab showing merged results from all search sources
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get allSourcesTab;
+
+  /// Button to open search filter sheet
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get filtersButtonLabel;
+
+  /// Filter button with active filter count
+  ///
+  /// In en, this message translates to:
+  /// **'Filters ({count})'**
+  String filtersActiveCount(int count);
+
+  /// Empty state prompt on search page
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a title, author, or keyword to search'**
+  String get searchPromptEmpty;
+
+  /// Empty state when selected source tab has no results
+  ///
+  /// In en, this message translates to:
+  /// **'No results from {source}'**
+  String noResultsInSource(String source);
+
+  /// Button to switch result filter back to all sources
+  ///
+  /// In en, this message translates to:
+  /// **'Show all results'**
+  String get showAllResults;
+
+  /// Settings category for downloads, storage, and external readers
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads & Reader'**
+  String get settingsDownloadsAndReader;
+
+  /// Settings category for theme, language, and E-Ink options
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance & E-Ink'**
+  String get settingsDisplayAndEink;
+
+  /// Settings category for app version, about page, and diagnostic logs
+  ///
+  /// In en, this message translates to:
+  /// **'About & Diagnostics'**
+  String get settingsAboutAndLogs;
+
+  /// Top-right button in settings opening the mirror nodes page
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get mirrorNodesButton;
+
+  /// Tooltip for testing a single search source
+  ///
+  /// In en, this message translates to:
+  /// **'Test {source}'**
+  String probeSingleSourceTooltip(String source);
+
+  /// Compact guest account text inside the Z-Library settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Guest · Tap to sign in'**
+  String get zlibGuestCompact;
+
+  /// Compact daily quota text inside the Z-Library settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining {remaining}/{limit}'**
+  String zlibQuotaCompact(int remaining, int limit);
+
+  /// Compact exhausted quota label inside the Z-Library settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Limit reached'**
+  String get zlibQuotaExhaustedCompact;
+
+  /// Compact premium quota label inside the Z-Library settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Premium · {remaining}/{limit}'**
+  String zlibPremiumCompact(int remaining, int limit);
+
+  /// Compact signed-in label before quota loads
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in'**
+  String get zlibSignedInCompact;
+
+  /// Short label while probing a source
+  ///
+  /// In en, this message translates to:
+  /// **'Testing...'**
+  String get probingShort;
+
+  /// Compact node count shown in source settings card
+  ///
+  /// In en, this message translates to:
+  /// **'{reachable}/{total} nodes'**
+  String sourceNodesAvailable(int reachable, int total);
+
+  /// Section title for WeRead rankings
+  ///
+  /// In en, this message translates to:
+  /// **'WeRead'**
+  String get platformWeRead;
+
+  /// Section title for Douban Book rankings
+  ///
+  /// In en, this message translates to:
+  /// **'Douban'**
+  String get platformDouban;
+
+  /// Section title for Fanqie Novel rankings
+  ///
+  /// In en, this message translates to:
+  /// **'Fanqie'**
+  String get platformFanqie;
+
+  /// Action button label in book details AppBar to copy the book URL
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// Short badge on search results whose downloads are hosted on external cloud drives
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get cloudDriveBadge;
+
+  /// Primary detail page button for Yabook entries that require browser login for cloud drive links
+  ///
+  /// In en, this message translates to:
+  /// **'Open on Yabook'**
+  String get openYabookWebDownload;
+
+  /// Placeholder text shown on the book cover box when no cover image is available
+  ///
+  /// In en, this message translates to:
+  /// **'No cover'**
+  String get noCoverLabel;
+
+  /// Label for file format in the book details metadata card
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get metaFormatLabel;
+
+  /// Label for file size in the book details metadata card
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get metaSizeLabel;
+
+  /// Label for publication year in the book details metadata card
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get metaYearLabel;
 }
 
 class _AppLocalizationsDelegate

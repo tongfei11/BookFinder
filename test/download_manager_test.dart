@@ -775,9 +775,8 @@ void main() {
       expect(
           mirrorSourceLabel('https://z-lib.gd/dl/abc/def'), 'Z-Library');
       expect(mirrorSourceLabel('https://ipfs.io/ipfs/QmX'), 'IPFS');
-      expect(
-          mirrorSourceLabel('https://annas-archive.org/md5/x'),
-          "Anna's Archive");
+      expect(mirrorSourceLabel('https://www.haodoo.net/?M=book&P=1'), '好读网');
+      expect(mirrorSourceLabel('https://kgbook.com/novel/1.html'), '苦瓜书盘');
     });
 
     test('falls back to the bare host for unknown mirrors', () {

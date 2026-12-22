@@ -18,8 +18,10 @@ import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
 import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
 import 'package:openlib/bookfinder/sources/haodoo_provider.dart';
+import 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 import 'package:openlib/bookfinder/sources/kgbook_provider.dart';
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/bookfinder/sources/yabook_provider.dart';
+import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/diamwall_solver.dart';
@@ -28,14 +30,17 @@ import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
 
+export 'package:openlib/core/book_models.dart';
 export 'package:openlib/bookfinder/account/download_refusal.dart';
 export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 export 'package:openlib/bookfinder/search/search_stream_models.dart';
 export 'package:openlib/bookfinder/sources/haodoo_provider.dart';
+export 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
+export 'package:openlib/bookfinder/sources/yabook_provider.dart';
 
 /// One searchable catalog the app can query.
-enum SearchProviderId { annasArchive, libgen, zlibrary, haodoo, kgbook }
+enum SearchProviderId { zlibrary, libgen, haodoo, kgbook, ixdzs8, welib, yabook }
 
 /// A source of [BookData] results. Implementations own their fetching,
 /// parsing and error handling - the manager merges whatever comes back.
@@ -131,37 +136,6 @@ const _browserHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/125.0 Safari/537.36',
 };
-
-/// Anna's Archive behind the provider interface: the existing
-/// AnnasArchieve service with its challenge handling, unchanged.
-class AnnasArchiveProvider implements SearchProvider {
-  AnnasArchiveProvider({AnnasArchieve? api}) : _api = api ?? AnnasArchieve();
-
-  final AnnasArchieve _api;
-
-  @override
-  SearchProviderId get id => SearchProviderId.annasArchive;
-
-  @override
-  String get displayName => "Anna's Archive";
-
-  @override
-  Future<List<BookData>> search(SearchQuery query) {
-    return _api.searchBooks(
-      searchQuery: query.text,
-      content: query.content,
-      sort: query.sort,
-      fileType: query.fileType,
-      language: query.language,
-      year: query.year,
-      author: query.author,
-      publisher: query.publisher,
-      enableFilters: query.filtersEnabled,
-      page: query.page,
-      allowVisibleFallback: query.allowVisibleFallback,
-    );
-  }
-}
 
 /// Library Genesis (libgen.li family): an HTML table of results, one
 /// row per book. Mirror order comes from the instance manager so the
@@ -485,6 +459,63 @@ class ZlibraryDownload {
   bool get ok => url != null;
 }
 
+class _BookInfoErrorTracker {
+  NetworkError? rateLimitError;
+  NetworkError? geoBlockError;
+  NetworkError? challengeError;
+  NetworkError? otherError;
+
+  NetworkError bestError({
+    required String fallbackUrl,
+    int? timedOutSeconds,
+    bool webviewAttempted = false,
+  }) {
+    NetworkError base;
+    if (timedOutSeconds != null) {
+      base = geoBlockError ??
+          challengeError ??
+          rateLimitError ??
+          NetworkError(
+            type: NetworkErrorType.timeout,
+            userMessage: 'Z-Library book page timed out',
+            solution:
+                '• Try retrying or switching your network/proxy node\n• Probe mirrors in Settings > Nodes',
+            technicalDetails:
+                'Timed out after ${timedOutSeconds}s fetching book detail page',
+            blockedUrl: fallbackUrl,
+          );
+    } else {
+      base = rateLimitError ??
+          geoBlockError ??
+          challengeError ??
+          otherError ??
+          NetworkError(
+            type: NetworkErrorType.unknown,
+            userMessage: 'Could not read this Z-Library book page',
+            solution:
+                '• Try retrying or switching your network/proxy node or mirror',
+            blockedUrl: fallbackUrl,
+          );
+    }
+
+    if (!webviewAttempted) return base;
+    final detail = base.technicalDetails;
+    final suffix = 'WebView verification did not complete';
+    final nextDetail = (detail == null || detail.trim().isEmpty)
+        ? suffix
+        : (detail.contains(suffix) ? detail : '$detail | $suffix');
+    return NetworkError(
+      type: base.type,
+      userMessage: base.userMessage,
+      solution: base.solution,
+      technicalDetails: nextDetail,
+      rawResponseBody: base.rawResponseBody,
+      blockedUrl: base.blockedUrl ?? fallbackUrl,
+      retryAfterSeconds: base.retryAfterSeconds,
+    );
+  }
+}
+
 /// Z-Library: mirrors sit behind a DiamWall proof-of-work gate, so the
 /// provider solves the 503 challenge headlessly (no webview) before
 /// parsing results. It still yields an empty result when every mirror
@@ -648,6 +679,7 @@ class ZlibraryProvider implements SearchProvider {
     final webviewCandidates =
         <({String mirror, String hostKey, String url})>[];
 
+    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       if (_breaker.isOpen(MirrorService.zlibrary, hostKey)) {
@@ -655,11 +687,14 @@ class ZlibraryProvider implements SearchProvider {
       }
       final searchUrl = _buildZlibSearchUrl(mirror, query.text, parameters);
       try {
-        var response = await _followDiamWallRedirect(
+        var hop = await _followDiamWallRedirect(
           '$mirror/s/${Uri.encodeComponent(query.text)}',
           queryParameters: parameters,
           headers: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
         );
+        var response = hop.response;
         if (response.statusCode == 429) {
           _breaker.recordRateLimit(
             MirrorService.zlibrary,
@@ -683,7 +718,7 @@ class ZlibraryProvider implements SearchProvider {
             );
           } else {
             webviewCandidates
-                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+                .add((mirror: hop.finalOrigin, hostKey: hostKey, url: searchUrl));
           }
           _logger.warning('Z-Library blocked this network; trying next mirror',
               tag: 'ZlibraryProvider',
@@ -701,12 +736,24 @@ class ZlibraryProvider implements SearchProvider {
             final cookieHeader =
                 cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
             try {
-              response = await _followDiamWallRedirect(
-                '$mirror/s/${Uri.encodeComponent(query.text)}',
-                queryParameters: parameters,
-                headers: _mergeHeaders(
-                    accountHeaders, {'Cookie': cookieHeader}),
+              final targetAccountHeaders = _accountHeadersForTarget(
+                mirror,
+                hop.finalUrl,
+                accountHeaders,
+                trustedHosts,
               );
+              hop = await _followDiamWallRedirect(
+                hop.finalUrl,
+                queryParameters:
+                    Uri.tryParse(hop.finalUrl)?.query.isEmpty ?? true
+                        ? parameters
+                        : null,
+                headers: _mergeHeaders(
+                    targetAccountHeaders, {'Cookie': cookieHeader}),
+                allowCrossOrigin: true,
+                trustedHosts: trustedHosts,
+              );
+              response = hop.response;
             } on ProviderRateLimitException {
               rethrow;
             } catch (e) {
@@ -725,7 +772,7 @@ class ZlibraryProvider implements SearchProvider {
             }
           } else {
             webviewCandidates
-                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+                .add((mirror: hop.finalOrigin, hostKey: hostKey, url: searchUrl));
             _logger.warning('Unsolvable DiamWall challenge, skipping mirror',
                 tag: 'ZlibraryProvider', metadata: {'mirror': mirror});
             continue; // Unsolvable challenge; next mirror.
@@ -749,7 +796,7 @@ class ZlibraryProvider implements SearchProvider {
         if (status != 200) {
           if (_isBrowserChallengeResponse(status, bodyStr, response.headers)) {
             webviewCandidates
-                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+                .add((mirror: hop.finalOrigin, hostKey: hostKey, url: searchUrl));
           }
           _logger.warning('Z-Library mirror answered with a non-200',
               tag: 'ZlibraryProvider',
@@ -758,7 +805,7 @@ class ZlibraryProvider implements SearchProvider {
         }
         _breaker.recordSuccess(MirrorService.zlibrary, hostKey);
         final books = _filterSearchResults(
-          parseResults(bodyStr, mirror),
+          parseResults(bodyStr, hop.finalOrigin),
           query,
           language,
         );
@@ -891,6 +938,22 @@ class ZlibraryProvider implements SearchProvider {
   String? _bookIdFromHref(String href) =>
       RegExp(r'/book/([0-9a-zA-Z]+)').firstMatch(href)?.group(1);
 
+  static bool _looksLikeGeoOrLegalBlock(int statusCode, String body) {
+    if (statusCode == 451) return true;
+    final lower = body.toLowerCase();
+    const markers = [
+      'unavailable for legal reasons',
+      'blocked in your country',
+      'not available in your country',
+      'not available in your region',
+      'access from your country',
+      'domain has been seized',
+      'federal bureau of investigation',
+      'court order',
+    ];
+    return markers.any(lower.contains);
+  }
+
   /// Fetches a book detail page (`/book/<id>/slug.html`) and returns it
   /// as [BookInfoData], with [BookInfoData.mirror] pointing at the
   /// resolved CDN download URL and `isFastDownload` true - the resolved
@@ -899,20 +962,80 @@ class ZlibraryProvider implements SearchProvider {
   Future<BookInfoData?> bookInfo(
     String url, {
     Duration timeout = const Duration(seconds: 20),
+  }) async =>
+      (await fetchBookInfoWithDiagnostics(url, timeout: timeout)).data;
+
+  /// Same as [bookInfo], but retains structured [NetworkError] diagnostics
+  /// (geo-blocks, DiamWall/Cloudflare challenges, HTTP 429, or timeouts)
+  /// including `blockedUrl` and `rawResponseBody`.
+  ///
+  /// [timeout] only bounds the HTTP mirror loop so a visible WebView
+  /// verification fallback is never killed mid-flight by the HTTP timer.
+  Future<({BookInfoData? data, NetworkError? error})>
+      fetchBookInfoWithDiagnostics(
+    String url, {
+    Duration timeout = const Duration(seconds: 20),
   }) async {
     final cancellation = CancelToken();
+    final tracker = _BookInfoErrorTracker();
+    final webviewCandidates = <({String mirror, String url})>[];
+    var httpTimedOut = false;
+    BookInfoData? directData;
+
     try {
-      return await _bookInfo(url, cancellation).timeout(timeout, onTimeout: () {
-        _logger.warning('Z-Library book page timed out',
-            tag: 'ZlibraryProvider', metadata: {'url': url});
-        return null;
-      });
+      directData = await _fetchBookInfoHttp(
+        url,
+        cancellation,
+        tracker,
+        webviewCandidates,
+      ).timeout(
+        timeout,
+        onTimeout: () {
+          httpTimedOut = true;
+          _logger.warning('Z-Library book page HTTP fetch timed out',
+              tag: 'ZlibraryProvider', metadata: {'url': url});
+          return null;
+        },
+      );
     } finally {
-      cancellation.cancel('Book detail request finished');
+      cancellation.cancel('Book detail HTTP request finished');
     }
+
+    if (directData != null) {
+      return (data: directData, error: null);
+    }
+
+    var webviewAttempted = false;
+    if (WebviewChallengeSolver.isSupported && webviewCandidates.isNotEmpty) {
+      webviewAttempted = true;
+      final candidate = webviewCandidates.first;
+      final html = ChallengeHtmlCache.get(candidate.url) ??
+          await WebviewChallengeSolver.fetchHtmlAfterChallenge(
+            candidate.url,
+            timeout: const Duration(seconds: 10),
+          );
+      if (html != null && html.isNotEmpty) {
+        final data = parseBookPage(html, candidate.mirror, candidate.url);
+        if (data != null) return (data: data, error: null);
+      }
+    }
+
+    return (
+      data: null,
+      error: tracker.bestError(
+        fallbackUrl: url,
+        timedOutSeconds: httpTimedOut ? timeout.inSeconds : null,
+        webviewAttempted: webviewAttempted,
+      ),
+    );
   }
 
-  Future<BookInfoData?> _bookInfo(String url, CancelToken cancellation) async {
+  Future<BookInfoData?> _fetchBookInfoHttp(
+    String url,
+    CancelToken cancellation,
+    _BookInfoErrorTracker tracker,
+    List<({String mirror, String url})> webviewCandidates,
+  ) async {
     final available = _mirrors ?? await _resolveMirrors();
     final accountHeaders = await _accountHeaders();
     final origin = Uri.parse(url).origin;
@@ -923,140 +1046,431 @@ class ZlibraryProvider implements SearchProvider {
       ...available.where((mirror) => Uri.parse(mirror).origin != origin),
     ];
     final path = Uri.parse(url).path;
-    final webviewCandidates = <({String mirror, String url})>[];
 
+    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       if (cancellation.isCancelled) return null;
       final pageUrl = '$mirror$path';
       try {
-        var response = await _followDiamWallRedirect(pageUrl,
-            cancelToken: cancellation, headers: accountHeaders);
-        response = await _passDiamWall(mirror, response, pageUrl,
-            cancelToken: cancellation, accountHeaders: accountHeaders);
+        var hop = await _followDiamWallRedirect(
+          pageUrl,
+          cancelToken: cancellation,
+          headers: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
+        );
+        hop = await _passDiamWall(
+          mirror,
+          hop,
+          hop.finalUrl,
+          cancelToken: cancellation,
+          accountHeaders: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
+        );
+        final response = hop.response;
+        final resolvedUrl = hop.finalUrl;
+        final resolvedOrigin = hop.finalOrigin;
         final status = response.statusCode ?? 0;
         final bodyStr = response.data?.toString() ?? '';
-        if (status != 200) {
-          if (_isBrowserChallengeResponse(status, bodyStr, response.headers)) {
-            webviewCandidates.add((mirror: mirror, url: pageUrl));
-          }
+        if (status == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.zlibrary,
+            retryAfterHeader: response.headers.value('retry-after'),
+          );
+          final cooldown =
+              _breaker.providerCooldownRemaining(MirrorService.zlibrary) ??
+                  MirrorCircuitBreaker.defaultRetryAfter;
+          tracker.rateLimitError = NetworkError(
+            type: NetworkErrorType.rateLimited,
+            userMessage:
+                'Too many requests. Please wait ${cooldown.inSeconds} seconds.',
+            solution:
+                '• Wait for the cooldown timer to finish\n• Try another catalog source\n• Avoid rapid repeated requests',
+            technicalDetails: 'Z-Library HTTP 429',
+            rawResponseBody: bodyStr,
+            blockedUrl: resolvedUrl,
+            retryAfterSeconds: cooldown.inSeconds,
+          );
           continue;
         }
-        final data = parseBookPage(bodyStr, mirror, pageUrl);
+        if (_looksLikeGeoOrLegalBlock(status, bodyStr)) {
+          tracker.geoBlockError = NetworkError(
+            type: NetworkErrorType.forbidden,
+            userMessage:
+                'Z-Library denied access from this IP or region',
+            solution:
+                '• Tap Verify in Browser or inspect the blocked page\n• Try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes',
+            technicalDetails: 'Z-Library HTTP $status (region/IP block)',
+            rawResponseBody: bodyStr,
+            blockedUrl: resolvedUrl,
+          );
+          continue;
+        }
+        if (_solver.looksLikeBlock(status, bodyStr) ||
+            _isBrowserChallengeResponse(status, bodyStr, response.headers)) {
+          tracker.challengeError ??= NetworkError(
+            type: NetworkErrorType.cloudflareBlock,
+            userMessage:
+                'Z-Library triggered anti-bot verification or IP block',
+            solution:
+                '• Tap Verify in Browser below to solve the challenge manually\n• If verification fails to open or times out, try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes',
+            technicalDetails:
+                'Z-Library HTTP $status (anti-bot / DiamWall / Cloudflare)',
+            rawResponseBody: bodyStr,
+            blockedUrl: resolvedUrl,
+          );
+          webviewCandidates.add((mirror: resolvedOrigin, url: resolvedUrl));
+          continue;
+        }
+        if (status != 200) {
+          final location = response.headers.value('location');
+          final redirectDetail = (status >= 300 &&
+                  status < 400 &&
+                  location != null &&
+                  location.isNotEmpty)
+              ? ' -> $location'
+              : '';
+          tracker.otherError ??= NetworkError(
+            type: status == 403
+                ? NetworkErrorType.forbidden
+                : (status >= 500
+                    ? NetworkErrorType.serverUnavailable
+                    : NetworkErrorType.unknown),
+            userMessage: 'Z-Library returned HTTP $status',
+            solution:
+                '• Try switching your network/proxy node or mirror\n• Retry in a moment',
+            technicalDetails: 'Z-Library HTTP $status$redirectDetail',
+            rawResponseBody: bodyStr,
+            blockedUrl: resolvedUrl,
+          );
+          continue;
+        }
+        final data = parseBookPage(bodyStr, resolvedOrigin, resolvedUrl);
         if (data != null) return data;
+        tracker.challengeError ??= NetworkError(
+          type: NetworkErrorType.cloudflareBlock,
+          userMessage:
+              'Z-Library returned an unrecognized verification or blocked page',
+          solution:
+              '• Tap Verify in Browser below to inspect or solve the challenge\n• If verification fails to open or times out, try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes',
+          technicalDetails: 'Z-Library HTTP 200 without book detail markup',
+          rawResponseBody: bodyStr,
+          blockedUrl: resolvedUrl,
+        );
+        webviewCandidates.add((mirror: resolvedOrigin, url: resolvedUrl));
       } catch (error) {
         if (cancellation.isCancelled) return null;
+        tracker.otherError ??= NetworkError.fromException(error);
         _logger.warning('Z-Library book page failed',
             tag: 'ZlibraryProvider',
             error: error,
             metadata: {'mirror': mirror});
       }
     }
+    return null;
+  }
 
-    if (WebviewChallengeSolver.isSupported &&
-        webviewCandidates.isNotEmpty &&
-        !cancellation.isCancelled) {
-      for (final candidate in webviewCandidates.take(2)) {
-        if (cancellation.isCancelled) return null;
-        final html = ChallengeHtmlCache.get(candidate.url) ??
-            await WebviewChallengeSolver.fetchHtmlAfterChallenge(
-                candidate.url);
-        if (html == null || html.isEmpty) continue;
-        final data = parseBookPage(html, candidate.mirror, candidate.url);
-        if (data != null) return data;
+  static bool _isLoopbackHost(String host) {
+    final lower = host.toLowerCase();
+    return lower == '127.0.0.1' ||
+        lower == 'localhost' ||
+        lower == '::1' ||
+        lower == '[::1]';
+  }
+
+  static Set<String> _trustedRedirectHosts(Iterable<String> mirrors) {
+    final hosts = <String>{};
+    for (final mirror in mirrors) {
+      final uri = Uri.tryParse(mirror);
+      if (uri == null || uri.host.isEmpty) continue;
+      final host = uri.host.toLowerCase();
+      if (_isLoopbackHost(host)) {
+        hosts.add(mirrorAuthorityForUrl(mirror));
+      } else {
+        hosts.add(host);
       }
+    }
+    return hosts;
+  }
+
+  static String _registrableDomain(String host) {
+    var clean = host.toLowerCase();
+    if (clean.endsWith('.')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    final labels = clean.split('.');
+    if (labels.length < 2) return '';
+    const multiPartSecondLevel = {'co', 'com', 'net', 'org', 'edu', 'gov'};
+    if (labels.length >= 3 &&
+        labels.last.length == 2 &&
+        multiPartSecondLevel.contains(labels[labels.length - 2])) {
+      return labels.sublist(labels.length - 3).join('.');
+    }
+    return labels.sublist(labels.length - 2).join('.');
+  }
+
+  static bool _isTrustedZlibRedirectHost(
+    Uri from,
+    Uri to,
+    Set<String>? trustedHosts,
+  ) {
+    final toHost = to.host.toLowerCase();
+    if (_isLoopbackHost(toHost) || _isLoopbackHost(from.host)) {
+      return trustedHosts?.contains(mirrorAuthorityForUrl(to.toString())) ??
+          false;
+    }
+    if (trustedHosts?.contains(toHost) ?? false) {
+      return true;
+    }
+    final fromReg = _registrableDomain(from.host);
+    final toReg = _registrableDomain(toHost);
+    return fromReg.isNotEmpty && fromReg == toReg;
+  }
+
+  static Map<String, String>? _accountHeadersForTarget(
+    String originMirror,
+    String targetUrl,
+    Map<String, String>? accountHeaders,
+    Set<String>? trustedHosts,
+  ) {
+    if (accountHeaders == null || accountHeaders.isEmpty) return null;
+    final from = Uri.tryParse(originMirror);
+    final to = Uri.tryParse(targetUrl);
+    if (from == null || to == null) return null;
+    if (from.origin == to.origin ||
+        _isTrustedZlibRedirectHost(from, to, trustedHosts)) {
+      return accountHeaders;
     }
     return null;
   }
 
-  /// GETs [url] and follows DiamWall's newer 307 self-redirect by
-  /// replaying its `__diamwall` cookie. Without this Dio sees a redirect
-  /// loop and the mirror is written off, even though a browser would
-  /// simply retry with the cookie. [headers] (e.g. a solved PoW cookie)
-  /// are kept on the replayed request and merged with the gate's cookie.
-  Future<Response> _followDiamWallRedirect(
+  static String? _findCookieHeader(Map<String, String>? headers) {
+    if (headers == null) return null;
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'cookie') return entry.value;
+    }
+    return null;
+  }
+
+  static Map<String, String> _withoutCookieHeader(
+    Map<String, String>? headers,
+  ) {
+    if (headers == null) return <String, String>{};
+    return {
+      for (final entry in headers.entries)
+        if (entry.key.toLowerCase() != 'cookie') entry.key: entry.value,
+    };
+  }
+
+  static Map<String, String> _withoutAccountHeaders(
+    Map<String, String>? headers,
+  ) {
+    if (headers == null) return <String, String>{};
+    const stripped = {'cookie', 'remix-userid', 'remix-userkey'};
+    return {
+      for (final entry in headers.entries)
+        if (!stripped.contains(entry.key.toLowerCase())) entry.key: entry.value,
+    };
+  }
+
+  static Map<String, String> _parseCookiePairs(String header) {
+    final pairs = <String, String>{};
+    for (final part in header.split(';')) {
+      final trimmed = part.trim();
+      final eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      final name = trimmed.substring(0, eq).trim();
+      final value = trimmed.substring(eq + 1).trim();
+      if (name.isNotEmpty) pairs[name] = value;
+    }
+    return pairs;
+  }
+
+  static String? _mergeCookieHeaders(String? existing, String? added) {
+    final merged = <String, String>{};
+    if (existing != null && existing.trim().isNotEmpty) {
+      merged.addAll(_parseCookiePairs(existing));
+    }
+    if (added != null && added.trim().isNotEmpty) {
+      merged.addAll(_parseCookiePairs(added));
+    }
+    if (merged.isEmpty) return null;
+    return merged.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  static String? _stripGateCookies(String? cookieHeader) {
+    if (cookieHeader == null || cookieHeader.trim().isEmpty) return null;
+    const gateNames = {
+      '__diamwall',
+      'dwid',
+      'c_token',
+      'cf_clearance',
+      '__cf_bm',
+    };
+    final filtered = <String, String>{};
+    for (final entry in _parseCookiePairs(cookieHeader).entries) {
+      final lower = entry.key.toLowerCase();
+      if (gateNames.contains(lower) || lower.startsWith('__ddg')) continue;
+      filtered[entry.key] = entry.value;
+    }
+    if (filtered.isEmpty) return null;
+    return filtered.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  /// GETs [url] and follows DiamWall's 307 self-redirect and (when
+  /// [allowCrossOrigin] is true) safe HTTPS/loopback cross-origin 3xx
+  /// redirects between Z-Library mirrors. On cross-origin hops, anti-bot
+  /// gate cookies are dropped and account cookies are forwarded only when
+  /// the destination is trusted ([trustedHosts] or same registrable domain).
+  Future<({Response response, String finalUrl, String finalOrigin})>
+      _followDiamWallRedirect(
     String url, {
     Map<String, dynamic>? queryParameters,
     CancelToken? cancelToken,
     Map<String, String>? headers,
+    bool allowCrossOrigin = false,
+    Set<String>? trustedHosts,
   }) async {
-    final noRedirect = Options(
-      validateStatus: (_) => true,
-      followRedirects: false,
-      maxRedirects: 0,
-      headers: headers,
-    );
+    var currentUrl = url;
+    var currentHeaders =
+        headers == null ? null : Map<String, String>.from(headers);
+    Options buildOptions(Map<String, String>? requestHeaders) => Options(
+          validateStatus: (_) => true,
+          followRedirects: false,
+          maxRedirects: 0,
+          headers: requestHeaders ?? const <String, String>{},
+        );
     var response = await _dio.get(
-      url,
+      currentUrl,
       queryParameters: queryParameters,
       cancelToken: cancelToken,
-      options: noRedirect,
+      options: buildOptions(currentHeaders),
     );
     for (var hop = 0; hop < 4; hop++) {
       final status = response.statusCode ?? 0;
       if (status < 300 || status >= 400) break;
       final location = response.headers.value('location');
-      if (location == null) break;
-      final from = Uri.tryParse(url);
+      if (location == null || location.trim().isEmpty) break;
+      final from = Uri.tryParse(currentUrl);
       // A Location may be relative; resolve it before comparing origins.
-      final to = from?.resolve(location);
-      if (from == null || to == null || from.origin != to.origin) break;
-      final cookie = DiamWallSolver.cookieHeaderFrom(response);
-      final mergedHeaders = <String, String>{
-        ...?headers,
-        if (cookie != null)
-          'Cookie': [headers?['Cookie'], cookie]
-              .whereType<String>()
-              .join('; '),
-      };
+      final to = from?.resolve(location.trim());
+      if (from == null || to == null) break;
+
+      final sameOrigin = from.origin == to.origin;
+      if (!sameOrigin) {
+        if (!allowCrossOrigin) break;
+        final scheme = to.scheme.toLowerCase();
+        final allowedScheme =
+            scheme == 'https' || (scheme == 'http' && _isLoopbackHost(to.host));
+        if (!allowedScheme) break;
+      }
+
+      final existingCookie = _findCookieHeader(currentHeaders);
+      final Map<String, String> nextHeaders;
+      if (sameOrigin) {
+        nextHeaders = _withoutCookieHeader(currentHeaders);
+        final gateCookie = DiamWallSolver.cookieHeaderFrom(response);
+        final mergedCookie = _mergeCookieHeaders(existingCookie, gateCookie);
+        if (mergedCookie != null) {
+          nextHeaders['Cookie'] = mergedCookie;
+        }
+      } else if (_isTrustedZlibRedirectHost(from, to, trustedHosts)) {
+        nextHeaders = _withoutCookieHeader(currentHeaders);
+        final accountCookie = _stripGateCookies(existingCookie);
+        if (accountCookie != null) {
+          nextHeaders['Cookie'] = accountCookie;
+        }
+      } else {
+        // Untrusted cross-origin target: strip Cookie and Z-Library account headers.
+        nextHeaders = _withoutAccountHeaders(currentHeaders);
+      }
+
+      currentUrl = to.toString();
+      currentHeaders = nextHeaders.isEmpty ? null : nextHeaders;
       response = await _dio.get(
-        to.toString(),
-        // The 307 target usually drops the query; keep the filters when
-        // it does, and let the target's own query win when it has one.
+        currentUrl,
+        // Keep query params when the redirect target omits them; let the
+        // target's own query win otherwise.
         queryParameters: to.query.isEmpty ? queryParameters : null,
         cancelToken: cancelToken,
-        options: noRedirect.copyWith(headers: mergedHeaders),
+        options: buildOptions(currentHeaders),
       );
     }
-    return response;
+    final parsedFinal = Uri.tryParse(currentUrl);
+    final finalOrigin = (parsedFinal != null &&
+            parsedFinal.hasScheme &&
+            parsedFinal.host.isNotEmpty)
+        ? parsedFinal.origin
+        : url;
+    return (
+      response: response,
+      finalUrl: currentUrl,
+      finalOrigin: finalOrigin,
+    );
   }
 
   /// GETs [url], solving a DiamWall 503 (once) and a second 503 on the
   /// download hop if present. Returns the first response that is not a
-  /// challenge. A non-challenge response is returned as-is.
-  Future<Response> _passDiamWall(String mirror, Response first, String url,
-      {CancelToken? cancelToken, Map<String, String>? accountHeaders}) async {
-    var response = first;
+  /// challenge along with its final resolved URL and origin.
+  Future<({Response response, String finalUrl, String finalOrigin})>
+      _passDiamWall(
+    String mirror,
+    ({Response response, String finalUrl, String finalOrigin}) first,
+    String url, {
+    CancelToken? cancelToken,
+    Map<String, String>? accountHeaders,
+    bool allowCrossOrigin = false,
+    Set<String>? trustedHosts,
+  }) async {
+    var hop = first;
 
     if (!_solver.looksLikeChallenge(
-        response.statusCode ?? 0, response.data.toString())) {
-      return response;
+        hop.response.statusCode ?? 0, hop.response.data.toString())) {
+      return hop;
     }
-    final cookies = await _solver.solve(response.data.toString());
-    if (cookies == null) return response;
+    final cookies = await _solver.solve(hop.response.data.toString());
+    if (cookies == null) return hop;
     final cookieHeader =
         cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
-    response = await _followDiamWallRedirect(
+    final firstAccountHeaders = _accountHeadersForTarget(
+      mirror,
+      hop.finalUrl,
+      accountHeaders,
+      trustedHosts,
+    );
+    hop = await _followDiamWallRedirect(
       url,
       cancelToken: cancelToken,
-      headers: _mergeHeaders(accountHeaders, {'Cookie': cookieHeader}),
+      headers: _mergeHeaders(firstAccountHeaders, {'Cookie': cookieHeader}),
+      allowCrossOrigin: allowCrossOrigin,
+      trustedHosts: trustedHosts,
     );
     // A second challenge can appear right at the download hop; solve
     // it too before giving up on this mirror.
     if (_solver.looksLikeChallenge(
-        response.statusCode ?? 0, response.data.toString())) {
-      final again = await _solver.solve(response.data.toString());
+        hop.response.statusCode ?? 0, hop.response.data.toString())) {
+      final again = await _solver.solve(hop.response.data.toString());
       if (again != null) {
         final header =
             again.entries.map((e) => '${e.key}=${e.value}').join('; ');
-        response = await _followDiamWallRedirect(
-          url,
+        final secondAccountHeaders = _accountHeadersForTarget(
+          mirror,
+          hop.finalUrl,
+          accountHeaders,
+          trustedHosts,
+        );
+        hop = await _followDiamWallRedirect(
+          hop.finalUrl,
           cancelToken: cancelToken,
-          headers: _mergeHeaders(accountHeaders, {'Cookie': header}),
+          headers: _mergeHeaders(secondAccountHeaders, {'Cookie': header}),
+          allowCrossOrigin: allowCrossOrigin,
+          trustedHosts: trustedHosts,
         );
       }
     }
-    return response;
+    return hop;
   }
 
   /// Convenience for the download button: re-fetches the book page
@@ -1127,19 +1541,26 @@ class ZlibraryProvider implements SearchProvider {
     ZlibraryRefusalKind? lastBlockedKind;
     String? lastRefusal;
 
+    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       try {
-        var response = await _followDiamWallRedirect(
+        var hop = await _followDiamWallRedirect(
           '$mirror$path',
           headers: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
         );
-        response = await _passDiamWall(
+        hop = await _passDiamWall(
           mirror,
-          response,
-          '$mirror$path',
+          hop,
+          hop.finalUrl,
           accountHeaders: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
         );
+        final response = hop.response;
+        final resolvedOrigin = hop.finalOrigin;
         final status = response.statusCode ?? 0;
         final bodyStr = response.data?.toString() ?? '';
         if (status == 429) {
@@ -1172,7 +1593,8 @@ class ZlibraryProvider implements SearchProvider {
         if (links.isNotEmpty) {
           return (
             links: links
-                .map((href) => href.startsWith('http') ? href : '$mirror$href')
+                .map((href) =>
+                    href.startsWith('http') ? href : '$resolvedOrigin$href')
                 .toList(),
             blockedKind: null,
             refusal: null,
@@ -1511,9 +1933,523 @@ class SearchManagerResult {
       this.resultSource = ''});
 }
 
+/// Outcome of resolving a WeLib `/slow_download/` page.
+class WelibDownload {
+  final String? url;
+
+  /// Human-readable reason WeLib did not offer the file. Null when the
+  /// page simply carried no link.
+  final String? refusal;
+
+  const WelibDownload({this.url, this.refusal});
+
+  bool get ok => url != null;
+}
+
+/// WeLib (`welib.gl` primary + `welib.org` fallback).
+///
+/// Search pages are protected by `/verify_captcha` (on `welib.gl`) or
+/// Cloudflare (on `welib.org`). During multi-source fan-out, WeLib never
+/// interrupts other sources with a blocking WebView; instead it records
+/// [lastSearchBlocked] and [lastBlockedUrl] so the UI renders a tappable
+/// "需验证" chip that opens [ChallengeSolverPage].
+class WelibProvider implements SearchProvider {
+  WelibProvider({
+    Dio? dio,
+    List<String>? mirrors,
+    MirrorCircuitBreaker? circuitBreaker,
+  })  : _dio = dio ??
+            createDioWithLogging(
+              options: BaseOptions(
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 30),
+                headers: _browserHeaders,
+              ),
+            ),
+        _mirrors = mirrors,
+        _breaker = circuitBreaker ??
+            (mirrors != null
+                ? MirrorCircuitBreaker()
+                : MirrorCircuitBreaker.instance);
+
+  final Dio _dio;
+  final List<String>? _mirrors;
+  final MirrorCircuitBreaker _breaker;
+  final AppLogger _logger = AppLogger();
+
+  bool lastSearchBlocked = false;
+  bool lastSearchFailed = false;
+  String? lastBlockedUrl;
+
+  @override
+  SearchProviderId get id => SearchProviderId.welib;
+
+  @override
+  String get displayName => 'WeLib';
+
+  Future<List<String>> _resolveMirrors() =>
+      InstanceManager().enabledUrls(MirrorService.welib);
+
+  @override
+  Future<List<BookData>> search(SearchQuery query) async {
+    lastSearchBlocked = false;
+    lastSearchFailed = false;
+    lastBlockedUrl = null;
+
+    if (_breaker.isProviderRateLimited(MirrorService.welib)) {
+      throw ProviderRateLimitException(
+        service: MirrorService.welib,
+        retryAfter:
+            _breaker.providerCooldownRemaining(MirrorService.welib) ??
+                MirrorCircuitBreaker.defaultRetryAfter,
+      );
+    }
+
+    final mirrors = _mirrors ?? await _resolveMirrors();
+    if (mirrors.isEmpty) {
+      lastSearchFailed = true;
+      _logger.warning('No attemptable WeLib mirror; not searching',
+          tag: 'WelibProvider');
+      return const [];
+    }
+
+    bool anySucceeded = false;
+    for (final mirror in mirrors) {
+      final hostKey = mirrorAuthorityForUrl(mirror);
+      if (_breaker.isOpen(MirrorService.welib, hostKey)) {
+        continue;
+      }
+      try {
+        final searchUrl = '$mirror/search${_queryString(query)}';
+        final page = await _fetchPage(
+          searchUrl,
+          allowVisibleFallback: query.allowVisibleFallback,
+        );
+        if (page.status == 429) {
+          throw ProviderRateLimitException(
+            service: MirrorService.welib,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.welib) ??
+                    MirrorCircuitBreaker.parseRetryAfter(page.retryAfter),
+            mirrorUrl: mirror,
+          );
+        }
+        if (page.challengeBlocked) {
+          lastSearchBlocked = true;
+          lastBlockedUrl ??= searchUrl;
+          continue;
+        }
+        final html = page.html;
+        if (html == null) continue;
+        anySucceeded = true;
+        _breaker.recordSuccess(MirrorService.welib, hostKey);
+        final books = parseResults(html, mirror);
+        if (books.isNotEmpty) return books;
+      } on ProviderRateLimitException {
+        rethrow;
+      } catch (e) {
+        if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+          _breaker.recordFailure(
+            MirrorService.welib,
+            hostKey,
+            reason: e.toString(),
+          );
+        }
+        _logger.warning('WeLib mirror failed, trying next',
+            tag: 'WelibProvider', error: e, metadata: {'mirror': mirror});
+      }
+    }
+    if (!anySucceeded && !lastSearchBlocked) {
+      lastSearchFailed = true;
+    }
+    _logger.warning('All WeLib mirrors failed for this search',
+        tag: 'WelibProvider');
+    return const [];
+  }
+
+  Future<String?> _fetchHtml(String url) async => (await _fetchPage(url)).html;
+
+  Future<
+      ({
+        String? html,
+        int? status,
+        String? retryAfter,
+        bool challengeBlocked,
+      })> _fetchPage(String url, {bool allowVisibleFallback = true}) async {
+    final cached = ChallengeHtmlCache.get(url);
+    if (cached != null) {
+      _logger.debug('Using cached challenge HTML',
+          tag: 'WelibProvider', metadata: {'url': url});
+      return (
+        html: cached,
+        status: 200,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+
+    final noRedirect = Options(
+      validateStatus: (_) => true,
+      followRedirects: false,
+      maxRedirects: 0,
+    );
+    final hostKey = mirrorAuthorityForUrl(url);
+
+    final Response<String> response;
+    try {
+      response = await _dio.get<String>(url, options: noRedirect);
+    } catch (e) {
+      if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+        _breaker.recordFailure(
+          MirrorService.welib,
+          hostKey,
+          reason: e.toString(),
+        );
+      }
+      _logger.warning('WeLib request failed', tag: 'WelibProvider', error: e);
+      return (
+        html: null,
+        status: null,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+
+    final status = response.statusCode;
+    final body = response.data ?? '';
+    if (status == 429) {
+      final retryAfter = response.headers.value('retry-after');
+      _breaker.recordRateLimit(
+        MirrorService.welib,
+        retryAfterHeader: retryAfter,
+      );
+      return (
+        html: null,
+        status: status,
+        retryAfter: retryAfter,
+        challengeBlocked: false,
+      );
+    }
+    if (status == 517) {
+      _breaker.recordFailure(
+        MirrorService.welib,
+        hostKey,
+        reason: 'HTTP 517',
+      );
+      return (
+        html: null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+    if (!_isChallengeResponse(response, body)) {
+      final ok = status != null && status >= 200 && status < 300;
+      return (
+        html: ok ? body : null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+
+    if (!WebviewChallengeSolver.isSupported) {
+      _logger.warning('WeLib requires captcha/Cloudflare and no solver is available',
+          tag: 'WelibProvider', metadata: {'url': url});
+      return (
+        html: null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: true,
+      );
+    }
+    final html = await WebviewChallengeSolver.fetchHtmlAfterChallenge(
+      url,
+      allowVisibleFallback: allowVisibleFallback,
+    );
+    final usable = WebviewChallengeSolver.isUsableHtml(html);
+    return (
+      html: usable ? html : null,
+      status: status,
+      retryAfter: null,
+      challengeBlocked: !usable,
+    );
+  }
+
+  String _queryString(SearchQuery query) {
+    final params = <String, String>{'q': query.text};
+    if (query.page > 1) params['page'] = query.page.toString();
+    return '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
+  }
+
+  bool _isChallengeResponse(Response<String> response, String html) {
+    if (response.headers.value('cf-mitigated')?.toLowerCase() == 'challenge') {
+      return true;
+    }
+
+    final status = response.statusCode ?? 0;
+    final location = (response.headers.value('location') ?? '').toLowerCase();
+    if (status >= 300 &&
+        status < 400 &&
+        (location.contains('/verify_captcha') || location.contains('captcha'))) {
+      return true;
+    }
+
+    if (response.realUri.path.toLowerCase().contains('/verify_captcha')) {
+      return true;
+    }
+
+    final lower = html.toLowerCase();
+    if (lower.isEmpty) return false;
+    if (lower.contains('verify you are human') ||
+        lower.contains('/verify_captcha')) {
+      return true;
+    }
+    if (status != 403 && status != 429 && status != 503) return false;
+
+    const markers = [
+      'just a moment',
+      'attention required',
+      'challenges.cloudflare.com',
+      'cf-browser-verification',
+    ];
+    return markers.any(lower.contains);
+  }
+
+  /// Parses WeLib `.book-card` search result items.
+  List<BookData> parseResults(String html, String baseUrl) {
+    final document = html_parser.parse(html);
+    final books = <BookData>[];
+
+    for (final card in document.querySelectorAll('.book-card')) {
+      final link = card.querySelector('a[href^="/md5/"]');
+      final href = link?.attributes['href'];
+      if (href == null || href.isEmpty) continue;
+
+      final img = card.querySelector('img');
+      final title = _firstNonEmpty([
+        link?.querySelector('h2')?.text,
+        link?.text,
+        img?.attributes['data-title'],
+      ]);
+      if (title == null) continue;
+
+      final author = _firstNonEmpty([
+        card.querySelector('a[href^="/search?q="]')?.text,
+        img?.attributes['data-author'],
+      ]);
+
+      final metadata = card
+              .querySelector('div.overflow-x-auto.whitespace-nowrap')
+              ?.children
+              .where((element) => element.localName == 'span')
+              .map((element) =>
+                  element.text.replaceFirst(RegExp(r'^\s*·\s*'), '').trim())
+              .where((value) => value.isNotEmpty)
+              .toList() ??
+          const <String>[];
+      final language = metadata
+          .skip(1)
+          .map(bookLanguageName)
+          .whereType<String>()
+          .firstOrNull;
+      final info = [
+        if (language != null) language,
+        if (metadata.isNotEmpty) metadata.first.toUpperCase(),
+        ...metadata.skip(1).where((value) => bookLanguageName(value) == null),
+      ].join(', ');
+
+      books.add(BookData(
+        title: title,
+        author: author,
+        thumbnail: img?.attributes['data-src'] ?? img?.attributes['src'],
+        link: href.startsWith('http') ? href : '$baseUrl$href',
+        md5: _bookIdFromHref(href) ?? href,
+        publisher: null,
+        info: info.isEmpty ? null : info,
+      ));
+    }
+    return books;
+  }
+
+  String? _firstNonEmpty(List<String?> values) {
+    for (final value in values) {
+      final trimmed = value?.trim() ?? '';
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return null;
+  }
+
+  String? _bookIdFromHref(String href) =>
+      RegExp(r'/md5/([0-9a-fA-F]{32})').firstMatch(href)?.group(1);
+
+  Future<BookInfoData?> bookInfo(String url) async {
+    final mirrors = _mirrors ?? await _resolveMirrors();
+    final id = _bookIdFromHref(url);
+    if (id == null) return null;
+
+    for (final mirror in mirrors) {
+      try {
+        final pageUrl = '$mirror/md5/$id';
+        final html = await _fetchHtml(pageUrl);
+        if (html == null) continue;
+        final data = parseBookPage(html, mirror, pageUrl);
+        if (data != null) return data;
+      } catch (e) {
+        _logger.warning('WeLib book page failed, trying next mirror',
+            tag: 'WelibProvider', error: e, metadata: {'mirror': mirror});
+      }
+    }
+    return null;
+  }
+
+  BookInfoData? parseBookPage(String html, String baseUrl, String pageUrl) {
+    final document = html_parser.parse(html);
+
+    final title = document.querySelector('h1')?.text.trim() ?? '';
+    if (title.isEmpty) return null;
+
+    final id = _bookIdFromHref(pageUrl) ?? title;
+
+    String? format;
+    String? size;
+    final pageTitle = document.querySelector('title')?.text ?? '';
+    final meta = RegExp(r'\(\s*([A-Za-z0-9]+)\s*,\s*([\d.]+\s*[KMGT]?B)\s*\)')
+        .firstMatch(pageTitle);
+    if (meta != null) {
+      format = meta.group(1);
+      size = meta.group(2);
+    }
+
+    final cover = document
+        .querySelector('meta[property="og:image"]')
+        ?.attributes['content'];
+
+    final description = document
+        .querySelector('meta[name="description"]')
+        ?.attributes['content'];
+    final author =
+        description != null && description.contains('Downloaded from')
+            ? description.split('Downloaded from').first.trim()
+            : null;
+
+    String? language;
+    String? publisher;
+    for (final row in document.querySelectorAll('div')) {
+      final text = row.text;
+      if (text.length > 200) continue;
+      final lower = text.toLowerCase();
+      if (lower.startsWith('language') && language == null) {
+        language = text
+            .replaceFirst(RegExp(r'^language', caseSensitive: false), '')
+            .trim();
+      }
+      if (lower.startsWith('publisher') && publisher == null) {
+        publisher = text
+            .replaceFirst(RegExp(r'^publisher', caseSensitive: false), '')
+            .trim();
+      }
+    }
+
+    final slowDownload = document
+            .querySelector('a[href^="/slow_download/"]')
+            ?.attributes['href'] ??
+        '/slow_download/$id/0/0';
+
+    final info = [
+      language,
+      format,
+      size,
+    ].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+
+    return BookInfoData(
+      title: title,
+      author: (author == null || author.isEmpty) ? 'Unknown' : author,
+      thumbnail: cover,
+      publisher: publisher,
+      info: info.isEmpty ? null : info,
+      link: pageUrl,
+      md5: id,
+      format: format?.toLowerCase() ?? 'epub',
+      description: null,
+      mirror: slowDownload.startsWith('http')
+          ? slowDownload
+          : '$baseUrl$slowDownload',
+      isFastDownload: false,
+    );
+  }
+
+  Future<WelibDownload> resolveDownload(String pageUrl) async {
+    final page = await _fetchPage(pageUrl);
+    if (page.html == null) {
+      if (page.status == 429) {
+        return const WelibDownload(
+          refusal: 'WeLib is rate-limiting downloads right now. '
+              'Wait a few minutes and try again.',
+        );
+      }
+      if (page.challengeBlocked || page.status == 403 || page.status == 503) {
+        return const WelibDownload(
+          refusal: 'WeLib did not let this client through its bot check. '
+              'Try again, or open the book in the app browser.',
+        );
+      }
+      return const WelibDownload();
+    }
+
+    final md5 = RegExp(r'/slow_download/([0-9a-fA-F]{32})')
+        .firstMatch(pageUrl)
+        ?.group(1);
+    final origin = Uri.tryParse(pageUrl)?.origin ?? '';
+    final document = html_parser.parse(page.html!);
+
+    final partnerHref = document
+        .querySelector('a.js-partner-download-link[href]')
+        ?.attributes['href'];
+    if (partnerHref != null && partnerHref.isNotEmpty) {
+      return WelibDownload(
+        url: partnerHref.startsWith('http')
+            ? partnerHref
+            : '$origin$partnerHref',
+      );
+    }
+
+    for (final a in document.querySelectorAll('a[href]')) {
+      final href = a.attributes['href'] ?? '';
+      if (_isBookDownloadLink(href, md5)) {
+        return WelibDownload(
+          url: href.startsWith('http') ? href : '$origin$href',
+        );
+      }
+    }
+    return const WelibDownload();
+  }
+
+  bool _isBookDownloadLink(String href, String? md5) {
+    final lower = href.toLowerCase();
+    if (RegExp(r'\.(epub|pdf|mobi|azw3?|fb2|djvu|cbr|cbz|zip)(\?|$)')
+        .hasMatch(lower)) {
+      return true;
+    }
+    if (md5 == null || !href.contains(md5)) return false;
+    return lower.contains('/fast_download/') ||
+        lower.contains('/auto_download/');
+  }
+}
+
 /// Fan-out search across the enabled providers, merging and de-duplicating
 /// results. One provider failing never takes the rest down.
 class SearchManager {
+  /// Default enabled sources for fresh installs: WeLib (captcha-gated) and
+  /// Yabook (cloud-drive login) default OFF so normal direct searches stay fast.
+  static const Set<SearchProviderId> defaultEnabledProviders = {
+    SearchProviderId.zlibrary,
+    SearchProviderId.libgen,
+    SearchProviderId.haodoo,
+    SearchProviderId.kgbook,
+    SearchProviderId.ixdzs8,
+  };
+
   SearchManager({
     MyLibraryDb? database,
     List<SearchProvider>? providers,
@@ -1521,11 +2457,13 @@ class SearchManager {
   })  : _database = database ?? MyLibraryDb.instance,
         _providers = providers ??
             [
-              LibgenProvider(),
               ZlibraryProvider(),
+              LibgenProvider(),
               HaodooProvider(),
               KgbookProvider(),
-              AnnasArchiveProvider(),
+              Ixdzs8Provider(),
+              WelibProvider(),
+              YabookProvider(),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -1541,16 +2479,18 @@ class SearchManager {
         return MirrorService.libgen;
       case SearchProviderId.zlibrary:
         return MirrorService.zlibrary;
-      case SearchProviderId.annasArchive:
-        return MirrorService.annasArchive;
+      case SearchProviderId.welib:
+        return MirrorService.welib;
       case SearchProviderId.haodoo:
       case SearchProviderId.kgbook:
+      case SearchProviderId.ixdzs8:
+      case SearchProviderId.yabook:
         return null;
     }
   }
 
-  /// Which providers the user enabled in settings. Defaults to all active
-  /// catalogs (excluding legacy removed entries if persisted).
+  /// Which providers the user enabled in settings. Defaults to
+  /// [defaultEnabledProviders] (WeLib defaults off).
   Future<Set<SearchProviderId>> enabledProviders() async {
     try {
       final stored = await _database.getPreference(_providerPrefsKey);
@@ -1560,11 +2500,11 @@ class SearchManager {
               SearchProviderId.values.where((v) => v.name == id).firstOrNull)
           .whereType<SearchProviderId>()
           .toSet();
-      return resolved.isEmpty && ids.contains('welib')
-          ? SearchProviderId.values.toSet()
+      return resolved.isEmpty && ids.contains('annasArchive')
+          ? Set<SearchProviderId>.from(defaultEnabledProviders)
           : resolved;
     } catch (_) {
-      return SearchProviderId.values.toSet();
+      return Set<SearchProviderId>.from(defaultEnabledProviders);
     }
   }
 
@@ -1579,14 +2519,6 @@ class SearchManager {
     }
     await _database.savePreference(
         _providerPrefsKey, current.map((p) => p.name).join(','));
-  }
-
-  /// Turns every search provider back on. Used by the upgrade flow so
-  /// a new release's providers are not silently disabled by an old
-  /// install's saved toggles.
-  Future<void> enableAllProviders() async {
-    await _database.savePreference(_providerPrefsKey,
-        SearchProviderId.values.map((p) => p.name).join(','));
   }
 
   /// Concurrent streaming fan-out across enabled providers.
@@ -1710,6 +2642,53 @@ class SearchManager {
           return;
         }
 
+        if (primary.books.isEmpty && provider is WelibProvider) {
+          if (provider.lastSearchBlocked) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.challengeRequired,
+              blockedUrl: provider.lastBlockedUrl,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+          if (provider.lastSearchFailed) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.failed,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+        }
+        if (primary.books.isEmpty && provider is Ixdzs8Provider) {
+          if (provider.lastSearchBlocked) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.challengeRequired,
+              blockedUrl: provider.lastBlockedUrl,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+          if (provider.lastSearchFailed) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.failed,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+        }
+
         if (primary.books.isNotEmpty) {
           rawBooks.addAll(primary.books);
           resultSources.add(provider.displayName);
@@ -1727,7 +2706,9 @@ class SearchManager {
         // both scripts natively and KGbook normalizes to Simplified Chinese.
         final service = _serviceForProvider(provider.id);
         final handlesScriptsNatively = provider.id == SearchProviderId.haodoo ||
-            provider.id == SearchProviderId.kgbook;
+            provider.id == SearchProviderId.kgbook ||
+            provider.id == SearchProviderId.ixdzs8 ||
+            provider.id == SearchProviderId.yabook;
         if (altQueryText != null &&
             !handlesScriptsNatively &&
             (service == null || !_breaker.isProviderRateLimited(service))) {

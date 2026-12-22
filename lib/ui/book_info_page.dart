@@ -1,5 +1,6 @@
 // Flutter imports:
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,19 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/annas_archieve.dart';
+import 'package:openlib/core/book_models.dart';
+import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
-import 'package:openlib/services/share_book.dart';
 import 'package:openlib/state/state.dart'
     show
         activeDownloadsProvider,
         bookInfoProvider,
         checkIdExists,
-        donationKeyProvider,
         downloadManagerProvider,
         einkModeProvider,
         getBookByIdProvider,
@@ -47,22 +48,28 @@ class BookInfoPage extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
+        scrolledUnderElevation: 0,
         actions: [
           bookInfo.maybeWhen(
             data: (data) {
-              return IconButton(
+              final siteUrl = openInSiteUrl(link: data.link);
+              if (siteUrl == null) return const SizedBox.shrink();
+              final l10n = AppLocalizations.of(context);
+              return TextButton.icon(
+                key: const Key('copy-book-link-button'),
                 icon: Icon(
-                  Icons.share_outlined,
-                  color: einkMode ? Colors.black : scheme.onSurface,
+                  Icons.link_rounded,
+                  size: 18,
+                  color: einkMode ? Colors.black : scheme.primary,
                 ),
+                label: Text(l10n.copyLink),
                 onPressed: () async {
-                  final outcome = await shareBook(
-                      data.title, data.link, data.thumbnail ?? '',
-                      format: data.format);
-                  if (context.mounted && outcome == ShareOutcome.pathCopied) {
+                  await Clipboard.setData(ClipboardData(text: siteUrl));
+                  if (context.mounted) {
                     showSnackBar(
-                        context: context,
-                        message: AppLocalizations.of(context).copiedBookLink);
+                      context: context,
+                      message: l10n.copiedBookLink,
+                    );
                   }
                 },
               );
@@ -208,27 +215,30 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         }
       }
 
-      final donationKey = isDirectLink ? '' : ref.read(donationKeyProvider);
-      var donationFastLink = false;
-      if (donationKey.isNotEmpty && !isFastDownload) {
+      final isWelib = isWelibUrl(downloadUrl);
+      final welibPageUrl = isWelib ? downloadUrl : null;
+      String? welibRefusal;
+      if (welibPageUrl != null && !isDirectLink) {
         try {
-          final annasArchive = AnnasArchieve();
-          final fastLink = await annasArchive.getFastDownloadUrl(
-              widget.data.md5, donationKey);
-          if (fastLink != null) {
-            downloadUrl = fastLink;
+          final resolved =
+              await WelibProvider().resolveDownload(welibPageUrl);
+          if (resolved.url != null) {
+            downloadUrl = resolved.url;
+            isDirectLink = true;
             isFastDownload = true;
-            donationFastLink = true;
+          } else {
+            welibRefusal = resolved.refusal ??
+                'WeLib did not offer a download link for this book.';
           }
         } catch (e) {
-          // Fallback to normal mirror
+          welibRefusal = 'Could not read the WeLib download page.';
         }
       }
 
       final target = chooseDownloadTarget(
         url: downloadUrl,
-        fast: isDirectLink || donationFastLink,
-        refusal: zlibRefusal,
+        fast: isDirectLink,
+        refusal: zlibRefusal ?? welibRefusal,
       );
       downloadUrl = target.url;
 
@@ -299,7 +309,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             linkRefresher: isZlib
                 ? (pageUrl) async =>
                     (await ZlibraryProvider().resolveBookDownload(pageUrl)).url
-                : null,
+                : welibPageUrl != null
+                    ? (_) async =>
+                        (await WelibProvider().resolveDownload(welibPageUrl))
+                            .url
+                    : null,
           );
 
           final started = await downloadManager.addDownloadWithMirrorUrl(
@@ -437,6 +451,38 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
               ref.refresh(getBookByIdProvider(widget.data.md5));
             },
           );
+        } else if (isYabookUrl(widget.data.link)) {
+          return SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton.icon(
+              key: const Key('yabook-open-web-button'),
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () async {
+                final opened =
+                    await AndroidPlatformBridge.openUrl(widget.data.link);
+                if (!opened && context.mounted) {
+                  await Clipboard.setData(
+                    ClipboardData(text: widget.data.link),
+                  );
+                  if (context.mounted) {
+                    showSnackBar(
+                      context: context,
+                      message: l10n.copiedBookLink,
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(
+                l10n.openYabookWebDownload,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          );
         } else {
           final showManualButton = ref.watch(showManualDownloadButtonProvider);
           final activeTask = _findActiveTask(activeDownloads);
@@ -458,33 +504,72 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             buttonLabel = l10n.addToMyLibrary;
           }
 
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: isBusy ? null : _handlePrimaryDownload,
-                  icon: (isBusy && !noMotion)
-                      ? SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: einkMode ? Colors.black : scheme.onPrimary,
-                          ),
-                        )
-                      : const Icon(Icons.download_rounded, size: 18),
-                  label: Text(buttonLabel),
-                ),
-                if (showManualButton)
-                  FilledButton.tonalIcon(
-                    onPressed: isBusy ? null : _handleManualDownload,
-                    icon: const Icon(Icons.open_in_browser_outlined, size: 18),
-                    label: Text(l10n.manualDownload),
+          final downloadIcon = (isBusy && !noMotion)
+              ? SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: einkMode ? Colors.black : scheme.onPrimary,
                   ),
+                )
+              : const Icon(Icons.download_rounded, size: 18);
+
+          if (showManualButton) {
+            return Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: isBusy ? null : _handleManualDownload,
+                      child: Text(
+                        l10n.manualDownload,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: isBusy ? null : _handlePrimaryDownload,
+                      icon: downloadIcon,
+                      label: Text(
+                        buttonLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
               ],
+            );
+          }
+
+          return SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+              ),
+              onPressed: isBusy ? null : _handlePrimaryDownload,
+              icon: downloadIcon,
+              label: Text(
+                buttonLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
         }

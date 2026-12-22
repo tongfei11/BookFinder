@@ -6,12 +6,11 @@ import 'package:flutter/material.dart';
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/core/book_models.dart' show BookData;
 import 'package:openlib/l10n/app_localizations.dart';
-import 'package:openlib/services/annas_archieve.dart' show BookData;
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/search_manager.dart';
@@ -20,7 +19,6 @@ import 'package:openlib/ui/book_info_page.dart';
 import 'package:openlib/ui/challenge_solver_page.dart';
 import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/error_widget.dart';
-import 'package:openlib/ui/components/page_title_widget.dart';
 
 extension StringExtension on String {
   String get capitalizeFirst {
@@ -29,56 +27,74 @@ extension StringExtension on String {
   }
 }
 
-/// Search results with pagination: the first page loads with the page,
-/// and scrolling near the bottom quietly fetches the next one and
-/// appends it.
-class ResultPage extends StatefulWidget {
+/// Maps a [BookData] item back to its [SearchProviderId] for instant
+/// client-side source tab filtering.
+SearchProviderId? providerIdForBook(BookData book) {
+  final source = (book.source ?? '').trim().toLowerCase();
+  if (source == 'z-library' || source == 'zlibrary') {
+    return SearchProviderId.zlibrary;
+  }
+  if (source == 'library genesis' || source == 'libgen') {
+    return SearchProviderId.libgen;
+  }
+  if (source == '好读网' || source == 'haodoo') {
+    return SearchProviderId.haodoo;
+  }
+  if (source == '苦瓜书盘' || source == 'kgbook') {
+    return SearchProviderId.kgbook;
+  }
+  if (source == '爱下电子书' || source == 'ixdzs8') {
+    return SearchProviderId.ixdzs8;
+  }
+  if (source == '雅书' || source == 'yabook') {
+    return SearchProviderId.yabook;
+  }
+  if (source == 'welib') {
+    return SearchProviderId.welib;
+  }
+
+  final lowerLink = book.link.toLowerCase();
+  if (lowerLink.contains('haodoo.net')) return SearchProviderId.haodoo;
+  if (lowerLink.contains('kgbook.com')) return SearchProviderId.kgbook;
+  if (lowerLink.contains('ixdzs8.com')) return SearchProviderId.ixdzs8;
+  if (lowerLink.contains('yabook.blog') || lowerLink.contains('yabook.org')) {
+    return SearchProviderId.yabook;
+  }
+  if (lowerLink.contains('welib') || lowerLink.contains('/md5/')) {
+    return SearchProviderId.welib;
+  }
+  if (lowerLink.contains('ads.php?md5=')) return SearchProviderId.libgen;
+  if (lowerLink.contains('/book/')) return SearchProviderId.zlibrary;
+  return null;
+}
+
+/// Search results with clickable source filter chips (`全部` + each site) and
+/// automatic pagination / E-Ink paging.
+class ResultPage extends ConsumerStatefulWidget {
   const ResultPage({
     super.key,
     required this.searchQuery,
     this.initialSource,
   });
+
   final String searchQuery;
   final SearchProviderId? initialSource;
 
   @override
-  State<ResultPage> createState() => _SourceSelectionState();
+  ConsumerState<ResultPage> createState() => _ResultPageState();
 }
 
-class _SourceSelectionState extends State<ResultPage> {
-  late SearchProviderId? _source = widget.initialSource;
-
-  @override
-  Widget build(BuildContext context) => _SourceResultPage(
-        key: ValueKey((widget.searchQuery, _source)),
-        searchQuery: widget.searchQuery,
-        source: _source,
-        onSourceChanged: (source) => setState(() => _source = source),
-      );
-}
-
-class _SourceResultPage extends ConsumerStatefulWidget {
-  const _SourceResultPage({
-    super.key,
-    required this.searchQuery,
-    required this.source,
-    required this.onSourceChanged,
-  });
-  final String searchQuery;
-  final SearchProviderId? source;
-  final ValueChanged<SearchProviderId?> onSourceChanged;
-
-  @override
-  ConsumerState<_SourceResultPage> createState() => _ResultPageState();
-}
-
-class _ResultPageState extends ConsumerState<_SourceResultPage> {
+class _ResultPageState extends ConsumerState<ResultPage> {
   final _scrollController = ScrollController();
+
+  late SearchProviderId? _querySource = widget.initialSource;
+  late SearchProviderId? _selectedTab = widget.initialSource;
   int _einkPageIndex = 0;
 
   final List<BookData> _pageOneBooks = [];
   final List<BookData> _extraPageBooks = [];
   SearchStreamUpdate? _latestStreamUpdate;
+  ProviderSubscription<AsyncValue<SearchStreamUpdate>>? _streamSub;
 
   List<BookData> get _allBooks => [..._pageOneBooks, ..._extraPageBooks];
 
@@ -88,13 +104,21 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   bool _paginationErrorDismissed = false;
   bool _reachedEnd = false;
 
+  app_state.SearchPageKey get _page1Key =>
+      app_state.SearchPageKey(widget.searchQuery, 1, source: _querySource);
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    ref.listenManual(
-      app_state.searchStreamProvider(
-          app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source)),
+    _subscribeToStream();
+  }
+
+  void _subscribeToStream() {
+    _streamSub?.close();
+    final key = _page1Key;
+    _streamSub = ref.listenManual(
+      app_state.searchStreamProvider(key),
       (previous, next) {
         final update = next.valueOrNull;
         if (update != null && mounted) {
@@ -118,8 +142,95 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
 
   @override
   void dispose() {
+    _streamSub?.close();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  static const _canonicalSources = [
+    SearchProviderId.zlibrary,
+    SearchProviderId.libgen,
+    SearchProviderId.haodoo,
+    SearchProviderId.kgbook,
+    SearchProviderId.ixdzs8,
+    SearchProviderId.welib,
+    SearchProviderId.yabook,
+  ];
+
+  static String _shortSourceLabel(SearchProviderId id) {
+    switch (id) {
+      case SearchProviderId.zlibrary:
+        return 'Z-Library';
+      case SearchProviderId.libgen:
+        return 'LibGen';
+      case SearchProviderId.haodoo:
+        return '好读网';
+      case SearchProviderId.kgbook:
+        return '苦瓜书盘';
+      case SearchProviderId.ixdzs8:
+        return '爱下电子书';
+      case SearchProviderId.welib:
+        return 'WeLib';
+      case SearchProviderId.yabook:
+        return '雅书';
+    }
+  }
+
+  List<BookData> _filteredBooks(SearchProviderId? tab) {
+    if (tab == null) return _allBooks;
+    return [
+      for (final b in _allBooks)
+        if (providerIdForBook(b) == tab) b,
+    ];
+  }
+
+  void _switchQuerySource(SearchProviderId? nextQuerySource,
+      SearchProviderId? nextSelectedTab) {
+    setState(() {
+      _querySource = nextQuerySource;
+      _selectedTab = nextSelectedTab;
+      _pageOneBooks.clear();
+      _extraPageBooks.clear();
+      _latestStreamUpdate = null;
+      _loadedPages = 0;
+      _einkPageIndex = 0;
+      _reachedEnd = false;
+      _paginationError = null;
+      _paginationErrorDismissed = false;
+    });
+    _subscribeToStream();
+  }
+
+  void _onAllTabTapped() {
+    if (_querySource != null) {
+      _switchQuerySource(null, null);
+    } else if (_selectedTab != null) {
+      setState(() {
+        _selectedTab = null;
+        _einkPageIndex = 0;
+      });
+    }
+  }
+
+  void _onProviderTabTapped(
+    SearchProviderId id,
+    ProviderSearchStatus? status,
+  ) {
+    final blockedUrl = status?.blockedUrl;
+    if (status?.phase == ProviderSearchPhase.challengeRequired &&
+        blockedUrl != null &&
+        blockedUrl.isNotEmpty) {
+      _openManualChallenge(blockedUrl);
+      return;
+    }
+    if (_querySource != null && _querySource != id) {
+      _switchQuerySource(id, id);
+      return;
+    }
+    setState(() {
+      _selectedTab = id;
+      _einkPageIndex = 0;
+    });
   }
 
   void _goEinkPrevPage() {
@@ -128,7 +239,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     }
   }
 
-  Future<void> _goEinkNextPage(int totalPages) async {
+  Future<void> _goEinkNextPage(int totalPages, List<BookData> visible) async {
     if (_einkPageIndex + 1 < totalPages) {
       setState(() => _einkPageIndex += 1);
       return;
@@ -136,9 +247,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     if (!_fetchingNextPage &&
         !_reachedEnd &&
         (_latestStreamUpdate?.isComplete ?? true)) {
-      final prevCount = _allBooks.length;
+      final prevCount = visible.length;
       await _loadNextPage();
-      if (mounted && _allBooks.length > prevCount) {
+      if (mounted && _filteredBooks(_selectedTab).length > prevCount) {
         setState(() => _einkPageIndex += 1);
       }
     }
@@ -165,10 +276,11 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     });
 
     final page = _loadedPages + 1;
+    final fetchSource = _selectedTab ?? _querySource;
     try {
       final nextPage = await ref.read(app_state
           .searchProvider(app_state.SearchPageKey(widget.searchQuery, page,
-              source: widget.source))
+              source: fetchSource))
           .future);
 
       if (!mounted) return;
@@ -202,7 +314,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     ref.invalidate(app_state.searchProvider(app_state.SearchPageKey(
       widget.searchQuery,
       _loadedPages + 1,
-      source: widget.source,
+      source: _selectedTab ?? _querySource,
     )));
     _loadNextPage();
   }
@@ -220,10 +332,7 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     });
   }
 
-  Future<void> _openManualChallenge(
-    String url,
-    app_state.SearchPageKey page1Key,
-  ) async {
+  Future<void> _openManualChallenge(String url) async {
     final solved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -231,12 +340,13 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
       ),
     );
     if (solved == true && mounted) {
+      final key = _page1Key;
       _resetSearchResults();
-      ref.invalidate(app_state.searchStreamProvider(page1Key));
+      ref.invalidate(app_state.searchStreamProvider(key));
     }
   }
 
-  void _clearActiveFilters(app_state.SearchPageKey page1Key) {
+  void _clearActiveFilters() {
     ref.read(app_state.selectedTypeState.notifier).state = 'All';
     ref.read(app_state.selectedSortState.notifier).state = 'Most Relevant';
     ref.read(app_state.selectedFileTypeState.notifier).state = 'All';
@@ -249,8 +359,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     MyLibraryDb.instance.savePreference('filterFileType', 'All');
     MyLibraryDb.instance.savePreference('filterLanguage', 'All');
     MyLibraryDb.instance.savePreference('filterYear', 'All');
+    final key = _page1Key;
     _resetSearchResults();
-    ref.invalidate(app_state.searchStreamProvider(page1Key));
+    ref.invalidate(app_state.searchStreamProvider(key));
   }
 
   String _activeFiltersSummary(AppLocalizations l10n) {
@@ -272,444 +383,478 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
     return parts.join(' · ');
   }
 
-  Widget _buildProviderStatusChips(
+  List<SearchProviderId> _tabsToShow(SearchStreamUpdate? update) {
+    final enabled = ref.watch(app_state.searchProviderToggles).valueOrNull ??
+        SearchManager.defaultEnabledProviders;
+    final included = <SearchProviderId>{...enabled};
+    if (update != null) {
+      for (final id in _canonicalSources) {
+        if (update.providerStatuses.containsKey(id.name)) {
+          included.add(id);
+        }
+      }
+    }
+    if (widget.initialSource != null) {
+      included.add(widget.initialSource!);
+    }
+    if (_querySource != null) {
+      included.add(_querySource!);
+    }
+    return [for (final id in _canonicalSources) if (included.contains(id)) id];
+  }
+
+  Widget _buildSourceTabsStrip(
     BuildContext context,
     AppLocalizations l10n,
-    SearchStreamUpdate? update,
-    app_state.SearchPageKey page1Key, {
-    bool einkMode = false,
+    SearchStreamUpdate? update, {
+    required bool einkMode,
   }) {
-    if (update == null || update.providerStatuses.isEmpty) {
-      return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final tabs = _tabsToShow(update);
+    final totalCount = _allBooks.length;
+    final allLabel = totalCount > 0
+        ? '${l10n.allSourcesTab} · $totalCount'
+        : l10n.allSourcesTab;
+
+    final chips = <Widget>[
+      ChoiceChip(
+        key: const Key('source-tab-all'),
+        label: Text(allLabel),
+        selected: _selectedTab == null,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) => _onAllTabTapped(),
+      ),
+      for (final id in tabs)
+        _buildProviderFilterChip(
+          context,
+          l10n,
+          id,
+          update?.providerStatuses[id.name],
+          scheme: scheme,
+          einkMode: einkMode,
+        ),
+    ];
+
+    if (einkMode) {
+      return Padding(
+        key: const Key('result-source-tabs'),
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: chips,
+        ),
+      );
     }
+
+    return SizedBox(
+      key: const Key('result-source-tabs'),
+      height: 46,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+        itemCount: chips.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, index) => chips[index],
+      ),
+    );
+  }
+
+  Widget _buildProviderFilterChip(
+    BuildContext context,
+    AppLocalizations l10n,
+    SearchProviderId id,
+    ProviderSearchStatus? status, {
+    required ColorScheme scheme,
+    required bool einkMode,
+  }) {
+    final baseName = _shortSourceLabel(id);
+    final localCount = _filteredBooks(id).length;
+    final isSelected = _selectedTab == id;
+
+    String label = baseName;
+    Widget? avatar;
+
+    if (status != null) {
+      switch (status.phase) {
+        case ProviderSearchPhase.idle:
+        case ProviderSearchPhase.searching:
+          label = '$baseName · ${l10n.providerStatusSearching}';
+          break;
+        case ProviderSearchPhase.completed:
+          final displayCount = localCount > 0 ? localCount : status.resultCount;
+          label = '$baseName · $displayCount';
+          break;
+        case ProviderSearchPhase.challengeRequired:
+          label = '$baseName · ${l10n.providerStatusChallenge}';
+          avatar = Icon(
+            Icons.verified_user_outlined,
+            size: 15,
+            color: einkMode ? Colors.black : Colors.deepOrange,
+          );
+          break;
+        case ProviderSearchPhase.rateLimited:
+          final sec = status.retryAfter?.inSeconds ?? 60;
+          label = '$baseName · ${sec}s';
+          avatar = Icon(
+            Icons.hourglass_bottom,
+            size: 15,
+            color: einkMode ? Colors.black : Colors.amber.shade800,
+          );
+          break;
+        case ProviderSearchPhase.failed:
+          label = '$baseName · ${l10n.providerStatusFailed}';
+          avatar = Icon(
+            Icons.error_outline,
+            size: 15,
+            color: einkMode ? Colors.black : scheme.error,
+          );
+          break;
+      }
+    } else if (localCount > 0) {
+      label = '$baseName · $localCount';
+    }
+
+    return ChoiceChip(
+      key: Key('source-tab-${id.name}'),
+      avatar: avatar,
+      label: Text(label),
+      selected: isSelected,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => _onProviderTabTapped(id, status),
+    );
+  }
+
+  Widget _buildActiveFiltersBar(
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    String filtersSummary, {
+    required bool einkMode,
+  }) {
+    if (filtersSummary.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      child: Row(
         children: [
-          for (final status in update.providerStatuses.values)
-            _providerChip(
-              context,
-              l10n,
-              status,
-              page1Key,
-              einkMode: einkMode,
+          Expanded(
+            child: Text(
+              l10n.activeFiltersBar(filtersSummary),
+              style: TextStyle(
+                fontSize: 12,
+                color: einkMode ? Colors.black : scheme.onSurfaceVariant,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
+          ),
+          TextButton(
+            onPressed: _clearActiveFilters,
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            child: Text(l10n.clearFilters),
+          ),
         ],
       ),
     );
   }
 
-  Widget _providerChip(
-    BuildContext context,
+  Widget _buildEmptySelectedSource(
     AppLocalizations l10n,
-    ProviderSearchStatus status,
-    app_state.SearchPageKey page1Key, {
-    bool einkMode = false,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final (IconData icon, Color color, String label) = switch (status.phase) {
-      ProviderSearchPhase.idle || ProviderSearchPhase.searching => (
-          Icons.sync,
-          einkMode ? Colors.black : scheme.primary,
-          '${status.displayName} · ${l10n.providerStatusSearching}',
-        ),
-      ProviderSearchPhase.completed => (
-          Icons.check_circle_outline,
-          einkMode ? Colors.black : Colors.green.shade700,
-          '${status.displayName} · ${l10n.providerStatusResults(status.resultCount)}',
-        ),
-      ProviderSearchPhase.failed => (
-          Icons.error_outline,
-          einkMode ? Colors.black : scheme.error,
-          '${status.displayName} · ${l10n.providerStatusFailed}',
-        ),
-      ProviderSearchPhase.rateLimited => (
-          Icons.hourglass_bottom,
-          einkMode ? Colors.black : Colors.amber.shade800,
-          '${status.displayName} · ${l10n.providerStatusRateLimited(status.retryAfter?.inSeconds ?? 60)}',
-        ),
-      ProviderSearchPhase.challengeRequired => (
-          Icons.verified_user_outlined,
-          einkMode ? Colors.black : Colors.deepOrange,
-          '${status.displayName} · ${l10n.providerStatusChallenge}',
-        ),
-    };
-
-    final radius = BorderRadius.circular(einkMode ? 4 : 10);
-    final blockedUrl = status.blockedUrl;
-    final canSolveManually =
-        status.phase == ProviderSearchPhase.challengeRequired &&
-            blockedUrl != null &&
-            blockedUrl.isNotEmpty;
-
-    final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: einkMode ? Colors.white : color.withValues(alpha: 0.1),
-        borderRadius: radius,
-        border: Border.all(
-          color: einkMode ? Colors.black : color.withValues(alpha: 0.35),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
+    ThemeData theme,
+    SearchProviderId selectedId,
+  ) {
+    final name = _shortSourceLabel(selectedId);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.noResultsInSource(name),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-          if (canSolveManually) ...[
-            const SizedBox(width: 4),
-            Icon(Icons.open_in_new, size: 12, color: color),
+            const SizedBox(height: 12),
+            FilledButton.tonal(
+              onPressed: _onAllTabTapped,
+              child: Text(l10n.showAllResults),
+            ),
           ],
-        ],
-      ),
-    );
-
-    if (!canSolveManually) return chip;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: () => _openManualChallenge(blockedUrl, page1Key),
-        child: chip,
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final page1Key =
-        app_state.SearchPageKey(widget.searchQuery, 1, source: widget.source);
+    final page1Key = _page1Key;
     final firstPageStream = ref.watch(app_state.searchStreamProvider(page1Key));
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final String capitalizedQuery = widget.searchQuery.capitalizeFirst;
+    final capitalizedQuery = widget.searchQuery.capitalizeFirst;
     final filtersSummary = _activeFiltersSummary(l10n);
-    final visibleBooks = _allBooks;
     final einkMode = ref.watch(app_state.einkModeProvider);
     final reduceAnimations = ref.watch(app_state.reduceAnimationsProvider);
     final hideCovers = ref.watch(app_state.einkHideCoversProvider);
     final fontScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final currentUpdate = firstPageStream.valueOrNull ?? _latestStreamUpdate;
+    final visibleBooks = _filteredBooks(_selectedTab);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.resultsFor(capitalizedQuery)),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(68),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: DropdownButtonFormField<SearchProviderId>(
-              key: const Key('search-source-selector'),
-              initialValue: widget.source,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l10n.searchSource,
-                isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              hint: Text(l10n.automaticSource),
-              items: [
-                DropdownMenuItem(value: null, child: Text(l10n.automaticSource)),
-                const DropdownMenuItem(
-                    value: SearchProviderId.annasArchive,
-                    child: Text("Anna's Archive")),
-                const DropdownMenuItem(
-                    value: SearchProviderId.libgen,
-                    child: Text('Library Genesis')),
-                const DropdownMenuItem(
-                    value: SearchProviderId.zlibrary,
-                    child: Text('Z-Library')),
-                const DropdownMenuItem(
-                    value: SearchProviderId.haodoo,
-                    child: Text('好读网')),
-                const DropdownMenuItem(
-                    value: SearchProviderId.kgbook,
-                    child: Text('苦瓜书盘')),
-              ],
-              onChanged: widget.onSourceChanged,
-            ),
-          ),
-        ),
       ),
-      body: firstPageStream.when(
-        data: (update) {
-          final isComplete = update.isComplete;
-          if (visibleBooks.isNotEmpty) {
-            if (einkMode) {
-              return _buildEinkPaginatedBody(
-                context: context,
-                l10n: l10n,
-                update: update,
-                isComplete: isComplete,
-                visibleBooks: visibleBooks,
-                filtersSummary: filtersSummary,
-                page1Key: page1Key,
-                hideCovers: hideCovers,
-                fontScale: fontScale,
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: CustomScrollView(
-                controller: _scrollController,
-                slivers: <Widget>[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(child: TitleText(l10n.results)),
-                              if (!isComplete && !reduceAnimations)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          if (update.resultSource.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                l10n.searchingOn(update.resultSource),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: scheme.onSurfaceVariant,
-                                ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSourceTabsStrip(
+            context,
+            l10n,
+            currentUpdate,
+            einkMode: einkMode,
+          ),
+          _buildActiveFiltersBar(
+            l10n,
+            scheme,
+            filtersSummary,
+            einkMode: einkMode,
+          ),
+          Expanded(
+            child: firstPageStream.when(
+              data: (update) {
+                final isComplete = update.isComplete;
+                if (visibleBooks.isNotEmpty) {
+                  if (einkMode) {
+                    return _buildEinkPaginatedBody(
+                      context: context,
+                      l10n: l10n,
+                      isComplete: isComplete,
+                      visibleBooks: visibleBooks,
+                      hideCovers: hideCovers,
+                      fontScale: fontScale,
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: CustomScrollView(
+                      controller: _scrollController,
+                      slivers: <Widget>[
+                        if (!isComplete && !reduceAnimations)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: LinearProgressIndicator(
+                                minHeight: 2,
+                                color: scheme.primary,
                               ),
                             ),
-                          if (filtersSummary.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      l10n.activeFiltersBar(filtersSummary),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: () =>
-                                        _clearActiveFilters(page1Key),
-                                    child: Text(l10n.clearFilters),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          _buildProviderStatusChips(
-                            context,
-                            l10n,
-                            _latestStreamUpdate ?? update,
-                            page1Key,
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SliverList.builder(
-                    itemCount: visibleBooks.length,
-                    itemBuilder: (context, index) {
-                      final i = visibleBooks[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10.0),
-                        child: BookInfoCard(
-                          title: i.title,
-                          author: i.author ?? "unknown",
-                          publisher: i.publisher ?? "unknown",
-                          thumbnail: i.thumbnail ?? '',
-                          info: i.info ?? '',
-                          link: i.link,
-                          md5: i.md5,
-                          source: i.source,
-                          onClick: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (BuildContext context) {
-                                  return BookInfoPage(url: i.link);
+                        SliverList.builder(
+                          itemCount: visibleBooks.length,
+                          itemBuilder: (context, index) {
+                            final i = visibleBooks[index];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10.0),
+                              child: BookInfoCard(
+                                title: i.title,
+                                author: i.author ?? 'unknown',
+                                publisher: i.publisher ?? 'unknown',
+                                thumbnail: i.thumbnail ?? '',
+                                info: i.info ?? '',
+                                link: i.link,
+                                md5: i.md5,
+                                source: i.source,
+                                onClick: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => BookInfoPage(url: i.link),
+                                    ),
+                                  );
                                 },
                               ),
                             );
                           },
                         ),
-                      );
-                    },
-                  ),
-                  if (_paginationError != null)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Column(
-                          children: [
-                            if (!_paginationErrorDismissed)
-                              Card(
-                                color: scheme.errorContainer,
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                                  child: Row(
-                                    key: const Key('pagination-error'),
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          (_paginationError is NetworkError
-                                                  ? _paginationError
-                                                      as NetworkError
-                                                  : NetworkError.fromException(
-                                                      _paginationError))
-                                              .userMessage,
-                                          style: TextStyle(
-                                            color: scheme.onErrorContainer,
-                                          ),
+                        if (_paginationError != null)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                children: [
+                                  if (!_paginationErrorDismissed)
+                                    Card(
+                                      color: scheme.errorContainer,
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                            12, 6, 4, 6),
+                                        child: Row(
+                                          key: const Key('pagination-error'),
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                (_paginationError
+                                                            is NetworkError
+                                                        ? _paginationError
+                                                            as NetworkError
+                                                        : NetworkError
+                                                            .fromException(
+                                                                _paginationError))
+                                                    .userMessage,
+                                                style: TextStyle(
+                                                  color:
+                                                      scheme.onErrorContainer,
+                                                ),
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: l10n.close,
+                                              icon: Icon(Icons.close_rounded,
+                                                  color:
+                                                      scheme.onErrorContainer),
+                                              onPressed: () => setState(() =>
+                                                  _paginationErrorDismissed =
+                                                      true),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      IconButton(
-                                        tooltip: l10n.close,
-                                        icon: Icon(Icons.close_rounded,
-                                            color: scheme.onErrorContainer),
-                                        onPressed: () => setState(() =>
-                                            _paginationErrorDismissed = true),
-                                      ),
-                                    ],
+                                    ),
+                                  TextButton(
+                                    onPressed: _retryNextPage,
+                                    child: Text(l10n.retry),
                                   ),
-                                ),
+                                ],
                               ),
-                            TextButton(
-                              onPressed: _retryNextPage,
-                              child: Text(l10n.retry),
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        if (_fetchingNextPage)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: reduceAnimations
+                                    ? Text(l10n.loading)
+                                    : SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: scheme.primary,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        if (!_fetchingNextPage &&
+                            !_reachedEnd &&
+                            _paginationError == null)
+                          const SliverToBoxAdapter(child: SizedBox(height: 54)),
+                      ],
                     ),
-                  if (_fetchingNextPage)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: reduceAnimations
-                              ? Text(l10n.loading)
-                              : SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: scheme.primary,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
-                  if (!_fetchingNextPage &&
-                      !_reachedEnd &&
-                      _paginationError == null)
-                    const SliverToBoxAdapter(child: SizedBox(height: 54)),
-                ],
-              ),
-            );
-          }
+                  );
+                }
 
-          if (!isComplete) {
-            return _buildLoadingState(
-              context,
-              l10n,
-              update,
-              filtersSummary,
-              page1Key,
-              einkMode: einkMode,
-              reduceAnimations: reduceAnimations,
-            );
-          }
+                if (_selectedTab != null && _allBooks.isNotEmpty) {
+                  final selectedStatus =
+                      update.providerStatuses[_selectedTab!.name];
+                  final stillSearching = !isComplete &&
+                      (selectedStatus == null ||
+                          selectedStatus.phase ==
+                              ProviderSearchPhase.searching);
+                  if (!stillSearching) {
+                    return _buildEmptySelectedSource(
+                      l10n,
+                      theme,
+                      _selectedTab!,
+                    );
+                  }
+                }
 
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 200,
-                    height: 200,
-                    child: SvgPicture.asset(
-                      'assets/no_results.svg',
-                      width: 200,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    l10n.noResultsFound,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: einkMode ? Colors.black : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (filtersSummary.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(l10n.activeFiltersBar(filtersSummary)),
-                    TextButton(
-                      onPressed: () => _clearActiveFilters(page1Key),
-                      child: Text(l10n.clearFilters),
-                    ),
-                  ],
-                  _buildProviderStatusChips(
+                if (!isComplete) {
+                  return _buildLoadingState(
                     context,
                     l10n,
-                    update,
-                    page1Key,
                     einkMode: einkMode,
+                    reduceAnimations: reduceAnimations,
+                  );
+                }
+
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: einkMode
+                                ? Colors.white
+                                : scheme.surfaceContainerHighest,
+                            border: einkMode
+                                ? Border.all(color: Colors.black, width: 1.5)
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.search_off_rounded,
+                            size: 42,
+                            color: einkMode
+                                ? Colors.black
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          l10n.noResultsFound,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: einkMode
+                                ? Colors.black
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (filtersSummary.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: _clearActiveFilters,
+                            child: Text(l10n.clearFilters),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
+                );
+              },
+              error: (error, stackTrace) {
+                return CustomErrorWidget(
+                  error: error,
+                  stackTrace: stackTrace,
+                  onRefresh: () {
+                    _resetSearchResults();
+                    // ignore: unused_result
+                    ref.refresh(app_state.searchStreamProvider(page1Key));
+                  },
+                );
+              },
+              loading: () => _buildLoadingState(
+                context,
+                l10n,
+                einkMode: einkMode,
+                reduceAnimations: reduceAnimations,
               ),
             ),
-          );
-        },
-        error: (error, stackTrace) {
-          return CustomErrorWidget(
-            error: error,
-            stackTrace: stackTrace,
-            onRefresh: () {
-              _resetSearchResults();
-              // ignore: unused_result
-              ref.refresh(app_state.searchStreamProvider(page1Key));
-            },
-          );
-        },
-        loading: () => _buildLoadingState(
-          context,
-          l10n,
-          _latestStreamUpdate,
-          filtersSummary,
-          page1Key,
-          einkMode: einkMode,
-          reduceAnimations: reduceAnimations,
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -717,21 +862,18 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
   Widget _buildEinkPaginatedBody({
     required BuildContext context,
     required AppLocalizations l10n,
-    required SearchStreamUpdate update,
     required bool isComplete,
     required List<BookData> visibleBooks,
-    required String filtersSummary,
-    required app_state.SearchPageKey page1Key,
     required bool hideCovers,
     required double fontScale,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const headerAndFooterReserve = 165.0;
+        const footerReserve = 76.0;
         final approxItemHeight =
-            (hideCovers ? 118.0 : 154.0) * fontScale.clamp(0.85, 1.5);
-        final usableHeight = (constraints.maxHeight - headerAndFooterReserve)
-            .clamp(130.0, 2400.0);
+            (hideCovers ? 114.0 : 152.0) * fontScale.clamp(0.85, 1.5);
+        final usableHeight =
+            (constraints.maxHeight - footerReserve).clamp(130.0, 2400.0);
         final itemsPerPage =
             math.max(1, (usableHeight / approxItemHeight).floor());
         final totalPages =
@@ -744,63 +886,10 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
             (!_reachedEnd && isComplete && !_fetchingNextPage);
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(child: TitleText(l10n.results)),
-                  if (!isComplete)
-                    Text(
-                      l10n.streamingSearching,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black,
-                      ),
-                    ),
-                ],
-              ),
-              if (update.resultSource.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    l10n.searchingOn(update.resultSource),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                    ),
-                  ),
-                ),
-              if (filtersSummary.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.activeFiltersBar(filtersSummary),
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.black),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _clearActiveFilters(page1Key),
-                        child: Text(l10n.clearFilters),
-                      ),
-                    ],
-                  ),
-                ),
-              _buildProviderStatusChips(
-                context,
-                l10n,
-                _latestStreamUpdate ?? update,
-                page1Key,
-                einkMode: true,
-              ),
-              const SizedBox(height: 8),
               Expanded(
                 child: SingleChildScrollView(
                   physics: const ClampingScrollPhysics(),
@@ -808,24 +897,26 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final i in pageBooks)
-                        BookInfoCard(
-                          title: i.title,
-                          author: i.author ?? 'unknown',
-                          publisher: i.publisher ?? 'unknown',
-                          thumbnail: i.thumbnail ?? '',
-                          info: i.info ?? '',
-                          link: i.link,
-                          md5: i.md5,
-                          source: i.source,
-                          onClick: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (BuildContext context) =>
-                                    BookInfoPage(url: i.link),
-                              ),
-                            );
-                          },
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: BookInfoCard(
+                            title: i.title,
+                            author: i.author ?? 'unknown',
+                            publisher: i.publisher ?? 'unknown',
+                            thumbnail: i.thumbnail ?? '',
+                            info: i.info ?? '',
+                            link: i.link,
+                            md5: i.md5,
+                            source: i.source,
+                            onClick: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => BookInfoPage(url: i.link),
+                                ),
+                              );
+                            },
+                          ),
                         ),
                     ],
                   ),
@@ -887,8 +978,9 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
                     ),
                     OutlinedButton(
                       key: const Key('eink-next-page'),
-                      onPressed:
-                          canGoNext ? () => _goEinkNextPage(totalPages) : null,
+                      onPressed: canGoNext
+                          ? () => _goEinkNextPage(totalPages, visibleBooks)
+                          : null,
                       child: Text(
                           _fetchingNextPage ? l10n.loading : l10n.einkNextPage),
                     ),
@@ -904,75 +996,28 @@ class _ResultPageState extends ConsumerState<_SourceResultPage> {
 
   Widget _buildLoadingState(
     BuildContext context,
-    AppLocalizations l10n,
-    SearchStreamUpdate? update,
-    String filtersSummary,
-    app_state.SearchPageKey page1Key, {
+    AppLocalizations l10n, {
     bool einkMode = false,
     bool reduceAnimations = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TitleText(l10n.results),
-              const SizedBox(height: 4),
-              Text(
-                l10n.streamingSearching,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: einkMode ? Colors.black : scheme.onSurfaceVariant,
-                ),
+    return Center(
+      child: (einkMode || reduceAnimations)
+          ? Text(
+              l10n.streamingSearching,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: einkMode ? Colors.black : null,
               ),
-              if (filtersSummary.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    l10n.activeFiltersBar(filtersSummary),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: einkMode ? Colors.black : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              _buildProviderStatusChips(
-                context,
-                l10n,
-                update,
-                page1Key,
-                einkMode: einkMode,
+            )
+          : SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(
+                color: scheme.primary,
+                strokeWidth: 3.0,
               ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Center(
-            child: (einkMode || reduceAnimations)
-                ? Text(
-                    l10n.streamingSearching,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: einkMode ? Colors.black : null,
-                    ),
-                  )
-                : SizedBox(
-                    width: 26,
-                    height: 26,
-                    child: CircularProgressIndicator(
-                      color: scheme.primary,
-                      strokeWidth: 3.0,
-                    ),
-                  ),
-          ),
-        ),
-      ],
+            ),
     );
   }
 }

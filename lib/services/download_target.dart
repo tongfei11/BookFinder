@@ -72,6 +72,6 @@ bool isDirectFileUrl(String? url) {
     return true;
   }
   return RegExp(
-    r'\.(epub|pdf|mobi|azw|azw3|prc|updb|fb2|djvu|txt|cbz|cbr)$',
+    r'\.(epub|pdf|mobi|azw|azw3|prc|updb|fb2|djvu|txt|cbz|cbr|zip)$',
   ).hasMatch(lowerPath);
 }

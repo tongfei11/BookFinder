@@ -21,6 +21,7 @@ String? getFileType(String? info) {
   final infoLower = info.toLowerCase();
   if (infoLower.contains('pdf')) return "PDF";
   if (infoLower.contains('epub')) return "Epub";
+  if (infoLower.contains('txt')) return "TXT";
   if (infoLower.contains('cbr')) return "Cbr";
   if (infoLower.contains('cbz')) return "Cbz";
   return null;
@@ -88,6 +89,9 @@ class BookInfoCard extends ConsumerWidget {
         einkMode ? Colors.black : scheme.onSurfaceVariant;
     final coverRadius = BorderRadius.circular(einkMode ? 4 : 10);
 
+    final coverWidth = einkMode ? 76.0 : 92.0;
+    final coverHeight = einkMode ? 116.0 : 140.0;
+
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -96,7 +100,7 @@ class BookInfoCard extends ConsumerWidget {
         onLongPress: onLongPress,
         child: SizedBox(
           width: double.infinity,
-          height: hideCovers ? null : 140,
+          height: hideCovers ? null : coverHeight,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
@@ -104,8 +108,8 @@ class BookInfoCard extends ConsumerWidget {
                 Stack(
                   children: [
                     CachedNetworkImage(
-                      height: 140,
-                      width: 92,
+                      height: coverHeight,
+                      width: coverWidth,
                       imageUrl: coverUrl ?? "",
                       httpHeaders: _coverHeaders(coverUrl),
                       imageBuilder: (context, imageProvider) => Container(
@@ -132,8 +136,8 @@ class BookInfoCard extends ConsumerWidget {
                               ? Border.all(color: Colors.black, width: 1)
                               : null,
                         ),
-                        height: 140,
-                        width: 92,
+                        height: coverHeight,
+                        width: coverWidth,
                       ),
                       errorWidget: (context, url, error) => Container(
                         decoration: BoxDecoration(
@@ -144,8 +148,8 @@ class BookInfoCard extends ConsumerWidget {
                               ? Border.all(color: Colors.black, width: 1)
                               : null,
                         ),
-                        height: 140,
-                        width: 92,
+                        height: coverHeight,
+                        width: coverWidth,
                         child: Center(
                           child: Icon(
                             Icons.menu_book_outlined,
@@ -239,16 +243,19 @@ class BookInfoCard extends ConsumerWidget {
                           ],
                         ],
                       ),
-                      if (hideCovers) const SizedBox(height: 4),
-                      Text(
-                        publisher.isEmpty ? '' : '${l10n.publisher}: $publisher',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: secondaryTextColor,
+                      if (publisher.trim().isNotEmpty &&
+                          publisher.trim().toLowerCase() != 'unknown') ...[
+                        if (hideCovers) const SizedBox(height: 4),
+                        Text(
+                          '${l10n.publisher}: $publisher',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: secondaryTextColor,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                         ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
+                      ],
                       if (hideCovers) const SizedBox(height: 2),
                       Text(
                         '${l10n.bookLanguageLabel}: ${language ?? l10n.unknown}',
@@ -317,7 +324,39 @@ class BookInfoCard extends ConsumerWidget {
                                 maxLines: 1,
                               ),
                             ),
+                            const SizedBox(width: 4),
+                          ],
+                          if ((info ?? '').contains('网盘') ||
+                              link.toLowerCase().contains('yabook.')) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: einkMode
+                                    ? Colors.white
+                                    : scheme.tertiaryContainer,
+                                borderRadius:
+                                    BorderRadius.circular(einkMode ? 2 : 6),
+                                border: einkMode
+                                    ? Border.all(color: Colors.black, width: 1)
+                                    : null,
+                              ),
+                              child: Text(
+                                l10n.cloudDriveBadge,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: einkMode
+                                      ? Colors.black
+                                      : scheme.onTertiaryContainer,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
+                            ),
                             const SizedBox(width: 6),
+                          ] else if (fileType != null) ...[
+                            const SizedBox(width: 2),
                           ],
                           Expanded(
                             child: Text(

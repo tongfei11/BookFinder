@@ -19,37 +19,6 @@ String _fixture(String name) => File('test/fixtures/$name').readAsStringSync();
 void main() {
   final catalogue = SlumCatalogue();
 
-  group('annas page', () {
-    late List<SlumSite> sites;
-
-    setUpAll(() {
-      sites = catalogue.parsePage(
-          _fixture('slum_annas.html'), MirrorService.annasArchive);
-    });
-
-    test('lists every mirror SLUM publishes', () {
-      final hosts = sites.map((s) => s.host).toSet();
-      expect(hosts, containsAll(['annas-archive.gl', 'annas-archive.pk']));
-      expect(sites.length, greaterThanOrEqualTo(4));
-    });
-
-    test('reads DDoS-Guard as the gate, not "protected" as a status only',
-        () {
-      final gl = sites.firstWhere((s) => s.host == 'annas-archive.gl');
-      expect(gl.protection, Protection.ddosGuard);
-      expect(gl.status, SlumStatus.protected);
-      // DDoS-Guard is a browser-only gate: not solvable by plain Dio.
-      expect(gl.protection.solvableHeadless, isFalse);
-    });
-
-    test('URLs are absolute and slash-free', () {
-      for (final site in sites) {
-        expect(site.url, startsWith('https://'));
-        expect(site.url, isNot(endsWith('/')));
-      }
-    });
-  });
-
   group('libgen page', () {
     late List<SlumSite> sites;
 
@@ -165,7 +134,6 @@ void main() {
       expect(all[MirrorService.zlibrary]!.length, greaterThanOrEqualTo(4),
           reason: 'z-library mirrors are listed on zlibrary.html');
       expect(all[MirrorService.libgen]!.length, greaterThanOrEqualTo(3));
-      expect(all[MirrorService.annasArchive]!.length, greaterThanOrEqualTo(3));
     }, skip: 'live network - run with --run-skipped');
 
     test('every mirror it reports resolves to a usable URL', () async {

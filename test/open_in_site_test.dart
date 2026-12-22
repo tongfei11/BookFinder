@@ -1,9 +1,4 @@
 // Where the book page's "open in site" button points.
-//
-// The regression this pins: the button always built an Anna's Archive
-// /md5/<id> URL. Z-Library results carry a short book id, not an md5, so
-// there is no AA page for them and opening one landed on Anna's "link
-// expired" error. Only a real md5 may go to Anna's Archive.
 
 // Flutter imports:
 import 'package:flutter_test/flutter_test.dart';
@@ -14,60 +9,25 @@ import 'package:openlib/ui/components/book_info_widget.dart'
 
 void main() {
   const md5 = '00f8a97a0e03ac203235b306e249aa76';
-  const aaBase = 'https://annas-archive.gl';
 
   group('openInSiteUrl', () {
-    test('a Z-Library book id opens the book page, not Anna\'s Archive', () {
-      // Z-Library hrefs look like /book/<id>/slug.html with a short,
-      // non-hex id; there is no AA page under it.
+    test('returns trimmed Z-Library book URL directly', () {
       expect(
-        openInSiteUrl(
-          link: 'https://z-lib.gd/book/PqXveNwx3n/flutter.html',
-          md5: 'PqXveNwx3n',
-          annaArchiveBaseUrl: aaBase,
-        ),
+        openInSiteUrl(link: '  https://z-lib.gd/book/PqXveNwx3n/flutter.html  '),
         'https://z-lib.gd/book/PqXveNwx3n/flutter.html',
       );
     });
 
-    test('a real md5 still opens Anna\'s Archive', () {
+    test('returns LibGen book page directly', () {
       expect(
-        openInSiteUrl(
-          link: 'https://libgen.la/ads.php?md5=$md5',
-          md5: md5,
-          annaArchiveBaseUrl: aaBase,
-        ),
-        '$aaBase/md5/$md5',
-      );
-    });
-
-    test('a real md5 without aa base opens its own page, not disabled', () {
-      expect(
-        openInSiteUrl(
-          link: 'https://libgen.la/ads.php?md5=$md5',
-          md5: md5,
-          annaArchiveBaseUrl: null,
-        ),
+        openInSiteUrl(link: 'https://libgen.la/ads.php?md5=$md5'),
         'https://libgen.la/ads.php?md5=$md5',
       );
     });
 
-    test('md5 case does not change the target', () {
-      expect(
-        openInSiteUrl(
-          link: 'x',
-          md5: md5.toUpperCase(),
-          annaArchiveBaseUrl: aaBase,
-        ),
-        '$aaBase/md5/${md5.toUpperCase()}',
-      );
-    });
-
-    test('no usable link and no md5 disables the button', () {
-      expect(
-        openInSiteUrl(link: '', md5: 'PqXveNwx3n', annaArchiveBaseUrl: aaBase),
-        isNull,
-      );
+    test('empty or whitespace link disables the button', () {
+      expect(openInSiteUrl(link: ''), isNull);
+      expect(openInSiteUrl(link: '   '), isNull);
     });
   });
 }
