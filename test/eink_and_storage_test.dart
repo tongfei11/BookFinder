@@ -224,7 +224,8 @@ void main() {
     expect(find.text('Dune'), findsOneWidget);
   });
 
-  testWidgets('BookInfoWidget keeps bottom action bar sticky while scrolling',
+  testWidgets(
+      'BookInfoWidget places Play Books action button above collapsible description',
       (tester) async {
     tester.view.physicalSize = const Size(400, 680);
     tester.view.devicePixelRatio = 1;
@@ -241,16 +242,17 @@ void main() {
           einkHideCoversProvider.overrideWith((ref) => true),
         ],
         child: MaterialApp(
+          locale: const Locale('zh'),
           theme: einkTheme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: BookInfoWidget(
               data: data,
-              child: ElevatedButton(
+              child: FilledButton(
                 key: actionKey,
                 onPressed: () {},
-                child: const Text('Add To My Library'),
+                child: const Text('下载'),
               ),
             ),
           ),
@@ -259,13 +261,20 @@ void main() {
     );
     await tester.pump();
 
-    final beforeY = tester.getTopLeft(find.byKey(actionKey)).dy;
-    await tester.drag(
-        find.byType(SingleChildScrollView), const Offset(0, -350));
-    await tester.pump();
-    final afterY = tester.getTopLeft(find.byKey(actionKey)).dy;
+    expect(find.text('关于此电子书'), findsOneWidget);
+    expect(find.byType(Card), findsNothing);
+    final actionY = tester.getTopLeft(find.byKey(actionKey)).dy;
+    final descY = tester.getTopLeft(find.text('关于此电子书')).dy;
+    expect(actionY, lessThan(descY));
 
-    expect(afterY, equals(beforeY));
+    // Collapsible toggle hides/shows description text cleanly.
+    expect(find.text(data.description), findsOneWidget);
+    await tester.tap(find.byKey(const Key('about-ebook-toggle')));
+    await tester.pump();
+    expect(find.text(data.description), findsNothing);
+    await tester.tap(find.byKey(const Key('about-ebook-toggle')));
+    await tester.pump();
+    expect(find.text(data.description), findsOneWidget);
   });
 
   testWidgets(

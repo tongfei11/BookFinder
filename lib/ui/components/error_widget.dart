@@ -51,7 +51,9 @@ class CustomErrorWidget extends StatelessWidget {
             const SizedBox(height: 12),
             if (networkError.rawResponseBody != null)
               _buildShowDetailsButton(context, networkError),
-            if (networkError.type == NetworkErrorType.cloudflareBlock)
+            if (networkError.blockedUrl != null &&
+                (networkError.type == NetworkErrorType.cloudflareBlock ||
+                    networkError.type == NetworkErrorType.forbidden))
               _buildOpenBrowserButton(context),
             const SizedBox(height: 20),
           ],
@@ -144,7 +146,11 @@ class CustomErrorWidget extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final accent = _getAccentColorForType(context, networkError.type);
+    final isEink = scheme.primary == Colors.black &&
+        theme.scaffoldBackgroundColor == Colors.white;
+    final accent = isEink
+        ? Colors.black
+        : _getAccentColorForType(context, networkError.type);
 
     return Card(
       child: Padding(
@@ -172,7 +178,7 @@ class CustomErrorWidget extends StatelessWidget {
               LocalizedErrors.errorSolution(l10n, networkError),
               style: theme.textTheme.bodyMedium?.copyWith(
                 height: 1.5,
-                color: scheme.onSurface,
+                color: isEink ? Colors.black : scheme.onSurface,
               ),
             ),
             if (networkError.type == NetworkErrorType.cloudflareBlock) ...[
@@ -181,7 +187,7 @@ class CustomErrorWidget extends StatelessWidget {
                 l10n.backgroundVerificationFix,
                 style: theme.textTheme.bodySmall?.copyWith(
                   height: 1.4,
-                  color: Colors.orange.shade800,
+                  color: isEink ? Colors.black : Colors.orange.shade800,
                 ),
               ),
             ],
@@ -198,35 +204,42 @@ class CustomErrorWidget extends StatelessWidget {
   }
 
   Widget _buildVpnRecommendation(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isEink = scheme.primary == Colors.black &&
+        theme.scaffoldBackgroundColor == Colors.white;
+    final isZh = l10n.localeName.startsWith('zh');
+    final fg = isEink ? Colors.black : scheme.onSecondaryContainer;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        color: isEink ? Colors.white : scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(isEink ? 6 : 12),
+        border: isEink ? Border.all(color: Colors.black, width: 1) : null,
       ),
       child: Row(
         children: [
-          Icon(Icons.vpn_key_rounded,
-              color: scheme.onSecondaryContainer, size: 28),
+          Icon(Icons.public_rounded, color: fg, size: 26),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppLocalizations.of(context).tryUsingVpn,
+                  l10n.tryUsingVpn,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
-                    color: scheme.onSecondaryContainer,
+                    color: fg,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "A VPN can help bypass regional blocks and access the content.",
+                  isZh
+                      ? '部分代理出口（如美国节点）容易触发 Z-Library 地区限制或严格人机验证，尝试切换日本、德国或新加坡节点通常可恢复访问。'
+                      : 'Some proxy exit regions (such as US nodes) frequently trigger geo-blocks or stricter human verification. Try switching to another region (e.g. Japan, Germany, or Singapore).',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSecondaryContainer,
+                    color: fg,
                   ),
                 ),
               ],
@@ -273,6 +286,7 @@ class CustomErrorWidget extends StatelessWidget {
     final targetUrl = networkError.blockedUrl;
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final isZh = l10n.localeName.startsWith('zh');
 
     showDialog(
       context: context,
@@ -285,7 +299,9 @@ class CustomErrorWidget extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "The site is asking you to verify that you're human. We'll open a browser window where you can complete the verification.",
+                isZh
+                    ? '当前站点要求完成人机验证，应用将打开浏览器页面供你手动验证。'
+                    : "The site is asking you to verify that you're human. We'll open a browser window where you can complete the verification.",
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 14),
@@ -302,7 +318,9 @@ class CustomErrorWidget extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        "Once you complete the verification, return to the app and tap 'Try Again'.",
+                        isZh
+                            ? '完成验证后返回应用，点击“重试”即可继续加载。'
+                            : "Once you complete the verification, return to the app and tap 'Try Again'.",
                         style: TextStyle(
                           fontSize: 13,
                           color: scheme.onSecondaryContainer,

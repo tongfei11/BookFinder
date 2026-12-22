@@ -44,11 +44,11 @@ class LocalizedErrors {
       case NetworkErrorType.noInternet:
         return '无法接入互联网或代理通道未连通，请检查当前网络状态。';
       case NetworkErrorType.cloudflareBlock:
-        return '当前镜像站点触发了防爬或人机验证限制，暂时无法直接拉取内容。';
+        return '当前镜像或代理节点触发了人机验证/风控拦截（如部分美国节点），暂时无法直接加载内容。';
       case NetworkErrorType.forbidden:
-        return '目标站点拒绝当前访问（HTTP 403），可尝试切换其他镜像或验证来源。';
+        return '目标站点拒绝了当前 IP 或地区访问（可能存在地区限制或节点风控）。';
       case NetworkErrorType.timeout:
-        return '连接或响应超时，该镜像节点在当前网络下响应过慢或不可达。';
+        return '连接或响应超时，当前镜像或代理节点在当前网络下响应过慢。';
       case NetworkErrorType.serverUnavailable:
         return '目标站点或镜像服务器返回服务端异常，暂时无法响应请求。';
       case NetworkErrorType.rateLimited:
@@ -78,11 +78,15 @@ class LocalizedErrors {
       case NetworkErrorType.dnsError:
         return l10n.errorSolutionDns;
       case NetworkErrorType.forbidden:
+        if (l10n.localeName.startsWith('zh')) {
+          return '• 若正在使用代理，优先尝试切换节点地区（如日本、德国、新加坡，避开美国节点）后重试\n• 点击“在浏览器中验证”或“查看拦截页面详情”排查站点返回的拦截信息\n• 前往“设置 > 节点”测速并切换其他可用镜像';
+        }
+        return error.solution;
       case NetworkErrorType.serverUnavailable:
       case NetworkErrorType.sslError:
       case NetworkErrorType.unknown:
         if (l10n.localeName.startsWith('zh')) {
-          return '• 点击“重试”再试一次\n• 前往“设置 > 镜像节点管理”点击本地测速并优选可用镜像\n• 在搜索结果顶部切换单个备用书源（LibGen / Z-Library）';
+          return '• 若正在使用代理，可尝试切换节点地区（如日本、德国、新加坡）后重试\n• 点击“重试”或前往“设置 > 节点”测速并切换可用镜像\n• 在搜索结果顶部切换其他备用书源（LibGen / 好读网 / 苦瓜书盘）';
         }
         return error.solution;
     }

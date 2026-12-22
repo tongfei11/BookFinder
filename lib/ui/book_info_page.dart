@@ -46,6 +46,7 @@ class BookInfoPage extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
+        scrolledUnderElevation: 0,
         actions: [
           bookInfo.maybeWhen(
             data: (data) {
@@ -445,26 +446,46 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             buttonLabel = l10n.addToMyLibrary;
           }
 
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
+          final downloadIcon = (isBusy && !noMotion)
+              ? SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: einkMode ? Colors.black : scheme.onPrimary,
+                  ),
+                )
+              : const Icon(Icons.download_rounded, size: 18);
+
+          if (showManualButton) {
+            return Row(
               children: [
                 Expanded(
                   child: SizedBox(
-                    height: 48,
+                    height: 44,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: isBusy ? null : _handleManualDownload,
+                      child: Text(
+                        l10n.manualDownload,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
                     child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        shape: const StadiumBorder(),
+                      ),
                       onPressed: isBusy ? null : _handlePrimaryDownload,
-                      icon: (isBusy && !noMotion)
-                          ? SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color:
-                                    einkMode ? Colors.black : scheme.onPrimary,
-                              ),
-                            )
-                          : const Icon(Icons.download_rounded, size: 18),
+                      icon: downloadIcon,
                       label: Text(
                         buttonLabel,
                         maxLines: 1,
@@ -473,19 +494,24 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                     ),
                   ),
                 ),
-                if (showManualButton) ...[
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton.tonalIcon(
-                      onPressed: isBusy ? null : _handleManualDownload,
-                      icon:
-                          const Icon(Icons.open_in_browser_outlined, size: 18),
-                      label: Text(l10n.manualDownload),
-                    ),
-                  ),
-                ],
               ],
+            );
+          }
+
+          return SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+              ),
+              onPressed: isBusy ? null : _handlePrimaryDownload,
+              icon: downloadIcon,
+              label: Text(
+                buttonLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
         }

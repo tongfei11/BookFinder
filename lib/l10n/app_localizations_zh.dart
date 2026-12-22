@@ -965,7 +965,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get errorSolutionCloudflare =>
-      '• 点击下方“在浏览器中验证”完成一次验证即可继续\n• 也可前往“设置 > 镜像节点管理”执行测速并切换到免验证镜像\n• 若频繁被拦截，尝试更换当前网络环境';
+      '• 若正在使用代理，优先切换其他地区节点（如日本、德国、新加坡，避开美国节点）后重试\n• 点击下方“在浏览器中验证”手动完成人机验证\n• 前往“设置 > 节点”测速并切换其他可用镜像';
 
   @override
   String get errorSolutionTimeout =>
@@ -1338,6 +1338,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get descriptionHeading => '简介';
+
+  @override
+  String get aboutThisEbook => '关于此电子书';
 
   @override
   String get runSpeedTest => '开始测速';

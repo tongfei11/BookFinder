@@ -63,6 +63,7 @@ class _BookPageState extends ConsumerState<BookPage> {
 
     return Scaffold(
       appBar: AppBar(
+        scrolledUnderElevation: 0,
         actions: [
           FutureBuilder(
             future: bookInfo,

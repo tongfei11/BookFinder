@@ -1386,6 +1386,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get descriptionHeading => 'Описание';
 
   @override
+  String get aboutThisEbook => 'Об этой электронной книге';
+
+  @override
   String get runSpeedTest => 'Проверить скорость';
 
   @override

@@ -1327,7 +1327,7 @@
   "@errorSolutionNoInternet": {
     "description": "Suggested solutions when offline"
   },
-  "errorSolutionCloudflare": "• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked",
+  "errorSolutionCloudflare": "• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Nodes",
   "@errorSolutionCloudflare": {
     "description": "Suggested solutions for DDoS/Cloudflare blocks"
   },
@@ -1893,6 +1893,10 @@
   "descriptionHeading": "Description",
   "@descriptionHeading": {
     "description": "Heading above a book's description on the detail page"
+  },
+  "aboutThisEbook": "About this ebook",
+  "@aboutThisEbook": {
+    "description": "Collapsible Play Books style section heading above the book description"
   },
   "runSpeedTest": "Run Speed Test",
   "@runSpeedTest": {

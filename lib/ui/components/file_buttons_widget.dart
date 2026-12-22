@@ -40,32 +40,14 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
     final isEink = scheme.primary == Colors.black &&
         Theme.of(context).scaffoldBackgroundColor == Colors.white;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 48,
-              child: FilledButton.icon(
-                onPressed: () async {
-                  await openBookExternally(
-                    fileName: actualFileName,
-                    format: format,
-                    context: context,
-                    ref: ref,
-                  );
-                },
-                icon: const Icon(Icons.menu_book_rounded, size: 18),
-                label: Text(l10n.open),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 48,
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 44,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
+                shape: const StadiumBorder(),
                 foregroundColor: isEink ? Colors.black : scheme.error,
                 side: BorderSide(
                   color: isEink
@@ -88,11 +70,40 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
                 );
               },
               icon: const Icon(Icons.delete_outline, size: 18),
-              label: Text(l10n.delete),
+              label: Text(
+                l10n.delete,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () async {
+                await openBookExternally(
+                  fileName: actualFileName,
+                  format: format,
+                  context: context,
+                  ref: ref,
+                );
+              },
+              icon: const Icon(Icons.menu_book_rounded, size: 18),
+              label: Text(
+                l10n.open,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

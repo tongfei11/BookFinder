@@ -1396,6 +1396,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get descriptionHeading => 'Description';
 
   @override
+  String get aboutThisEbook => 'À propos de cet ebook';
+
+  @override
   String get runSpeedTest => 'Lancer le test';
 
   @override

@@ -1903,7 +1903,7 @@ abstract class AppLocalizations {
   /// Suggested solutions for DDoS/Cloudflare blocks
   ///
   /// In en, this message translates to:
-  /// **'• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked'**
+  /// **'• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Nodes'**
   String get errorSolutionCloudflare;
 
   /// Suggested solutions for timeout errors
@@ -2565,6 +2565,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Description'**
   String get descriptionHeading;
+
+  /// Collapsible Play Books style section heading above the book description
+  ///
+  /// In en, this message translates to:
+  /// **'About this ebook'**
+  String get aboutThisEbook;
 
   /// Primary action button to run a local connectivity and speed test on all sources
   ///

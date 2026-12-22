@@ -990,7 +990,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorSolutionCloudflare =>
-      '• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Mirrors\n• Try another network node if blocked';
+      '• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Nodes';
 
   @override
   String get errorSolutionTimeout =>
@@ -1378,6 +1378,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get descriptionHeading => 'Description';
+
+  @override
+  String get aboutThisEbook => 'About this ebook';
 
   @override
   String get runSpeedTest => 'Run Speed Test';

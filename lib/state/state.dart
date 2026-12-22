@@ -23,6 +23,7 @@ import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/reader_apps.dart';
 import 'package:openlib/services/libgen_service.dart';
+import 'package:openlib/services/network_error.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/files.dart';
 import 'package:openlib/services/open_library.dart';
@@ -526,11 +527,16 @@ final bookInfoProvider =
       }
       return data;
     case BookDetailRoute.zlibrary:
-      final data = await ZlibraryProvider().bookInfo(url);
-      if (data == null) {
-        throw Exception('Could not read this Z-Library book page');
-      }
-      return data;
+      final result = await ZlibraryProvider().fetchBookInfoWithDiagnostics(url);
+      if (result.data != null) return result.data!;
+      throw result.error ??
+          NetworkError(
+            type: NetworkErrorType.unknown,
+            userMessage: 'Could not read this Z-Library book page',
+            solution:
+                'Try switching proxy region or mirror and retry.',
+            blockedUrl: url,
+          );
     case BookDetailRoute.haodoo:
       final data = await HaodooProvider().bookInfo(url);
       if (data == null) {

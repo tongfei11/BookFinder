@@ -455,6 +455,41 @@ class ZlibraryDownload {
   bool get ok => url != null;
 }
 
+class _BookInfoErrorTracker {
+  NetworkError? rateLimitError;
+  NetworkError? geoBlockError;
+  NetworkError? challengeError;
+  NetworkError? otherError;
+
+  NetworkError bestError({required String fallbackUrl, int? timedOutSeconds}) {
+    if (timedOutSeconds != null) {
+      return geoBlockError ??
+          challengeError ??
+          rateLimitError ??
+          NetworkError(
+            type: NetworkErrorType.timeout,
+            userMessage: 'Z-Library book page timed out',
+            solution:
+                '• Try switching proxy region (e.g. Japan, Germany, or Singapore)\n• Probe mirrors in Settings > Nodes and retry',
+            technicalDetails:
+                'Timed out after ${timedOutSeconds}s fetching book detail page',
+            blockedUrl: fallbackUrl,
+          );
+    }
+    return rateLimitError ??
+        geoBlockError ??
+        challengeError ??
+        otherError ??
+        NetworkError(
+          type: NetworkErrorType.unknown,
+          userMessage: 'Could not read this Z-Library book page',
+          solution:
+              '• Try switching proxy region (e.g. Japan, Germany, or Singapore) or mirror and retry',
+          blockedUrl: fallbackUrl,
+        );
+  }
+}
+
 /// Z-Library: mirrors sit behind a DiamWall proof-of-work gate, so the
 /// provider solves the 503 challenge headlessly (no webview) before
 /// parsing results. It still yields an empty result when every mirror
@@ -861,6 +896,22 @@ class ZlibraryProvider implements SearchProvider {
   String? _bookIdFromHref(String href) =>
       RegExp(r'/book/([0-9a-zA-Z]+)').firstMatch(href)?.group(1);
 
+  static bool _looksLikeGeoOrLegalBlock(int statusCode, String body) {
+    if (statusCode == 451) return true;
+    final lower = body.toLowerCase();
+    const markers = [
+      'unavailable for legal reasons',
+      'blocked in your country',
+      'not available in your country',
+      'not available in your region',
+      'access from your country',
+      'domain has been seized',
+      'federal bureau of investigation',
+      'court order',
+    ];
+    return markers.any(lower.contains);
+  }
+
   /// Fetches a book detail page (`/book/<id>/slug.html`) and returns it
   /// as [BookInfoData], with [BookInfoData.mirror] pointing at the
   /// resolved CDN download URL and `isFastDownload` true - the resolved
@@ -868,21 +919,45 @@ class ZlibraryProvider implements SearchProvider {
   /// Null when every mirror fails or the page cannot be parsed.
   Future<BookInfoData?> bookInfo(
     String url, {
-    Duration timeout = const Duration(seconds: 20),
+    Duration timeout = const Duration(seconds: 25),
+  }) async =>
+      (await fetchBookInfoWithDiagnostics(url, timeout: timeout)).data;
+
+  /// Same as [bookInfo], but retains structured [NetworkError] diagnostics
+  /// (geo-blocks, DiamWall/Cloudflare challenges, HTTP 429, or timeouts)
+  /// including `blockedUrl` and `rawResponseBody`.
+  Future<({BookInfoData? data, NetworkError? error})>
+      fetchBookInfoWithDiagnostics(
+    String url, {
+    Duration timeout = const Duration(seconds: 25),
   }) async {
     final cancellation = CancelToken();
+    final tracker = _BookInfoErrorTracker();
     try {
-      return await _bookInfo(url, cancellation).timeout(timeout, onTimeout: () {
-        _logger.warning('Z-Library book page timed out',
-            tag: 'ZlibraryProvider', metadata: {'url': url});
-        return null;
-      });
+      return await _bookInfoDiagnostic(url, cancellation, tracker).timeout(
+        timeout,
+        onTimeout: () {
+          _logger.warning('Z-Library book page timed out',
+              tag: 'ZlibraryProvider', metadata: {'url': url});
+          return (
+            data: null,
+            error: tracker.bestError(
+              fallbackUrl: url,
+              timedOutSeconds: timeout.inSeconds,
+            ),
+          );
+        },
+      );
     } finally {
       cancellation.cancel('Book detail request finished');
     }
   }
 
-  Future<BookInfoData?> _bookInfo(String url, CancelToken cancellation) async {
+  Future<({BookInfoData? data, NetworkError? error})> _bookInfoDiagnostic(
+    String url,
+    CancelToken cancellation,
+    _BookInfoErrorTracker tracker,
+  ) async {
     final available = _mirrors ?? await _resolveMirrors();
     final accountHeaders = await _accountHeaders();
     final origin = Uri.parse(url).origin;
@@ -896,7 +971,9 @@ class ZlibraryProvider implements SearchProvider {
     final webviewCandidates = <({String mirror, String url})>[];
 
     for (final mirror in mirrors) {
-      if (cancellation.isCancelled) return null;
+      if (cancellation.isCancelled) {
+        return (data: null, error: tracker.bestError(fallbackUrl: url));
+      }
       final pageUrl = '$mirror$path';
       try {
         var response = await _followDiamWallRedirect(pageUrl,
@@ -905,16 +982,90 @@ class ZlibraryProvider implements SearchProvider {
             cancelToken: cancellation, accountHeaders: accountHeaders);
         final status = response.statusCode ?? 0;
         final bodyStr = response.data?.toString() ?? '';
+        if (status == 429) {
+          _breaker.recordRateLimit(
+            MirrorService.zlibrary,
+            retryAfterHeader: response.headers.value('retry-after'),
+          );
+          final cooldown =
+              _breaker.providerCooldownRemaining(MirrorService.zlibrary) ??
+                  MirrorCircuitBreaker.defaultRetryAfter;
+          tracker.rateLimitError = NetworkError(
+            type: NetworkErrorType.rateLimited,
+            userMessage:
+                'Too many requests. Please wait ${cooldown.inSeconds} seconds.',
+            solution:
+                '• Wait for the cooldown timer to finish\n• Try another catalog source\n• Avoid rapid repeated requests',
+            technicalDetails: 'Z-Library HTTP 429',
+            rawResponseBody: bodyStr,
+            blockedUrl: pageUrl,
+            retryAfterSeconds: cooldown.inSeconds,
+          );
+          continue;
+        }
+        if (_looksLikeGeoOrLegalBlock(status, bodyStr)) {
+          tracker.geoBlockError = NetworkError(
+            type: NetworkErrorType.forbidden,
+            userMessage:
+                'Z-Library blocked access from this region or proxy node',
+            solution:
+                '• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser or inspect the blocked response\n• Switch to another mirror in Settings > Nodes',
+            technicalDetails: 'Z-Library HTTP $status (region/IP block)',
+            rawResponseBody: bodyStr,
+            blockedUrl: pageUrl,
+          );
+          continue;
+        }
+        if (_solver.looksLikeBlock(status, bodyStr) ||
+            _isBrowserChallengeResponse(status, bodyStr, response.headers)) {
+          tracker.challengeError ??= NetworkError(
+            type: NetworkErrorType.cloudflareBlock,
+            userMessage:
+                'Z-Library triggered anti-bot verification or IP block',
+            solution:
+                '• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Nodes',
+            technicalDetails:
+                'Z-Library HTTP $status (anti-bot / DiamWall / Cloudflare)',
+            rawResponseBody: bodyStr,
+            blockedUrl: pageUrl,
+          );
+          webviewCandidates.add((mirror: mirror, url: pageUrl));
+          continue;
+        }
         if (status != 200) {
-          if (_isBrowserChallengeResponse(status, bodyStr, response.headers)) {
-            webviewCandidates.add((mirror: mirror, url: pageUrl));
-          }
+          tracker.otherError ??= NetworkError(
+            type: status == 403
+                ? NetworkErrorType.forbidden
+                : (status >= 500
+                    ? NetworkErrorType.serverUnavailable
+                    : NetworkErrorType.unknown),
+            userMessage: 'Z-Library returned HTTP $status',
+            solution:
+                '• Try switching proxy region (e.g. Japan, Germany, or Singapore) or mirror\n• Retry in a moment',
+            technicalDetails: 'Z-Library HTTP $status',
+            rawResponseBody: bodyStr,
+            blockedUrl: pageUrl,
+          );
           continue;
         }
         final data = parseBookPage(bodyStr, mirror, pageUrl);
-        if (data != null) return data;
+        if (data != null) return (data: data, error: null);
+        tracker.challengeError ??= NetworkError(
+          type: NetworkErrorType.cloudflareBlock,
+          userMessage:
+              'Z-Library returned an unrecognized verification or blocked page',
+          solution:
+              '• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser below to inspect or solve the challenge\n• Switch to another mirror in Settings > Nodes',
+          technicalDetails: 'Z-Library HTTP 200 without book detail markup',
+          rawResponseBody: bodyStr,
+          blockedUrl: pageUrl,
+        );
+        webviewCandidates.add((mirror: mirror, url: pageUrl));
       } catch (error) {
-        if (cancellation.isCancelled) return null;
+        if (cancellation.isCancelled) {
+          return (data: null, error: tracker.bestError(fallbackUrl: url));
+        }
+        tracker.otherError ??= NetworkError.fromException(error);
         _logger.warning('Z-Library book page failed',
             tag: 'ZlibraryProvider',
             error: error,
@@ -926,16 +1077,18 @@ class ZlibraryProvider implements SearchProvider {
         webviewCandidates.isNotEmpty &&
         !cancellation.isCancelled) {
       for (final candidate in webviewCandidates.take(2)) {
-        if (cancellation.isCancelled) return null;
+        if (cancellation.isCancelled) {
+          return (data: null, error: tracker.bestError(fallbackUrl: url));
+        }
         final html = ChallengeHtmlCache.get(candidate.url) ??
             await WebviewChallengeSolver.fetchHtmlAfterChallenge(
                 candidate.url);
         if (html == null || html.isEmpty) continue;
         final data = parseBookPage(html, candidate.mirror, candidate.url);
-        if (data != null) return data;
+        if (data != null) return (data: data, error: null);
       }
     }
-    return null;
+    return (data: null, error: tracker.bestError(fallbackUrl: url));
   }
 
   /// GETs [url] and follows DiamWall's newer 307 self-redirect by
