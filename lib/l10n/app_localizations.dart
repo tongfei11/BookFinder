@@ -1480,6 +1480,12 @@ abstract class AppLocalizations {
   /// **'DiamWall mirrors solve headlessly'**
   String get mirrorZlibSubtitle;
 
+  /// Subtitle for WeLib section on mirrors page
+  ///
+  /// In en, this message translates to:
+  /// **'Large fallback catalog (search requires browser captcha)'**
+  String get mirrorWelibSubtitle;
+
   /// Snackbar when mirror refresh has no changes
   ///
   /// In en, this message translates to:

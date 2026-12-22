@@ -775,6 +775,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Les miroirs DiamWall sont résolus automatiquement';
 
   @override
+  String get mirrorWelibSubtitle =>
+      'Grand catalogue de secours (captcha requis pour la recherche)';
+
+  @override
   String get mirrorListUpToDate => 'La liste des miroirs est à jour';
 
   @override

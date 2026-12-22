@@ -58,6 +58,7 @@ String mirrorSourceLabel(String url) {
   if (host.contains('ipfs')) return 'IPFS';
   if (host.contains('haodoo')) return '好读网';
   if (host.contains('kgbook')) return '苦瓜书盘';
+  if (host.contains('welib')) return 'WeLib';
   return host;
 }
 

@@ -36,7 +36,7 @@ export 'package:openlib/bookfinder/sources/haodoo_provider.dart';
 export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
 
 /// One searchable catalog the app can query.
-enum SearchProviderId { zlibrary, libgen, haodoo, kgbook }
+enum SearchProviderId { zlibrary, libgen, haodoo, kgbook, welib }
 
 /// A source of [BookData] results. Implementations own their fetching,
 /// parsing and error handling - the manager merges whatever comes back.
@@ -1929,9 +1929,522 @@ class SearchManagerResult {
       this.resultSource = ''});
 }
 
+/// Outcome of resolving a WeLib `/slow_download/` page.
+class WelibDownload {
+  final String? url;
+
+  /// Human-readable reason WeLib did not offer the file. Null when the
+  /// page simply carried no link.
+  final String? refusal;
+
+  const WelibDownload({this.url, this.refusal});
+
+  bool get ok => url != null;
+}
+
+/// WeLib (`welib.gl` primary + `welib.org` fallback).
+///
+/// Search pages are protected by `/verify_captcha` (on `welib.gl`) or
+/// Cloudflare (on `welib.org`). During multi-source fan-out, WeLib never
+/// interrupts other sources with a blocking WebView; instead it records
+/// [lastSearchBlocked] and [lastBlockedUrl] so the UI renders a tappable
+/// "需验证" chip that opens [ChallengeSolverPage].
+class WelibProvider implements SearchProvider {
+  WelibProvider({
+    Dio? dio,
+    List<String>? mirrors,
+    MirrorCircuitBreaker? circuitBreaker,
+  })  : _dio = dio ??
+            createDioWithLogging(
+              options: BaseOptions(
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 30),
+                headers: _browserHeaders,
+              ),
+            ),
+        _mirrors = mirrors,
+        _breaker = circuitBreaker ??
+            (mirrors != null
+                ? MirrorCircuitBreaker()
+                : MirrorCircuitBreaker.instance);
+
+  final Dio _dio;
+  final List<String>? _mirrors;
+  final MirrorCircuitBreaker _breaker;
+  final AppLogger _logger = AppLogger();
+
+  bool lastSearchBlocked = false;
+  bool lastSearchFailed = false;
+  String? lastBlockedUrl;
+
+  @override
+  SearchProviderId get id => SearchProviderId.welib;
+
+  @override
+  String get displayName => 'WeLib';
+
+  Future<List<String>> _resolveMirrors() =>
+      InstanceManager().enabledUrls(MirrorService.welib);
+
+  @override
+  Future<List<BookData>> search(SearchQuery query) async {
+    lastSearchBlocked = false;
+    lastSearchFailed = false;
+    lastBlockedUrl = null;
+
+    if (_breaker.isProviderRateLimited(MirrorService.welib)) {
+      throw ProviderRateLimitException(
+        service: MirrorService.welib,
+        retryAfter:
+            _breaker.providerCooldownRemaining(MirrorService.welib) ??
+                MirrorCircuitBreaker.defaultRetryAfter,
+      );
+    }
+
+    final mirrors = _mirrors ?? await _resolveMirrors();
+    if (mirrors.isEmpty) {
+      lastSearchFailed = true;
+      _logger.warning('No attemptable WeLib mirror; not searching',
+          tag: 'WelibProvider');
+      return const [];
+    }
+
+    bool anySucceeded = false;
+    for (final mirror in mirrors) {
+      final hostKey = mirrorAuthorityForUrl(mirror);
+      if (_breaker.isOpen(MirrorService.welib, hostKey)) {
+        continue;
+      }
+      try {
+        final searchUrl = '$mirror/search${_queryString(query)}';
+        final page = await _fetchPage(
+          searchUrl,
+          allowVisibleFallback: query.allowVisibleFallback,
+        );
+        if (page.status == 429) {
+          throw ProviderRateLimitException(
+            service: MirrorService.welib,
+            retryAfter:
+                _breaker.providerCooldownRemaining(MirrorService.welib) ??
+                    MirrorCircuitBreaker.parseRetryAfter(page.retryAfter),
+            mirrorUrl: mirror,
+          );
+        }
+        if (page.challengeBlocked) {
+          lastSearchBlocked = true;
+          lastBlockedUrl ??= searchUrl;
+          continue;
+        }
+        final html = page.html;
+        if (html == null) continue;
+        anySucceeded = true;
+        _breaker.recordSuccess(MirrorService.welib, hostKey);
+        final books = parseResults(html, mirror);
+        if (books.isNotEmpty) return books;
+      } on ProviderRateLimitException {
+        rethrow;
+      } catch (e) {
+        if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+          _breaker.recordFailure(
+            MirrorService.welib,
+            hostKey,
+            reason: e.toString(),
+          );
+        }
+        _logger.warning('WeLib mirror failed, trying next',
+            tag: 'WelibProvider', error: e, metadata: {'mirror': mirror});
+      }
+    }
+    if (!anySucceeded && !lastSearchBlocked) {
+      lastSearchFailed = true;
+    }
+    _logger.warning('All WeLib mirrors failed for this search',
+        tag: 'WelibProvider');
+    return const [];
+  }
+
+  Future<String?> _fetchHtml(String url) async => (await _fetchPage(url)).html;
+
+  Future<
+      ({
+        String? html,
+        int? status,
+        String? retryAfter,
+        bool challengeBlocked,
+      })> _fetchPage(String url, {bool allowVisibleFallback = true}) async {
+    final cached = ChallengeHtmlCache.get(url);
+    if (cached != null) {
+      _logger.debug('Using cached challenge HTML',
+          tag: 'WelibProvider', metadata: {'url': url});
+      return (
+        html: cached,
+        status: 200,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+
+    final noRedirect = Options(
+      validateStatus: (_) => true,
+      followRedirects: false,
+      maxRedirects: 0,
+    );
+    final hostKey = mirrorAuthorityForUrl(url);
+
+    final Response<String> response;
+    try {
+      response = await _dio.get<String>(url, options: noRedirect);
+    } catch (e) {
+      if (MirrorCircuitBreaker.isTripWorthyError(e)) {
+        _breaker.recordFailure(
+          MirrorService.welib,
+          hostKey,
+          reason: e.toString(),
+        );
+      }
+      _logger.warning('WeLib request failed', tag: 'WelibProvider', error: e);
+      return (
+        html: null,
+        status: null,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+
+    final status = response.statusCode;
+    final body = response.data ?? '';
+    if (status == 429) {
+      final retryAfter = response.headers.value('retry-after');
+      _breaker.recordRateLimit(
+        MirrorService.welib,
+        retryAfterHeader: retryAfter,
+      );
+      return (
+        html: null,
+        status: status,
+        retryAfter: retryAfter,
+        challengeBlocked: false,
+      );
+    }
+    if (status == 517) {
+      _breaker.recordFailure(
+        MirrorService.welib,
+        hostKey,
+        reason: 'HTTP 517',
+      );
+      return (
+        html: null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+    if (!_isChallengeResponse(response, body)) {
+      final ok = status != null && status >= 200 && status < 300;
+      return (
+        html: ok ? body : null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: false,
+      );
+    }
+
+    if (!WebviewChallengeSolver.isSupported) {
+      _logger.warning('WeLib requires captcha/Cloudflare and no solver is available',
+          tag: 'WelibProvider', metadata: {'url': url});
+      return (
+        html: null,
+        status: status,
+        retryAfter: null,
+        challengeBlocked: true,
+      );
+    }
+    final html = await WebviewChallengeSolver.fetchHtmlAfterChallenge(
+      url,
+      allowVisibleFallback: allowVisibleFallback,
+    );
+    final usable = WebviewChallengeSolver.isUsableHtml(html);
+    return (
+      html: usable ? html : null,
+      status: status,
+      retryAfter: null,
+      challengeBlocked: !usable,
+    );
+  }
+
+  String _queryString(SearchQuery query) {
+    final params = <String, String>{'q': query.text};
+    if (query.page > 1) params['page'] = query.page.toString();
+    return '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
+  }
+
+  bool _isChallengeResponse(Response<String> response, String html) {
+    if (response.headers.value('cf-mitigated')?.toLowerCase() == 'challenge') {
+      return true;
+    }
+
+    final status = response.statusCode ?? 0;
+    final location = (response.headers.value('location') ?? '').toLowerCase();
+    if (status >= 300 &&
+        status < 400 &&
+        (location.contains('/verify_captcha') || location.contains('captcha'))) {
+      return true;
+    }
+
+    if (response.realUri.path.toLowerCase().contains('/verify_captcha')) {
+      return true;
+    }
+
+    final lower = html.toLowerCase();
+    if (lower.isEmpty) return false;
+    if (lower.contains('verify you are human') ||
+        lower.contains('/verify_captcha')) {
+      return true;
+    }
+    if (status != 403 && status != 429 && status != 503) return false;
+
+    const markers = [
+      'just a moment',
+      'attention required',
+      'challenges.cloudflare.com',
+      'cf-browser-verification',
+    ];
+    return markers.any(lower.contains);
+  }
+
+  /// Parses WeLib `.book-card` search result items.
+  List<BookData> parseResults(String html, String baseUrl) {
+    final document = html_parser.parse(html);
+    final books = <BookData>[];
+
+    for (final card in document.querySelectorAll('.book-card')) {
+      final link = card.querySelector('a[href^="/md5/"]');
+      final href = link?.attributes['href'];
+      if (href == null || href.isEmpty) continue;
+
+      final img = card.querySelector('img');
+      final title = _firstNonEmpty([
+        link?.querySelector('h2')?.text,
+        link?.text,
+        img?.attributes['data-title'],
+      ]);
+      if (title == null) continue;
+
+      final author = _firstNonEmpty([
+        card.querySelector('a[href^="/search?q="]')?.text,
+        img?.attributes['data-author'],
+      ]);
+
+      final metadata = card
+              .querySelector('div.overflow-x-auto.whitespace-nowrap')
+              ?.children
+              .where((element) => element.localName == 'span')
+              .map((element) =>
+                  element.text.replaceFirst(RegExp(r'^\s*·\s*'), '').trim())
+              .where((value) => value.isNotEmpty)
+              .toList() ??
+          const <String>[];
+      final language = metadata
+          .skip(1)
+          .map(bookLanguageName)
+          .whereType<String>()
+          .firstOrNull;
+      final info = [
+        if (language != null) language,
+        if (metadata.isNotEmpty) metadata.first.toUpperCase(),
+        ...metadata.skip(1).where((value) => bookLanguageName(value) == null),
+      ].join(', ');
+
+      books.add(BookData(
+        title: title,
+        author: author,
+        thumbnail: img?.attributes['data-src'] ?? img?.attributes['src'],
+        link: href.startsWith('http') ? href : '$baseUrl$href',
+        md5: _bookIdFromHref(href) ?? href,
+        publisher: null,
+        info: info.isEmpty ? null : info,
+      ));
+    }
+    return books;
+  }
+
+  String? _firstNonEmpty(List<String?> values) {
+    for (final value in values) {
+      final trimmed = value?.trim() ?? '';
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return null;
+  }
+
+  String? _bookIdFromHref(String href) =>
+      RegExp(r'/md5/([0-9a-fA-F]{32})').firstMatch(href)?.group(1);
+
+  Future<BookInfoData?> bookInfo(String url) async {
+    final mirrors = _mirrors ?? await _resolveMirrors();
+    final id = _bookIdFromHref(url);
+    if (id == null) return null;
+
+    for (final mirror in mirrors) {
+      try {
+        final pageUrl = '$mirror/md5/$id';
+        final html = await _fetchHtml(pageUrl);
+        if (html == null) continue;
+        final data = parseBookPage(html, mirror, pageUrl);
+        if (data != null) return data;
+      } catch (e) {
+        _logger.warning('WeLib book page failed, trying next mirror',
+            tag: 'WelibProvider', error: e, metadata: {'mirror': mirror});
+      }
+    }
+    return null;
+  }
+
+  BookInfoData? parseBookPage(String html, String baseUrl, String pageUrl) {
+    final document = html_parser.parse(html);
+
+    final title = document.querySelector('h1')?.text.trim() ?? '';
+    if (title.isEmpty) return null;
+
+    final id = _bookIdFromHref(pageUrl) ?? title;
+
+    String? format;
+    String? size;
+    final pageTitle = document.querySelector('title')?.text ?? '';
+    final meta = RegExp(r'\(\s*([A-Za-z0-9]+)\s*,\s*([\d.]+\s*[KMGT]?B)\s*\)')
+        .firstMatch(pageTitle);
+    if (meta != null) {
+      format = meta.group(1);
+      size = meta.group(2);
+    }
+
+    final cover = document
+        .querySelector('meta[property="og:image"]')
+        ?.attributes['content'];
+
+    final description = document
+        .querySelector('meta[name="description"]')
+        ?.attributes['content'];
+    final author =
+        description != null && description.contains('Downloaded from')
+            ? description.split('Downloaded from').first.trim()
+            : null;
+
+    String? language;
+    String? publisher;
+    for (final row in document.querySelectorAll('div')) {
+      final text = row.text;
+      if (text.length > 200) continue;
+      final lower = text.toLowerCase();
+      if (lower.startsWith('language') && language == null) {
+        language = text
+            .replaceFirst(RegExp(r'^language', caseSensitive: false), '')
+            .trim();
+      }
+      if (lower.startsWith('publisher') && publisher == null) {
+        publisher = text
+            .replaceFirst(RegExp(r'^publisher', caseSensitive: false), '')
+            .trim();
+      }
+    }
+
+    final slowDownload = document
+            .querySelector('a[href^="/slow_download/"]')
+            ?.attributes['href'] ??
+        '/slow_download/$id/0/0';
+
+    final info = [
+      language,
+      format,
+      size,
+    ].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+
+    return BookInfoData(
+      title: title,
+      author: (author == null || author.isEmpty) ? 'Unknown' : author,
+      thumbnail: cover,
+      publisher: publisher,
+      info: info.isEmpty ? null : info,
+      link: pageUrl,
+      md5: id,
+      format: format?.toLowerCase() ?? 'epub',
+      description: null,
+      mirror: slowDownload.startsWith('http')
+          ? slowDownload
+          : '$baseUrl$slowDownload',
+      isFastDownload: false,
+    );
+  }
+
+  Future<WelibDownload> resolveDownload(String pageUrl) async {
+    final page = await _fetchPage(pageUrl);
+    if (page.html == null) {
+      if (page.status == 429) {
+        return const WelibDownload(
+          refusal: 'WeLib is rate-limiting downloads right now. '
+              'Wait a few minutes and try again.',
+        );
+      }
+      if (page.challengeBlocked || page.status == 403 || page.status == 503) {
+        return const WelibDownload(
+          refusal: 'WeLib did not let this client through its bot check. '
+              'Try again, or open the book in the app browser.',
+        );
+      }
+      return const WelibDownload();
+    }
+
+    final md5 = RegExp(r'/slow_download/([0-9a-fA-F]{32})')
+        .firstMatch(pageUrl)
+        ?.group(1);
+    final origin = Uri.tryParse(pageUrl)?.origin ?? '';
+    final document = html_parser.parse(page.html!);
+
+    final partnerHref = document
+        .querySelector('a.js-partner-download-link[href]')
+        ?.attributes['href'];
+    if (partnerHref != null && partnerHref.isNotEmpty) {
+      return WelibDownload(
+        url: partnerHref.startsWith('http')
+            ? partnerHref
+            : '$origin$partnerHref',
+      );
+    }
+
+    for (final a in document.querySelectorAll('a[href]')) {
+      final href = a.attributes['href'] ?? '';
+      if (_isBookDownloadLink(href, md5)) {
+        return WelibDownload(
+          url: href.startsWith('http') ? href : '$origin$href',
+        );
+      }
+    }
+    return const WelibDownload();
+  }
+
+  bool _isBookDownloadLink(String href, String? md5) {
+    final lower = href.toLowerCase();
+    if (RegExp(r'\.(epub|pdf|mobi|azw3?|fb2|djvu|cbr|cbz|zip)(\?|$)')
+        .hasMatch(lower)) {
+      return true;
+    }
+    if (md5 == null || !href.contains(md5)) return false;
+    return lower.contains('/fast_download/') ||
+        lower.contains('/auto_download/');
+  }
+}
+
 /// Fan-out search across the enabled providers, merging and de-duplicating
 /// results. One provider failing never takes the rest down.
 class SearchManager {
+  /// Default enabled sources for fresh installs: WeLib defaults OFF because
+  /// its search requires solving `/verify_captcha` in a browser WebView.
+  static const Set<SearchProviderId> defaultEnabledProviders = {
+    SearchProviderId.zlibrary,
+    SearchProviderId.libgen,
+    SearchProviderId.haodoo,
+    SearchProviderId.kgbook,
+  };
+
   SearchManager({
     MyLibraryDb? database,
     List<SearchProvider>? providers,
@@ -1943,6 +2456,7 @@ class SearchManager {
               LibgenProvider(),
               HaodooProvider(),
               KgbookProvider(),
+              WelibProvider(),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -1958,14 +2472,16 @@ class SearchManager {
         return MirrorService.libgen;
       case SearchProviderId.zlibrary:
         return MirrorService.zlibrary;
+      case SearchProviderId.welib:
+        return MirrorService.welib;
       case SearchProviderId.haodoo:
       case SearchProviderId.kgbook:
         return null;
     }
   }
 
-  /// Which providers the user enabled in settings. Defaults to all active
-  /// catalogs (excluding legacy removed entries if persisted).
+  /// Which providers the user enabled in settings. Defaults to
+  /// [defaultEnabledProviders] (WeLib defaults off).
   Future<Set<SearchProviderId>> enabledProviders() async {
     try {
       final stored = await _database.getPreference(_providerPrefsKey);
@@ -1975,12 +2491,11 @@ class SearchManager {
               SearchProviderId.values.where((v) => v.name == id).firstOrNull)
           .whereType<SearchProviderId>()
           .toSet();
-      return resolved.isEmpty &&
-              (ids.contains('welib') || ids.contains('annasArchive'))
-          ? SearchProviderId.values.toSet()
+      return resolved.isEmpty && ids.contains('annasArchive')
+          ? Set<SearchProviderId>.from(defaultEnabledProviders)
           : resolved;
     } catch (_) {
-      return SearchProviderId.values.toSet();
+      return Set<SearchProviderId>.from(defaultEnabledProviders);
     }
   }
 
@@ -2116,6 +2631,30 @@ class SearchManager {
           }
           emit(isComplete: false);
           return;
+        }
+
+        if (primary.books.isEmpty && provider is WelibProvider) {
+          if (provider.lastSearchBlocked) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.challengeRequired,
+              blockedUrl: provider.lastBlockedUrl,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+          if (provider.lastSearchFailed) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.failed,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
         }
 
         if (primary.books.isNotEmpty) {

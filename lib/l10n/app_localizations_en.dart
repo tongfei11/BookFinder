@@ -759,6 +759,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mirrorZlibSubtitle => 'DiamWall mirrors solve headlessly';
 
   @override
+  String get mirrorWelibSubtitle =>
+      'Large fallback catalog (search requires browser captcha)';
+
+  @override
   String get mirrorListUpToDate => 'Mirror list is up to date';
 
   @override

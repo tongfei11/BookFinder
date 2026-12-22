@@ -774,6 +774,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'DiamWall-Spiegel werden im Hintergrund gelöst';
 
   @override
+  String get mirrorWelibSubtitle =>
+      'Großer Ersatzkatalog (Suche erfordert Browser-Prüfung)';
+
+  @override
   String get mirrorListUpToDate => 'Spiegelliste ist aktuell';
 
   @override

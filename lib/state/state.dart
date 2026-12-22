@@ -324,6 +324,9 @@ final providerMirrorSummaryProvider = FutureProvider.family<
     case SearchProviderId.zlibrary:
       final views = await manager.cachedInstances(MirrorService.zlibrary);
       return ProviderMirrorSummary.fromInstances(id, views);
+    case SearchProviderId.welib:
+      final views = await manager.cachedInstances(MirrorService.welib);
+      return ProviderMirrorSummary.fromInstances(id, views);
     case SearchProviderId.haodoo:
       const host = 'www.haodoo.net';
       return ProviderMirrorSummary.fromDirectProbe(
@@ -548,6 +551,12 @@ final bookInfoProvider =
       final data = await KgbookProvider().bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this KGbook book page');
+      }
+      return data;
+    case BookDetailRoute.welib:
+      final data = await WelibProvider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this WeLib book page');
       }
       return data;
     case null:

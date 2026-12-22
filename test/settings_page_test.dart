@@ -181,6 +181,12 @@ void main() {
     expect(find.byType(InstancesPage), findsOneWidget);
     expect(find.byKey(const Key('instances-probe-zlibrary')), findsOneWidget);
     expect(find.byKey(const Key('instances-probe-libgen')), findsOneWidget);
+    expect(find.byKey(const Key('instances-probe-welib')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('instances-probe-kgbook')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.byKey(const Key('instances-probe-haodoo')), findsOneWidget);
     expect(find.byKey(const Key('instances-probe-kgbook')), findsOneWidget);
   });

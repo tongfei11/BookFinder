@@ -10,6 +10,7 @@ import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/core/book_models.dart';
+import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/platform_utils.dart';
@@ -213,10 +214,30 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         }
       }
 
+      final isWelib = isWelibUrl(downloadUrl);
+      final welibPageUrl = isWelib ? downloadUrl : null;
+      String? welibRefusal;
+      if (welibPageUrl != null && !isDirectLink) {
+        try {
+          final resolved =
+              await WelibProvider().resolveDownload(welibPageUrl);
+          if (resolved.url != null) {
+            downloadUrl = resolved.url;
+            isDirectLink = true;
+            isFastDownload = true;
+          } else {
+            welibRefusal = resolved.refusal ??
+                'WeLib did not offer a download link for this book.';
+          }
+        } catch (e) {
+          welibRefusal = 'Could not read the WeLib download page.';
+        }
+      }
+
       final target = chooseDownloadTarget(
         url: downloadUrl,
         fast: isDirectLink,
-        refusal: zlibRefusal,
+        refusal: zlibRefusal ?? welibRefusal,
       );
       downloadUrl = target.url;
 
@@ -287,7 +308,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             linkRefresher: isZlib
                 ? (pageUrl) async =>
                     (await ZlibraryProvider().resolveBookDownload(pageUrl)).url
-                : null,
+                : welibPageUrl != null
+                    ? (_) async =>
+                        (await WelibProvider().resolveDownload(welibPageUrl))
+                            .url
+                    : null,
           );
 
           final started = await downloadManager.addDownloadWithMirrorUrl(

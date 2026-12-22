@@ -769,6 +769,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mirrorZlibSubtitle => 'Зеркала DiamWall решаются в фоне';
 
   @override
+  String get mirrorWelibSubtitle =>
+      'Резервный каталог (для поиска требуется капча в браузере)';
+
+  @override
   String get mirrorListUpToDate => 'Список зеркал актуален';
 
   @override

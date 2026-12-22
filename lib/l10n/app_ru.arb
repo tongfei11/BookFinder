@@ -273,6 +273,7 @@
   "manualMirrorOrderSubtitle": "Вручную: используйте стрелки для настройки порядка.",
   "mirrorLibgenSubtitle": "Быстрые загрузки без проверки при рабочем зеркале",
   "mirrorZlibSubtitle": "Зеркала DiamWall решаются в фоне",
+  "mirrorWelibSubtitle": "Резервный каталог (для поиска требуется капча в браузере)",
   "mirrorListUpToDate": "Список зеркал актуален",
   "mirrorListUpdatedCount": "Список зеркал обновлён: {count} изм.",
   "mirrorCatalogUnreachable": "Каталоги зеркал недоступны",

@@ -408,7 +408,7 @@ void main() {
       final manager = SearchManager(database: db);
       final enabled = await manager.enabledProviders();
 
-      expect(enabled, containsAll(SearchProviderId.values));
+      expect(enabled, equals(SearchManager.defaultEnabledProviders));
     });
 
     test('last provider cannot be disabled', () async {

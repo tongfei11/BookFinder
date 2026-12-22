@@ -4,13 +4,21 @@
 import 'package:openlib/services/instance_manager.dart';
 
 /// The provider that can serve a book-detail URL.
-enum BookDetailRoute { libgen, zlibrary, haodoo, kgbook }
+enum BookDetailRoute { libgen, zlibrary, haodoo, kgbook, welib }
+
+/// True when [url] points to a WeLib host (`welib.gl`, `welib.org`, etc.).
+bool isWelibUrl(String? url) {
+  if (url == null || url.isEmpty) return false;
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return host.contains('welib');
+}
 
 /// Book-detail services in matching order. A host belongs to exactly one
 /// of them, so the first match wins.
 const _routes = [
   (MirrorService.libgen, BookDetailRoute.libgen),
   (MirrorService.zlibrary, BookDetailRoute.zlibrary),
+  (MirrorService.welib, BookDetailRoute.welib),
 ];
 
 /// Routes a book-detail [url] to the provider that can actually serve it.
@@ -23,7 +31,8 @@ const _routes = [
 ///
 /// When no listed mirror matches (cold catalogue, unknown or bare host)
 /// the URL's shape decides: libgen's `ads.php?md5=`, Z-Library's
-/// `/book/...`, Haodoo, or KGbook; unsupported hosts return null.
+/// `/book/...`, WeLib's `welib.*` / `/md5/...`, Haodoo, or KGbook;
+/// unsupported hosts return null.
 Future<BookDetailRoute?> routeBookDetail(String url,
     {InstanceManager? manager}) async {
   if (url.contains('ads.php?md5=')) return BookDetailRoute.libgen;
@@ -34,6 +43,9 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   }
   if (host == 'kgbook.com' || host.endsWith('.kgbook.com')) {
     return BookDetailRoute.kgbook;
+  }
+  if (host.contains('welib')) {
+    return BookDetailRoute.welib;
   }
   if (host.isNotEmpty) {
     try {

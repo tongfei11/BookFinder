@@ -279,6 +279,7 @@
   "manualMirrorOrderSubtitle": "Manuell: Reihenfolge mit den Pfeilen festlegen.",
   "mirrorLibgenSubtitle": "Schnelle Downloads ohne Prüfung, wenn ein Spiegel online ist",
   "mirrorZlibSubtitle": "DiamWall-Spiegel werden im Hintergrund gelöst",
+  "mirrorWelibSubtitle": "Großer Ersatzkatalog (Suche erfordert Browser-Prüfung)",
   "mirrorListUpToDate": "Spiegelliste ist aktuell",
   "mirrorListUpdatedCount": "Spiegelliste aktualisiert: {count} Änderung(en)",
   "mirrorCatalogUnreachable": "Spiegelverzeichnisse nicht erreichbar – keine Liste verfügbar",

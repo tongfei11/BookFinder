@@ -39,7 +39,11 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   }
 
   List<MirrorService> get _serviceOrder {
-    const defaults = [MirrorService.zlibrary, MirrorService.libgen];
+    const defaults = [
+      MirrorService.zlibrary,
+      MirrorService.libgen,
+      MirrorService.welib,
+    ];
     final initial = widget.initialService;
     if (initial == null || !defaults.contains(initial)) {
       return defaults;
@@ -50,6 +54,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   static const _serviceTitles = {
     MirrorService.libgen: 'Library Genesis',
     MirrorService.zlibrary: 'Z-Library',
+    MirrorService.welib: 'WeLib',
   };
 
   static const _directSites = [
@@ -63,6 +68,8 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         return l10n.mirrorLibgenSubtitle;
       case MirrorService.zlibrary:
         return l10n.mirrorZlibSubtitle;
+      case MirrorService.welib:
+        return l10n.mirrorWelibSubtitle;
     }
   }
 

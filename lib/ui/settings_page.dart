@@ -212,6 +212,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         case SearchProviderId.kgbook:
           await manager.probeDirectSite('kgbook');
           break;
+        case SearchProviderId.welib:
+          await manager.probeService(MirrorService.welib);
+          if (mounted) ref.invalidate(serviceInstancesProvider(MirrorService.welib));
+          break;
       }
       if (mounted) {
         ref.read(mirrorStatusRevisionProvider.notifier).state++;
@@ -274,13 +278,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final themeMode = ref.watch(themeModeProvider);
     final localeOverride = ref.watch(localeOverrideProvider);
     final enabledIds = ref.watch(searchProviderToggles).valueOrNull ??
-        SearchProviderId.values.toSet();
+        SearchManager.defaultEnabledProviders;
 
     final sources = [
       (SearchProviderId.zlibrary, 'Z-Library'),
       (SearchProviderId.libgen, 'LibGen'),
       (SearchProviderId.haodoo, '好读网'),
       (SearchProviderId.kgbook, '苦瓜书盘'),
+      (SearchProviderId.welib, 'WeLib'),
     ];
 
     Widget buildCard((SearchProviderId, String) item) {
@@ -297,6 +302,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               break;
             case SearchProviderId.libgen:
               _openMirrorTestPage(initialService: MirrorService.libgen);
+              break;
+            case SearchProviderId.welib:
+              _openMirrorTestPage(initialService: MirrorService.welib);
               break;
             case SearchProviderId.haodoo:
             case SearchProviderId.kgbook:
@@ -377,21 +385,29 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     Row(
                       children: [
                         Expanded(child: buildCard(sources[0])),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Expanded(child: buildCard(sources[1])),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(child: buildCard(sources[2])),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Expanded(child: buildCard(sources[3])),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: buildCard(sources[4])),
+                        const SizedBox(width: 8),
+                        const Expanded(child: SizedBox.shrink()),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _SettingsGroupCard(
                   children: [
                     FutureBuilder<dynamic>(
@@ -542,6 +558,8 @@ class _SourceSquareCard extends ConsumerWidget {
         manager.isProbingService(MirrorService.zlibrary),
       SearchProviderId.libgen =>
         manager.isProbingService(MirrorService.libgen),
+      SearchProviderId.welib =>
+        manager.isProbingService(MirrorService.welib),
       SearchProviderId.haodoo => manager.isProbingDirect('haodoo'),
       SearchProviderId.kgbook => manager.isProbingDirect('kgbook'),
     };
@@ -690,9 +708,9 @@ class _SourceSquareCard extends ConsumerWidget {
       child: InkWell(
         onTap: editing ? () => onToggle(!enabled) : onTapCard,
         child: SizedBox(
-          height: 122,
+          height: 104,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
+            padding: const EdgeInsets.fromLTRB(12, 6, 6, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -714,12 +732,15 @@ class _SourceSquareCard extends ConsumerWidget {
                       ),
                     ),
                     if (editing)
-                      Transform.scale(
-                        scale: 0.78,
-                        child: Switch(
-                          key: Key('provider-switch-${providerId.name}'),
-                          value: enabled,
-                          onChanged: onToggle,
+                      SizedBox(
+                        height: 32,
+                        child: Transform.scale(
+                          scale: 0.78,
+                          child: Switch(
+                            key: Key('provider-switch-${providerId.name}'),
+                            value: enabled,
+                            onChanged: onToggle,
+                          ),
                         ),
                       )
                     else

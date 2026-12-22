@@ -279,6 +279,7 @@
   "manualMirrorOrderSubtitle": "Manuel : utilisez les flèches pour définir votre ordre.",
   "mirrorLibgenSubtitle": "Téléchargements rapides sans vérification lorsqu’un miroir est actif",
   "mirrorZlibSubtitle": "Les miroirs DiamWall sont résolus automatiquement",
+  "mirrorWelibSubtitle": "Grand catalogue de secours (captcha requis pour la recherche)",
   "mirrorListUpToDate": "La liste des miroirs est à jour",
   "mirrorListUpdatedCount": "Liste mise à jour : {count} changement(s)",
   "mirrorCatalogUnreachable": "Annuaires de miroirs injoignables",

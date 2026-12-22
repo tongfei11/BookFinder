@@ -83,6 +83,7 @@ class WebviewChallengeSolver {
       'attention required',
       'checking your browser',
       'access denied | diamwall',
+      'verify you are human',
     ];
     const bodyMarkers = [
       'ddos-guard/js-challenge',
@@ -92,6 +93,8 @@ class WebviewChallengeSolver {
       'challenge-platform',
       'cf-browser-verification',
       'unusual traffic from your computer network',
+      '/verify_captcha',
+      'verify you are human',
     ];
     return titleMarkers.any(t.contains) || bodyMarkers.any(b.contains);
   }

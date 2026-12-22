@@ -229,6 +229,7 @@
   "manualMirrorOrderSubtitle": "手动排序：点击上下箭头自定义节点优先级",
   "mirrorLibgenSubtitle": "直连免验证，镜像可用时下载速度最快",
   "mirrorZlibSubtitle": "支持后台防爬求解，中文书目丰富",
+  "mirrorWelibSubtitle": "大书库兜底源，搜索需在浏览器完成人机验证",
   "mirrorListUpToDate": "镜像列表已是最新",
   "mirrorListUpdatedCount": "镜像列表已更新：{count} 项变更",
   "mirrorCatalogUnreachable": "无法连接镜像目录源，暂无可用节点列表",

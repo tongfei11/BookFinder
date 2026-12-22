@@ -1009,6 +1009,10 @@
   "@mirrorZlibSubtitle": {
     "description": "Subtitle for Z-Library section on mirrors page"
   },
+  "mirrorWelibSubtitle": "Large fallback catalog (search requires browser captcha)",
+  "@mirrorWelibSubtitle": {
+    "description": "Subtitle for WeLib section on mirrors page"
+  },
   "mirrorListUpToDate": "Mirror list is up to date",
   "@mirrorListUpToDate": {
     "description": "Snackbar when mirror refresh has no changes"

@@ -737,6 +737,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mirrorZlibSubtitle => '支持后台防爬求解，中文书目丰富';
 
   @override
+  String get mirrorWelibSubtitle => '大书库兜底源，搜索需在浏览器完成人机验证';
+
+  @override
   String get mirrorListUpToDate => '镜像列表已是最新';
 
   @override

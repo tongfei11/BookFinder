@@ -43,10 +43,16 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (source == '苦瓜书盘' || source == 'kgbook') {
     return SearchProviderId.kgbook;
   }
+  if (source == 'welib') {
+    return SearchProviderId.welib;
+  }
 
   final lowerLink = book.link.toLowerCase();
   if (lowerLink.contains('haodoo.net')) return SearchProviderId.haodoo;
   if (lowerLink.contains('kgbook.com')) return SearchProviderId.kgbook;
+  if (lowerLink.contains('welib') || lowerLink.contains('/md5/')) {
+    return SearchProviderId.welib;
+  }
   if (lowerLink.contains('ads.php?md5=')) return SearchProviderId.libgen;
   if (lowerLink.contains('/book/')) return SearchProviderId.zlibrary;
   return null;
@@ -136,6 +142,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     SearchProviderId.libgen,
     SearchProviderId.haodoo,
     SearchProviderId.kgbook,
+    SearchProviderId.welib,
   ];
 
   static String _shortSourceLabel(SearchProviderId id) {
@@ -148,6 +155,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         return '好读网';
       case SearchProviderId.kgbook:
         return '苦瓜书盘';
+      case SearchProviderId.welib:
+        return 'WeLib';
     }
   }
 
@@ -360,7 +369,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
 
   List<SearchProviderId> _tabsToShow(SearchStreamUpdate? update) {
     final enabled = ref.watch(app_state.searchProviderToggles).valueOrNull ??
-        SearchProviderId.values.toSet();
+        SearchManager.defaultEnabledProviders;
     final included = <SearchProviderId>{...enabled};
     if (update != null) {
       for (final id in _canonicalSources) {

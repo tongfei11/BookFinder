@@ -14,6 +14,10 @@ const String slumDefaultBaseUrl = 'https://open-slum.org';
 enum MirrorService {
   libgen,
   zlibrary,
+
+  /// WeLib (`welib.gl` built-in seed + `open-slum.org/other.html`).
+  /// Search requires solving `/verify_captcha` or Cloudflare in WebView.
+  welib,
 }
 
 /// What open-slum.org last saw for a mirror.
@@ -130,6 +134,15 @@ List<SlumSite> parseSlumPage(
     final uri = Uri.tryParse(href);
     final host = uri?.host;
     if (host == null || host.isEmpty) continue;
+
+    // The "other" page mixes WeLib with unrelated libraries; only the
+    // service's own hosts become mirrors.
+    if (service == MirrorService.welib) {
+      if (!host.toLowerCase().contains('welib') ||
+          skipHosts.contains(host.toLowerCase())) {
+        continue;
+      }
+    }
 
     final status = _parseStatus(card);
     final protection = _parseProtection(card, status);

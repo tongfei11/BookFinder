@@ -279,6 +279,7 @@
   "manualMirrorOrderSubtitle": "Manual: usa las flechas para fijar tu propio orden.",
   "mirrorLibgenSubtitle": "Descargas rápidas sin verificación cuando hay un espejo activo",
   "mirrorZlibSubtitle": "Los espejos DiamWall se resuelven en segundo plano",
+  "mirrorWelibSubtitle": "Catálogo de respaldo amplio (la búsqueda requiere captcha)",
   "mirrorListUpToDate": "La lista de espejos está actualizada",
   "mirrorListUpdatedCount": "Lista de espejos actualizada: {count} cambio(s)",
   "mirrorCatalogUnreachable": "No se pudo acceder a los directorios de espejos",

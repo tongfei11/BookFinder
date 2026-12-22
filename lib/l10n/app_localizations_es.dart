@@ -772,6 +772,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Los espejos DiamWall se resuelven en segundo plano';
 
   @override
+  String get mirrorWelibSubtitle =>
+      'Catálogo de respaldo amplio (la búsqueda requiere captcha)';
+
+  @override
   String get mirrorListUpToDate => 'La lista de espejos está actualizada';
 
   @override
