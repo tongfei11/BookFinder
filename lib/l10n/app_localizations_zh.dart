@@ -1430,6 +1430,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyLink => '复制地址';
 
   @override
+  String get cloudDriveBadge => '网盘';
+
+  @override
+  String get openYabookWebDownload => '前往雅书网页获取';
+
+  @override
   String get noCoverLabel => '无封面';
 
   @override

@@ -21,6 +21,7 @@ String? getFileType(String? info) {
   final infoLower = info.toLowerCase();
   if (infoLower.contains('pdf')) return "PDF";
   if (infoLower.contains('epub')) return "Epub";
+  if (infoLower.contains('txt')) return "TXT";
   if (infoLower.contains('cbr')) return "Cbr";
   if (infoLower.contains('cbz')) return "Cbz";
   return null;
@@ -323,7 +324,39 @@ class BookInfoCard extends ConsumerWidget {
                                 maxLines: 1,
                               ),
                             ),
+                            const SizedBox(width: 4),
+                          ],
+                          if ((info ?? '').contains('网盘') ||
+                              link.toLowerCase().contains('yabook.')) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: einkMode
+                                    ? Colors.white
+                                    : scheme.tertiaryContainer,
+                                borderRadius:
+                                    BorderRadius.circular(einkMode ? 2 : 6),
+                                border: einkMode
+                                    ? Border.all(color: Colors.black, width: 1)
+                                    : null,
+                              ),
+                              child: Text(
+                                l10n.cloudDriveBadge,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: einkMode
+                                      ? Colors.black
+                                      : scheme.onTertiaryContainer,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
+                            ),
                             const SizedBox(width: 6),
+                          ] else if (fileType != null) ...[
+                            const SizedBox(width: 2),
                           ],
                           Expanded(
                             child: Text(

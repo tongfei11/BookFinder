@@ -212,6 +212,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         case SearchProviderId.kgbook:
           await manager.probeDirectSite('kgbook');
           break;
+        case SearchProviderId.ixdzs8:
+          await manager.probeDirectSite('ixdzs8');
+          break;
+        case SearchProviderId.yabook:
+          await manager.probeDirectSite('yabook');
+          break;
         case SearchProviderId.welib:
           await manager.probeService(MirrorService.welib);
           if (mounted) ref.invalidate(serviceInstancesProvider(MirrorService.welib));
@@ -285,7 +291,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       (SearchProviderId.libgen, 'LibGen'),
       (SearchProviderId.haodoo, '好读网'),
       (SearchProviderId.kgbook, '苦瓜书盘'),
+      (SearchProviderId.ixdzs8, '爱下电子书'),
       (SearchProviderId.welib, 'WeLib'),
+      (SearchProviderId.yabook, '雅书'),
     ];
 
     Widget buildCard((SearchProviderId, String) item) {
@@ -308,6 +316,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               break;
             case SearchProviderId.haodoo:
             case SearchProviderId.kgbook:
+            case SearchProviderId.ixdzs8:
+            case SearchProviderId.yabook:
               _openMirrorTestPage();
               break;
           }
@@ -401,6 +411,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     Row(
                       children: [
                         Expanded(child: buildCard(sources[4])),
+                        const SizedBox(width: 8),
+                        Expanded(child: buildCard(sources[5])),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: buildCard(sources[6])),
                         const SizedBox(width: 8),
                         const Expanded(child: SizedBox.shrink()),
                       ],
@@ -562,6 +580,8 @@ class _SourceSquareCard extends ConsumerWidget {
         manager.isProbingService(MirrorService.welib),
       SearchProviderId.haodoo => manager.isProbingDirect('haodoo'),
       SearchProviderId.kgbook => manager.isProbingDirect('kgbook'),
+      SearchProviderId.ixdzs8 => manager.isProbingDirect('ixdzs8'),
+      SearchProviderId.yabook => manager.isProbingDirect('yabook'),
     };
     final effectiveProbing = probing || managerProbing;
 
@@ -588,7 +608,9 @@ class _SourceSquareCard extends ConsumerWidget {
 
     final isZlib = providerId == SearchProviderId.zlibrary;
     final isDirect = providerId == SearchProviderId.haodoo ||
-        providerId == SearchProviderId.kgbook;
+        providerId == SearchProviderId.kgbook ||
+        providerId == SearchProviderId.ixdzs8 ||
+        providerId == SearchProviderId.yabook;
 
     Widget footer;
     if (isZlib) {
@@ -655,9 +677,13 @@ class _SourceSquareCard extends ConsumerWidget {
       );
     } else if (isDirect) {
       final host = summary.host ??
-          (providerId == SearchProviderId.haodoo
-              ? 'www.haodoo.net'
-              : 'kgbook.com');
+          switch (providerId) {
+            SearchProviderId.haodoo => 'www.haodoo.net',
+            SearchProviderId.kgbook => 'kgbook.com',
+            SearchProviderId.ixdzs8 => 'ixdzs8.com',
+            SearchProviderId.yabook => 'yabook.blog',
+            _ => '',
+          };
       footer = Row(
         children: [
           Expanded(

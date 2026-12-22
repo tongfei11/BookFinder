@@ -140,6 +140,7 @@ void main() {
     // The settings page polls mirror health, so it never settles; a fixed
     // frame budget is enough to assert the rendered strings.
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.byKey(const Key('settings-nav-display')));
     await tester.tap(find.byKey(const Key('settings-nav-display')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

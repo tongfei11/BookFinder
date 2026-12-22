@@ -447,6 +447,8 @@
   "platformDouban": "豆瓣读书",
   "platformFanqie": "番茄小说",
   "copyLink": "复制地址",
+  "cloudDriveBadge": "网盘",
+  "openYabookWebDownload": "前往雅书网页获取",
   "noCoverLabel": "无封面",
   "metaFormatLabel": "格式",
   "metaSizeLabel": "大小",

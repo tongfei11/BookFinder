@@ -1477,6 +1477,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get copyLink => 'Копировать ссылку';
 
   @override
+  String get cloudDriveBadge => 'Облако';
+
+  @override
+  String get openYabookWebDownload => 'Открыть на Yabook';
+
+  @override
   String get noCoverLabel => 'Нет обложки';
 
   @override

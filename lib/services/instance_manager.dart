@@ -146,6 +146,8 @@ class InstanceManager {
   static const Map<String, String> directSiteUrls = {
     'haodoo': 'https://www.haodoo.net',
     'kgbook': 'https://kgbook.com',
+    'ixdzs8': 'https://ixdzs8.com',
+    'yabook': 'https://yabook.blog',
   };
 
   static const String _autoModeKey = 'instance_auto_mode';

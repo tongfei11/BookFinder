@@ -1471,6 +1471,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyLink => 'Copy link';
 
   @override
+  String get cloudDriveBadge => 'Cloud';
+
+  @override
+  String get openYabookWebDownload => 'Open on Yabook';
+
+  @override
   String get noCoverLabel => 'No cover';
 
   @override

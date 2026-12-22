@@ -497,6 +497,8 @@
   "platformDouban": "Douban",
   "platformFanqie": "Fanqie",
   "copyLink": "Link kopieren",
+  "cloudDriveBadge": "Cloud",
+  "openYabookWebDownload": "Auf Yabook öffnen",
   "noCoverLabel": "Kein Cover",
   "metaFormatLabel": "Format",
   "metaSizeLabel": "Größe",

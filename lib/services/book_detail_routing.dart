@@ -4,13 +4,23 @@
 import 'package:openlib/services/instance_manager.dart';
 
 /// The provider that can serve a book-detail URL.
-enum BookDetailRoute { libgen, zlibrary, haodoo, kgbook, welib }
+enum BookDetailRoute { libgen, zlibrary, haodoo, kgbook, welib, ixdzs8, yabook }
 
 /// True when [url] points to a WeLib host (`welib.gl`, `welib.org`, etc.).
 bool isWelibUrl(String? url) {
   if (url == null || url.isEmpty) return false;
   final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
   return host.contains('welib');
+}
+
+/// True when [url] points to Yabook (`yabook.blog` / `yabook.org`).
+bool isYabookUrl(String? url) {
+  if (url == null || url.isEmpty) return false;
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return host == 'yabook.blog' ||
+      host.endsWith('.yabook.blog') ||
+      host == 'yabook.org' ||
+      host.endsWith('.yabook.org');
 }
 
 /// Book-detail services in matching order. A host belongs to exactly one
@@ -31,7 +41,7 @@ const _routes = [
 ///
 /// When no listed mirror matches (cold catalogue, unknown or bare host)
 /// the URL's shape decides: libgen's `ads.php?md5=`, Z-Library's
-/// `/book/...`, WeLib's `welib.*` / `/md5/...`, Haodoo, or KGbook;
+/// `/book/...`, WeLib's `welib.*`, Haodoo, KGbook, Ixdzs8, or Yabook;
 /// unsupported hosts return null.
 Future<BookDetailRoute?> routeBookDetail(String url,
     {InstanceManager? manager}) async {
@@ -43,6 +53,12 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   }
   if (host == 'kgbook.com' || host.endsWith('.kgbook.com')) {
     return BookDetailRoute.kgbook;
+  }
+  if (host == 'ixdzs8.com' || host.endsWith('.ixdzs8.com')) {
+    return BookDetailRoute.ixdzs8;
+  }
+  if (isYabookUrl(url)) {
+    return BookDetailRoute.yabook;
   }
   if (host.contains('welib')) {
     return BookDetailRoute.welib;

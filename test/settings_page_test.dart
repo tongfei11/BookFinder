@@ -195,6 +195,7 @@ void main() {
       (tester) async {
     await pumpPage(tester);
 
+    await tester.ensureVisible(find.byKey(const Key('settings-nav-downloads')));
     await tester.tap(find.byKey(const Key('settings-nav-downloads')));
     await tester.pumpAndSettle();
     expect(find.byType(DownloadSettingsPage), findsOneWidget);
@@ -207,6 +208,7 @@ void main() {
     Navigator.of(tester.element(find.byType(DownloadSettingsPage))).pop();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(const Key('settings-nav-display')));
     await tester.tap(find.byKey(const Key('settings-nav-display')));
     await tester.pumpAndSettle();
     expect(find.byType(DisplaySettingsPage), findsOneWidget);
@@ -220,6 +222,7 @@ void main() {
     Navigator.of(tester.element(find.byType(DisplaySettingsPage))).pop();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(const Key('settings-nav-about')));
     await tester.tap(find.byKey(const Key('settings-nav-about')));
     await tester.pumpAndSettle();
     expect(find.byType(AboutPage), findsOneWidget);

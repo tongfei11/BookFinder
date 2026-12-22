@@ -341,6 +341,20 @@ final providerMirrorSummaryProvider = FutureProvider.family<
         host,
         manager.directProbeResultFor('kgbook'),
       );
+    case SearchProviderId.ixdzs8:
+      const host = 'ixdzs8.com';
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor('ixdzs8'),
+      );
+    case SearchProviderId.yabook:
+      const host = 'yabook.blog';
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor('yabook'),
+      );
   }
 });
 
@@ -557,6 +571,18 @@ final bookInfoProvider =
       final data = await WelibProvider().bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this WeLib book page');
+      }
+      return data;
+    case BookDetailRoute.ixdzs8:
+      final data = await Ixdzs8Provider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this Ixdzs8 book page');
+      }
+      return data;
+    case BookDetailRoute.yabook:
+      final data = await YabookProvider().bookInfo(url);
+      if (data == null) {
+        throw Exception('Could not read this Yabook book page');
       }
       return data;
     case null:

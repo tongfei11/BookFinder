@@ -2722,6 +2722,18 @@ abstract class AppLocalizations {
   /// **'Copy link'**
   String get copyLink;
 
+  /// Short badge on search results whose downloads are hosted on external cloud drives
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get cloudDriveBadge;
+
+  /// Primary detail page button for Yabook entries that require browser login for cloud drive links
+  ///
+  /// In en, this message translates to:
+  /// **'Open on Yabook'**
+  String get openYabookWebDownload;
+
   /// Placeholder text shown on the book cover box when no cover image is available
   ///
   /// In en, this message translates to:

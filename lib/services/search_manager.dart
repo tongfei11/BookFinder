@@ -18,7 +18,9 @@ import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
 import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
 import 'package:openlib/bookfinder/sources/haodoo_provider.dart';
+import 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 import 'package:openlib/bookfinder/sources/kgbook_provider.dart';
+import 'package:openlib/bookfinder/sources/yabook_provider.dart';
 import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/database.dart';
@@ -33,10 +35,12 @@ export 'package:openlib/bookfinder/account/download_refusal.dart';
 export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 export 'package:openlib/bookfinder/search/search_stream_models.dart';
 export 'package:openlib/bookfinder/sources/haodoo_provider.dart';
+export 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
+export 'package:openlib/bookfinder/sources/yabook_provider.dart';
 
 /// One searchable catalog the app can query.
-enum SearchProviderId { zlibrary, libgen, haodoo, kgbook, welib }
+enum SearchProviderId { zlibrary, libgen, haodoo, kgbook, ixdzs8, welib, yabook }
 
 /// A source of [BookData] results. Implementations own their fetching,
 /// parsing and error handling - the manager merges whatever comes back.
@@ -2436,13 +2440,14 @@ class WelibProvider implements SearchProvider {
 /// Fan-out search across the enabled providers, merging and de-duplicating
 /// results. One provider failing never takes the rest down.
 class SearchManager {
-  /// Default enabled sources for fresh installs: WeLib defaults OFF because
-  /// its search requires solving `/verify_captcha` in a browser WebView.
+  /// Default enabled sources for fresh installs: WeLib (captcha-gated) and
+  /// Yabook (cloud-drive login) default OFF so normal direct searches stay fast.
   static const Set<SearchProviderId> defaultEnabledProviders = {
     SearchProviderId.zlibrary,
     SearchProviderId.libgen,
     SearchProviderId.haodoo,
     SearchProviderId.kgbook,
+    SearchProviderId.ixdzs8,
   };
 
   SearchManager({
@@ -2456,7 +2461,9 @@ class SearchManager {
               LibgenProvider(),
               HaodooProvider(),
               KgbookProvider(),
+              Ixdzs8Provider(),
               WelibProvider(),
+              YabookProvider(),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -2476,6 +2483,8 @@ class SearchManager {
         return MirrorService.welib;
       case SearchProviderId.haodoo:
       case SearchProviderId.kgbook:
+      case SearchProviderId.ixdzs8:
+      case SearchProviderId.yabook:
         return null;
     }
   }
@@ -2656,6 +2665,29 @@ class SearchManager {
             return;
           }
         }
+        if (primary.books.isEmpty && provider is Ixdzs8Provider) {
+          if (provider.lastSearchBlocked) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.challengeRequired,
+              blockedUrl: provider.lastBlockedUrl,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+          if (provider.lastSearchFailed) {
+            statuses[provider.id.name] = ProviderSearchStatus(
+              providerId: provider.id.name,
+              displayName: provider.displayName,
+              phase: ProviderSearchPhase.failed,
+            );
+            failed.add(provider.displayName);
+            emit(isComplete: false);
+            return;
+          }
+        }
 
         if (primary.books.isNotEmpty) {
           rawBooks.addAll(primary.books);
@@ -2674,7 +2706,9 @@ class SearchManager {
         // both scripts natively and KGbook normalizes to Simplified Chinese.
         final service = _serviceForProvider(provider.id);
         final handlesScriptsNatively = provider.id == SearchProviderId.haodoo ||
-            provider.id == SearchProviderId.kgbook;
+            provider.id == SearchProviderId.kgbook ||
+            provider.id == SearchProviderId.ixdzs8 ||
+            provider.id == SearchProviderId.yabook;
         if (altQueryText != null &&
             !handlesScriptsNatively &&
             (service == null || !_breaker.isProviderRateLimited(service))) {

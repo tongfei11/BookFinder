@@ -1484,6 +1484,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get copyLink => 'Copiar enlace';
 
   @override
+  String get cloudDriveBadge => 'Nube';
+
+  @override
+  String get openYabookWebDownload => 'Abrir en Yabook';
+
+  @override
   String get noCoverLabel => 'Sin portada';
 
   @override

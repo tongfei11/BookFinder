@@ -491,6 +491,8 @@
   "platformDouban": "Douban",
   "platformFanqie": "Fanqie",
   "copyLink": "Копировать ссылку",
+  "cloudDriveBadge": "Облако",
+  "openYabookWebDownload": "Открыть на Yabook",
   "noCoverLabel": "Нет обложки",
   "metaFormatLabel": "Формат",
   "metaSizeLabel": "Размер",

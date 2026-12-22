@@ -60,6 +60,8 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   static const _directSites = [
     (key: 'haodoo', name: '好读网 (Haodoo)', host: 'www.haodoo.net'),
     (key: 'kgbook', name: '苦瓜书盘 (KGbook)', host: 'kgbook.com'),
+    (key: 'ixdzs8', name: '爱下电子书 (Ixdzs8)', host: 'ixdzs8.com'),
+    (key: 'yabook', name: '雅书 (Yabook)', host: 'yabook.blog'),
   ];
 
   static String _serviceSubtitle(AppLocalizations l10n, MirrorService service) {

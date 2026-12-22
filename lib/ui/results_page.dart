@@ -43,6 +43,12 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (source == '苦瓜书盘' || source == 'kgbook') {
     return SearchProviderId.kgbook;
   }
+  if (source == '爱下电子书' || source == 'ixdzs8') {
+    return SearchProviderId.ixdzs8;
+  }
+  if (source == '雅书' || source == 'yabook') {
+    return SearchProviderId.yabook;
+  }
   if (source == 'welib') {
     return SearchProviderId.welib;
   }
@@ -50,6 +56,10 @@ SearchProviderId? providerIdForBook(BookData book) {
   final lowerLink = book.link.toLowerCase();
   if (lowerLink.contains('haodoo.net')) return SearchProviderId.haodoo;
   if (lowerLink.contains('kgbook.com')) return SearchProviderId.kgbook;
+  if (lowerLink.contains('ixdzs8.com')) return SearchProviderId.ixdzs8;
+  if (lowerLink.contains('yabook.blog') || lowerLink.contains('yabook.org')) {
+    return SearchProviderId.yabook;
+  }
   if (lowerLink.contains('welib') || lowerLink.contains('/md5/')) {
     return SearchProviderId.welib;
   }
@@ -142,7 +152,9 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     SearchProviderId.libgen,
     SearchProviderId.haodoo,
     SearchProviderId.kgbook,
+    SearchProviderId.ixdzs8,
     SearchProviderId.welib,
+    SearchProviderId.yabook,
   ];
 
   static String _shortSourceLabel(SearchProviderId id) {
@@ -155,8 +167,12 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         return '好读网';
       case SearchProviderId.kgbook:
         return '苦瓜书盘';
+      case SearchProviderId.ixdzs8:
+        return '爱下电子书';
       case SearchProviderId.welib:
         return 'WeLib';
+      case SearchProviderId.yabook:
+        return '雅书';
     }
   }
 

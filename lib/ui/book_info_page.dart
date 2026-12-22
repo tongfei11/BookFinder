@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/book_detail_routing.dart';
@@ -449,6 +450,38 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
               // ignore: unused_result
               ref.refresh(getBookByIdProvider(widget.data.md5));
             },
+          );
+        } else if (isYabookUrl(widget.data.link)) {
+          return SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton.icon(
+              key: const Key('yabook-open-web-button'),
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () async {
+                final opened =
+                    await AndroidPlatformBridge.openUrl(widget.data.link);
+                if (!opened && context.mounted) {
+                  await Clipboard.setData(
+                    ClipboardData(text: widget.data.link),
+                  );
+                  if (context.mounted) {
+                    showSnackBar(
+                      context: context,
+                      message: l10n.copiedBookLink,
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(
+                l10n.openYabookWebDownload,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           );
         } else {
           final showManualButton = ref.watch(showManualDownloadButtonProvider);

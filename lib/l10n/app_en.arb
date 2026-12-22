@@ -2037,6 +2037,14 @@
   "@copyLink": {
     "description": "Action button label in book details AppBar to copy the book URL"
   },
+  "cloudDriveBadge": "Cloud",
+  "@cloudDriveBadge": {
+    "description": "Short badge on search results whose downloads are hosted on external cloud drives"
+  },
+  "openYabookWebDownload": "Open on Yabook",
+  "@openYabookWebDownload": {
+    "description": "Primary detail page button for Yabook entries that require browser login for cloud drive links"
+  },
   "noCoverLabel": "No cover",
   "@noCoverLabel": {
     "description": "Placeholder text shown on the book cover box when no cover image is available"
