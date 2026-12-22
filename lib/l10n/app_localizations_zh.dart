@@ -965,7 +965,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get errorSolutionCloudflare =>
-      '• 若正在使用代理，优先切换其他地区节点（如日本、德国、新加坡，避开美国节点）后重试\n• 点击下方“在浏览器中验证”手动完成人机验证\n• 前往“设置 > 节点”测速并切换其他可用镜像';
+      '• 点击下方“在浏览器中验证”手动完成验证，或点击“查看拦截页面详情”排查原因\n• 若验证页无法弹出或仍超时，请尝试更换网络/代理节点\n• 也可前往“设置 > 节点”测速并切换其他可用镜像';
 
   @override
   String get errorSolutionTimeout =>

@@ -299,7 +299,7 @@
   "errorMsgRateLimited": "数据源触发请求频率限制（HTTP 429），已自动暂停该书源 {seconds} 秒冷却。",
   "errorSolutionRateLimited": "• 请等待冷却时间结束后重新查询\n• 可先切换顶部“搜索来源”单独搜索其他书源（如 LibGen 或 Z-Library）\n• 避免短时间高频重复刷新",
   "errorSolutionNoInternet": "• 请检查设备 Wi-Fi 或移动网络是否正常\n• 若开启了代理，请确认代理节点处于可用状态",
-  "errorSolutionCloudflare": "• 若正在使用代理，优先切换其他地区节点（如日本、德国、新加坡，避开美国节点）后重试\n• 点击下方“在浏览器中验证”手动完成人机验证\n• 前往“设置 > 节点”测速并切换其他可用镜像",
+  "errorSolutionCloudflare": "• 点击下方“在浏览器中验证”手动完成验证，或点击“查看拦截页面详情”排查原因\n• 若验证页无法弹出或仍超时，请尝试更换网络/代理节点\n• 也可前往“设置 > 节点”测速并切换其他可用镜像",
   "errorSolutionTimeout": "• 前往“设置 > 镜像节点管理”点击测速按钮，自动剔除当前网络超时节点\n• 也可添加可用的自定义置顶镜像源",
   "errorSolutionDns": "• 当前域名在本地网络可能存在 DNS 污染\n• 请在“镜像节点管理”中重新测速并优选可用镜像，或添加自定义置顶域名",
   "suggestedSolutions": "排查与解决建议",

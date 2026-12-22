@@ -908,12 +908,13 @@ void main() {
     });
 
     testWidgets(
-        'CustomErrorWidget displays Chinese proxy-region hints and Verify button',
+        'CustomErrorWidget displays factual diagnostics without hardcoded countries',
         (tester) async {
       final err = NetworkError(
         type: NetworkErrorType.cloudflareBlock,
         userMessage: 'Blocked',
-        solution: 'Switch region',
+        solution: 'Switch node',
+        technicalDetails: 'Z-Library HTTP 517 | WebView verification did not complete',
         blockedUrl: 'https://z-lib.gd/book/123/test.html',
         rawResponseBody: '<html>Access Denied</html>',
       );
@@ -933,10 +934,62 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('美国节点'), findsWidgets);
-      expect(find.textContaining('日本'), findsWidgets);
+      expect(find.textContaining('美国节点'), findsNothing);
+      expect(find.textContaining('新加坡'), findsNothing);
+      expect(find.textContaining('人机验证'), findsWidgets);
+      expect(find.textContaining('Z-Library HTTP 517'), findsOneWidget);
       expect(find.text('在浏览器中验证'), findsOneWidget);
       expect(find.text('查看拦截页面详情'), findsOneWidget);
+    });
+
+    test(
+        'fetchBookInfoWithDiagnostics hands off 403/517 to visibleSolverFallback without HTTP timeout killing it',
+        () async {
+      final prevOverride = WebviewChallengeSolver.overrideIsMobile;
+      final prevGui = WebviewChallengeSolver.guiEnabled;
+      final prevFallback = WebviewChallengeSolver.visibleSolverFallback;
+      addTearDown(() {
+        WebviewChallengeSolver.overrideIsMobile = prevOverride;
+        WebviewChallengeSolver.guiEnabled = prevGui;
+        WebviewChallengeSolver.visibleSolverFallback = prevFallback;
+        ChallengeHtmlCache.clear();
+      });
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((req) async {
+        req.response
+          ..statusCode = 403
+          ..headers.set('cf-mitigated', 'challenge')
+          ..write('<title>Just a moment...</title>');
+        await req.response.close();
+      });
+
+      WebviewChallengeSolver.overrideIsMobile = true;
+      WebviewChallengeSolver.guiEnabled = false;
+      WebviewChallengeSolver.visibleSolverFallback = (url) async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        final padding = '<!-- ${'x' * 1100} -->';
+        return '''
+<html><body>
+  $padding
+  <h1 itemprop="name">Dune</h1>
+  <a class="color1" href="/author/Frank">Frank Herbert</a>
+  <div id="bookDescriptionBox">Desert planet classic.</div>
+  <a class="addDownloadedBook" href="/dl/999">Download</a>
+</body></html>
+''';
+      };
+
+      final res = await ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${server.port}'],
+      ).fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${server.port}/book/99/dune.html',
+        timeout: const Duration(milliseconds: 100),
+      );
+      expect(res.data, isNotNull);
+      expect(res.error, isNull);
+      expect(res.data!.title, 'Dune');
     });
   });
 }

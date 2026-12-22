@@ -138,6 +138,22 @@ class CustomErrorWidget extends StatelessWidget {
             color: scheme.onSurfaceVariant,
           ),
         ),
+        if (networkError.technicalDetails != null &&
+            networkError.technicalDetails!.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            networkError.technicalDetails!.trim(),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontFamily: 'monospace',
+              color: isEink
+                  ? Colors.black87
+                  : scheme.onSurfaceVariant.withValues(alpha: 0.8),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -236,8 +252,8 @@ class CustomErrorWidget extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   isZh
-                      ? '部分代理出口（如美国节点）容易触发 Z-Library 地区限制或严格人机验证，尝试切换日本、德国或新加坡节点通常可恢复访问。'
-                      : 'Some proxy exit regions (such as US nodes) frequently trigger geo-blocks or stricter human verification. Try switching to another region (e.g. Japan, Germany, or Singapore).',
+                      ? '如果当前网络或代理节点反复超时、被拒或无法弹出人机验证，尝试切换其他网络/代理节点通常可恢复访问。'
+                      : 'If this network or proxy node repeatedly times out, is blocked, or cannot load human verification, switching to another network or proxy node may help.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: fg,
                   ),

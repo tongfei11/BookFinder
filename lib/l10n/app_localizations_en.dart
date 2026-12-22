@@ -990,7 +990,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorSolutionCloudflare =>
-      '• If using a proxy/VPN, try switching to another region (e.g. Japan, Germany, or Singapore instead of US nodes)\n• Tap Verify in Browser below to solve the challenge\n• Switch to another mirror in Settings > Nodes';
+      '• Tap Verify in Browser below to complete verification manually, or inspect the blocked page\n• If verification fails to open or times out, try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes';
 
   @override
   String get errorSolutionTimeout =>
