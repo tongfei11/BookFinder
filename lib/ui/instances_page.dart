@@ -366,12 +366,15 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(mirrorStatusRevisionProvider);
+    final manager = ref.watch(instanceManagerProvider);
     final autoMode = ref.watch(instanceAutoModeProvider);
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final einkMode = ref.watch(einkModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final noMotion = einkMode || reduceAnimations;
+    final anyProbing = _probingAll || manager.isAnyProbing;
 
     return Scaffold(
       appBar: AppBar(
@@ -379,7 +382,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         actions: [
           IconButton(
             key: const Key('run-speed-test-button'),
-            icon: (_probingAll && !noMotion)
+            icon: (anyProbing && !noMotion)
                 ? const SizedBox(
                     width: 18,
                     height: 18,
@@ -387,7 +390,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                   )
                 : const Icon(Icons.speed_rounded),
             tooltip: l10n.probeMirrorsTooltip,
-            onPressed: _probingAll ? null : _probeAll,
+            onPressed: anyProbing ? null : _probeAll,
           ),
           IconButton(
             key: const Key('refresh-mirrors-button'),
@@ -410,8 +413,25 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           children: [
             _buildModeCard(l10n, autoMode),
             for (final service in _serviceOrder) ...[
-              _sectionHeader(context, l10n, service, noMotion: noMotion),
-              _serviceCard(context, l10n, service, autoMode, noMotion: noMotion),
+              _sectionHeader(
+                context,
+                l10n,
+                service,
+                noMotion: noMotion,
+                serviceProbing: _probingServices.contains(service) ||
+                    _probingAll ||
+                    manager.isProbingService(service),
+              ),
+              _serviceCard(
+                context,
+                l10n,
+                service,
+                autoMode,
+                noMotion: noMotion,
+                serviceProbing: _probingServices.contains(service) ||
+                    _probingAll ||
+                    manager.isProbingService(service),
+              ),
             ],
             _directSourcesHeader(context, l10n),
             _directSourcesCard(context, l10n, noMotion: noMotion),
@@ -456,9 +476,9 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     AppLocalizations l10n,
     MirrorService service, {
     required bool noMotion,
+    required bool serviceProbing,
   }) {
     final title = _serviceTitles[service] ?? service.name;
-    final probing = _probingServices.contains(service);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 16, 0, 6),
       child: Row(
@@ -482,7 +502,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           ),
           IconButton(
             key: Key('instances-probe-${service.name}'),
-            icon: probing
+            icon: serviceProbing
                 ? (noMotion
                     ? const Icon(Icons.hourglass_empty, size: 20)
                     : const SizedBox(
@@ -492,7 +512,8 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                       ))
                 : const Icon(Icons.speed_rounded, size: 21),
             tooltip: l10n.probeSingleSourceTooltip(title),
-            onPressed: probing ? null : () => _probeSingleService(service),
+            onPressed:
+                serviceProbing ? null : () => _probeSingleService(service),
           ),
           IconButton(
             icon: const Icon(Icons.add_circle_outline, size: 21),
@@ -510,6 +531,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     MirrorService service,
     bool autoMode, {
     required bool noMotion,
+    required bool serviceProbing,
   }) {
     final async = ref.watch(serviceInstancesProvider(service));
     final scheme = Theme.of(context).colorScheme;
@@ -540,8 +562,16 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                     endIndent: 16,
                     color: scheme.outlineVariant,
                   ),
-                _mirrorTile(context, l10n, service, views[i], i, views.length,
-                    autoMode),
+                _mirrorTile(
+                  context,
+                  l10n,
+                  service,
+                  views[i],
+                  i,
+                  views.length,
+                  autoMode,
+                  serviceProbing: serviceProbing,
+                ),
               ],
             ],
           );
@@ -600,12 +630,19 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
             Builder(builder: (context) {
               final site = _directSites[i];
               final probe = manager.directProbeResultFor(site.key);
-              final probing = _probingDirect.contains(site.key);
+              final probing = _probingDirect.contains(site.key) ||
+                  _probingAll ||
+                  manager.isProbingDirect(site.key);
               final Icon icon;
               final String subtitle;
               if (probe == null) {
-                icon = const Icon(Icons.help_outline, color: Colors.grey);
-                subtitle = l10n.directSiteUntested(site.host);
+                icon = Icon(
+                  probing ? Icons.schedule : Icons.help_outline,
+                  color: Colors.grey,
+                );
+                subtitle = probing
+                    ? '${l10n.mirrorStatusProbing} · ${site.host}'
+                    : l10n.directSiteUntested(site.host);
               } else if (probe.reachable) {
                 icon = const Icon(Icons.check_circle, color: Colors.green);
                 subtitle = probe.latencyMs != null && probe.latencyMs! > 0
@@ -656,8 +693,9 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     InstanceView view,
     int index,
     int total,
-    bool autoMode,
-  ) {
+    bool autoMode, {
+    required bool serviceProbing,
+  }) {
     final site = view.site;
     final down = view.isDown;
     final probe = view.probeResult;
@@ -674,14 +712,19 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         l10n.probeChallengeSolvable
       else if (view.isFirewallBlocked)
         l10n.probeFirewall517
-      else ...[
+      else if (probe == null && !down && !view.isCustom) ...[
+        serviceProbing
+            ? l10n.mirrorStatusProbing
+            : l10n.mirrorStatusUntested,
+        if (site.status != SlumStatus.unknown)
+          LocalizedErrors.slumStatusLabel(l10n, site.status),
+        if (protectionText.isNotEmpty) protectionText,
+      ] else ...[
         LocalizedErrors.slumStatusLabel(l10n, site.status),
         if (protectionText.isNotEmpty) protectionText,
       ],
-      if (probe?.latencyMs != null)
-        '${probe!.latencyMs}ms'
-      else if (site.latencyMs != null)
-        '${site.latencyMs}ms',
+      if (probe?.latencyMs != null && probe!.latencyMs! > 0)
+        '${probe.latencyMs}ms',
       if (effectiveHost != null &&
           effectiveHost.toLowerCase() != site.host.toLowerCase())
         '-> $effectiveHost',
@@ -695,7 +738,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
       child: ListTile(
         dense: true,
         onTap: down ? null : () => _openManualVerify(service, view),
-        leading: _statusDot(view),
+        leading: _statusDot(view, serviceProbing: serviceProbing),
         title: Text(
           site.host,
           style: TextStyle(
@@ -773,9 +816,12 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
-  Widget _statusDot(InstanceView view) {
+  Widget _statusDot(InstanceView view, {required bool serviceProbing}) {
     if (view.isCustom) {
       return const Icon(Icons.push_pin, color: Colors.blue);
+    }
+    if (view.isDown) {
+      return const Icon(Icons.cancel, color: Colors.red);
     }
     if (view.isCircuitOpen || view.isLocallyUnreachable) {
       return const Icon(Icons.block, color: Colors.redAccent);
@@ -788,6 +834,12 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     }
     if (view.isFirewallBlocked) {
       return const Icon(Icons.warning_amber_rounded, color: Colors.orange);
+    }
+    if (view.probeResult == null) {
+      return Icon(
+        serviceProbing ? Icons.schedule : Icons.help_outline,
+        color: Colors.grey,
+      );
     }
     final (color, icon) = switch (view.site.status) {
       SlumStatus.up => (Colors.green, Icons.check_circle),

@@ -1,4 +1,5 @@
 // Dart imports:
+import 'dart:async';
 import 'dart:convert';
 
 // Flutter imports:
@@ -131,6 +132,16 @@ class InstanceManager {
   final AppLogger _logger = AppLogger();
   final Map<String, ProbeResult> _probeResults = {};
   final Map<String, ProbeResult> _directProbeResults = {};
+  final Set<MirrorService> _probingServices = {};
+  final Set<String> _probingDirect = {};
+  final Map<MirrorService, Future<Map<String, ProbeResult>>>
+      _inFlightServiceProbes = {};
+  final Map<String, Future<ProbeResult>> _inFlightDirectProbes = {};
+  final Map<String, List<String>> _cachedLastWorking = {};
+  bool _lastWorkingLoaded = false;
+
+  /// Incremented whenever probing starts/stops or any mirror result updates.
+  final ValueNotifier<int> statusRevision = ValueNotifier<int>(0);
 
   static const Map<String, String> directSiteUrls = {
     'haodoo': 'https://www.haodoo.net',
@@ -141,9 +152,23 @@ class InstanceManager {
   static const String _orderKey = 'instance_manual_order';
   static const String _disabledKey = 'instance_disabled_hosts';
   static const String _customMirrorsKey = 'instance_custom_mirrors';
+  static const String _lastWorkingHostsKey = 'instance_last_working_hosts';
+  static const int _maxLastWorkingHosts = 5;
 
   MirrorCircuitBreaker get circuitBreaker => _breaker;
   MirrorProber get prober => _prober;
+
+  bool isProbingService(MirrorService service) =>
+      _probingServices.contains(service);
+
+  bool isProbingDirect(String siteKey) => _probingDirect.contains(siteKey);
+
+  bool get isAnyProbing =>
+      _probingServices.isNotEmpty || _probingDirect.isNotEmpty;
+
+  void _notifyStatusChanged() {
+    statusRevision.value++;
+  }
 
   /// Auto mode is the default: the user asked for the app to pick the
   /// easiest mirror itself and only reorder by hand if they opt in.
@@ -332,23 +357,98 @@ class InstanceManager {
   ProbeResult? directProbeResultFor(String siteKey) =>
       _directProbeResults[siteKey];
 
+  Future<void> _ensureLastWorkingLoaded() async {
+    if (_lastWorkingLoaded) return;
+    final map = await _readHostMap(_lastWorkingHostsKey);
+    _cachedLastWorking
+      ..clear()
+      ..addAll({
+        for (final entry in map.entries)
+          entry.key: [
+            for (final h in entry.value)
+              if (_authorityKey(h).isNotEmpty) _authorityKey(h),
+          ],
+      });
+    _lastWorkingLoaded = true;
+  }
+
+  /// Previously reachable mirror authorities for [service], fastest first.
+  Future<List<String>> lastWorkingHosts(MirrorService service) async {
+    await _ensureLastWorkingLoaded();
+    return List<String>.from(_cachedLastWorking[service.name] ?? const []);
+  }
+
+  Future<void> _recordWorkingHost(
+    MirrorService service,
+    String authority,
+  ) async {
+    final normalized = _authorityKey(authority);
+    if (normalized.isEmpty) return;
+    await _ensureLastWorkingLoaded();
+    final existing = _cachedLastWorking[service.name] ?? const [];
+    final updated = <String>[
+      normalized,
+      for (final h in existing)
+        if (h != normalized) h,
+    ].take(_maxLastWorkingHosts).toList(growable: false);
+    _cachedLastWorking[service.name] = updated;
+    await _writeHostMap(_lastWorkingHostsKey, _cachedLastWorking);
+  }
+
+  Future<void> _saveWorkingHosts(
+    MirrorService service,
+    List<String> orderedReachable,
+  ) async {
+    await _ensureLastWorkingLoaded();
+    final seen = <String>{};
+    final updated = <String>[];
+    for (final host in orderedReachable) {
+      final normalized = _authorityKey(host);
+      if (normalized.isEmpty || !seen.add(normalized)) continue;
+      updated.add(normalized);
+      if (updated.length >= _maxLastWorkingHosts) break;
+    }
+    if (updated.isEmpty) return;
+    _cachedLastWorking[service.name] = updated;
+    await _writeHostMap(_lastWorkingHostsKey, _cachedLastWorking);
+  }
+
   /// Probes a single built-in direct Chinese ebook source (`haodoo` or `kgbook`)
-  /// and caches its latest local probe result.
-  Future<ProbeResult> probeDirectSite(String siteKey) async {
+  /// and caches its latest local probe result. Coalesces concurrent calls.
+  Future<ProbeResult> probeDirectSite(String siteKey) {
+    final inFlight = _inFlightDirectProbes[siteKey];
+    if (inFlight != null) return inFlight;
+
     final url = directSiteUrls[siteKey];
     if (url == null) {
-      return ProbeResult(
+      return Future.value(ProbeResult(
         url: '',
         host: siteKey,
         status: ProbeStatus.dnsOrNetworkError,
         reachable: false,
         errorSummary: 'Unknown direct site: $siteKey',
         probedAt: DateTime.now(),
-      );
+      ));
     }
-    final result = await _prober.probeGeneric(url);
-    _directProbeResults[siteKey] = result;
-    return result;
+
+    _probingDirect.add(siteKey);
+    _notifyStatusChanged();
+    late final Future<ProbeResult> future;
+    future = () async {
+      try {
+        final result = await _prober.probeGeneric(url);
+        _directProbeResults[siteKey] = result;
+        return result;
+      } finally {
+        if (identical(_inFlightDirectProbes[siteKey], future)) {
+          _inFlightDirectProbes.remove(siteKey);
+        }
+        _probingDirect.remove(siteKey);
+        _notifyStatusChanged();
+      }
+    }();
+    _inFlightDirectProbes[siteKey] = future;
+    return future;
   }
 
   /// Probes built-in direct Chinese ebook sources (Haodoo, KGbook) concurrently
@@ -387,34 +487,95 @@ class InstanceManager {
       probedAt: DateTime.now(),
     );
     _breaker.recordSuccess(service, authority);
+    unawaited(_recordWorkingHost(service, authority));
+    _notifyStatusChanged();
   }
 
   Future<Map<String, ProbeResult>> probeService(
     MirrorService service, {
     bool forceCatalogue = false,
-  }) async {
-    final customList = await customMirrors(service);
-    final catalogueSites =
-        await _catalogue.sites(service, force: forceCatalogue);
+  }) {
+    final inFlight = _inFlightServiceProbes[service];
+    if (inFlight != null && !forceCatalogue) return inFlight;
 
-    final byAuthority = <String, SlumSite>{};
-    for (final c in customList) {
-      byAuthority[mirrorAuthorityForUrl(c.url, fallbackHost: c.host)] =
-          c.toSlumSite();
-    }
-    for (final s in catalogueSites) {
-      final key = mirrorAuthorityForUrl(s.url, fallbackHost: s.host);
-      if (!byAuthority.containsKey(key) && !s.isDown) {
-        byAuthority[key] = s;
+    _probingServices.add(service);
+    _notifyStatusChanged();
+    late final Future<Map<String, ProbeResult>> future;
+    future = () async {
+      try {
+        final customList = await customMirrors(service);
+        final catalogueSites =
+            await _catalogue.sites(service, force: forceCatalogue);
+        final lastWorking = await lastWorkingHosts(service);
+        final lastWorkingRank = <String, int>{
+          for (var i = 0; i < lastWorking.length; i++) lastWorking[i]: i,
+        };
+
+        final seen = <String>{};
+        final customSites = <SlumSite>[];
+        final lastWorkingSites = <SlumSite>[];
+        final otherSites = <SlumSite>[];
+
+        for (final c in customList) {
+          final key = mirrorAuthorityForUrl(c.url, fallbackHost: c.host);
+          if (seen.add(key)) customSites.add(c.toSlumSite());
+        }
+        for (final s in catalogueSites) {
+          if (s.isDown) continue;
+          final key = mirrorAuthorityForUrl(s.url, fallbackHost: s.host);
+          if (!seen.add(key)) continue;
+          if (lastWorkingRank.containsKey(key)) {
+            lastWorkingSites.add(s);
+          } else {
+            otherSites.add(s);
+          }
+        }
+        lastWorkingSites.sort((a, b) {
+          final keyA = mirrorAuthorityForUrl(a.url, fallbackHost: a.host);
+          final keyB = mirrorAuthorityForUrl(b.url, fallbackHost: b.host);
+          return (lastWorkingRank[keyA] ?? 1 << 30)
+              .compareTo(lastWorkingRank[keyB] ?? 1 << 30);
+        });
+        final orderedToProbe = <SlumSite>[
+          ...customSites,
+          ...lastWorkingSites,
+          ...SlumCatalogue.sortAuto(otherSites),
+        ];
+
+        final batch = await _prober.probeBatch(
+          service,
+          orderedToProbe,
+          onResult: (key, result) {
+            _probeResults[_probeKey(service, key)] = result;
+            _notifyStatusChanged();
+          },
+        );
+        final reachableEntries = batch.entries
+            .where((entry) => entry.value.reachable)
+            .toList()
+          ..sort((a, b) {
+            final byLatency = (a.value.latencyMs ?? 1 << 30)
+                .compareTo(b.value.latencyMs ?? 1 << 30);
+            if (byLatency != 0) return byLatency;
+            return a.key.compareTo(b.key);
+          });
+        if (reachableEntries.isNotEmpty) {
+          await _saveWorkingHosts(
+            service,
+            [for (final entry in reachableEntries) entry.key],
+          );
+        }
+        return batch;
+      } finally {
+        if (identical(_inFlightServiceProbes[service], future)) {
+          _inFlightServiceProbes.remove(service);
+        }
+        _probingServices.remove(service);
+        _notifyStatusChanged();
       }
-    }
-
-    final batch =
-        await _prober.probeBatch(service, byAuthority.values.toList());
-    for (final entry in batch.entries) {
-      _probeResults[_probeKey(service, entry.key)] = entry.value;
-    }
-    return batch;
+    }();
+    _inFlightServiceProbes[service] = future;
+    return future;
   }
 
   Future<void> probeAll({bool forceCatalogue = false}) async {
@@ -461,7 +622,13 @@ class InstanceManager {
           _applyProbeMetadata(service, site),
     ];
 
-    final sortedNonCustom = _sortAutoWithHealth(service, nonCustomSites);
+    await _ensureLastWorkingLoaded();
+    final lastWorking = _cachedLastWorking[service.name] ?? const [];
+    final sortedNonCustom = _sortAutoWithHealth(
+      service,
+      nonCustomSites,
+      lastWorking: lastWorking,
+    );
     final orderedAll = <SlumSite>[
       for (final c in customList) _applyProbeMetadata(service, c.toSlumSite()),
       ...sortedNonCustom,
@@ -543,8 +710,9 @@ class InstanceManager {
 
   List<SlumSite> _sortAutoWithHealth(
     MirrorService service,
-    List<SlumSite> sites,
-  ) {
+    List<SlumSite> sites, {
+    List<String> lastWorking = const [],
+  }) {
     final verifiedHealthy = <SlumSite>[];
     final challengeOrUntested = <SlumSite>[];
     final firewallBlocked = <SlumSite>[];
@@ -576,9 +744,32 @@ class InstanceManager {
       return a.host.compareTo(b.host);
     });
 
+    final lastWorkingRank = <String, int>{
+      for (var i = 0; i < lastWorking.length; i++) lastWorking[i]: i,
+    };
+    final sortedChallengeOrUntested =
+        SlumCatalogue.sortAuto(challengeOrUntested);
+    final priorWorking = <SlumSite>[];
+    final remainingChallenge = <SlumSite>[];
+    for (final site in sortedChallengeOrUntested) {
+      final key = mirrorAuthorityForUrl(site.url, fallbackHost: site.host);
+      if (lastWorkingRank.containsKey(key)) {
+        priorWorking.add(site);
+      } else {
+        remainingChallenge.add(site);
+      }
+    }
+    priorWorking.sort((a, b) {
+      final keyA = mirrorAuthorityForUrl(a.url, fallbackHost: a.host);
+      final keyB = mirrorAuthorityForUrl(b.url, fallbackHost: b.host);
+      return (lastWorkingRank[keyA] ?? 1 << 30)
+          .compareTo(lastWorkingRank[keyB] ?? 1 << 30);
+    });
+
     return [
       ...verifiedHealthy,
-      ...SlumCatalogue.sortAuto(challengeOrUntested),
+      ...priorWorking,
+      ...remainingChallenge,
       ...SlumCatalogue.sortAuto(firewallBlocked),
       ...SlumCatalogue.sortAuto(unhealthyOrDown),
     ];

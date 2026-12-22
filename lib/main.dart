@@ -303,6 +303,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    InstanceManager().statusRevision.addListener(_onMirrorStatusChanged);
     // Request notification permission after first frame (only on mobile)
     if (PlatformUtils.isMobile) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -330,8 +331,14 @@ class _MainScreenState extends ConsumerState<MainScreen>
 
   @override
   void dispose() {
+    InstanceManager().statusRevision.removeListener(_onMirrorStatusChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onMirrorStatusChanged() {
+    if (!mounted) return;
+    ref.read(mirrorStatusRevisionProvider.notifier).state++;
   }
 
   Future<void> _refreshMirrorsOnStartup() async {

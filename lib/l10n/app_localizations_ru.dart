@@ -1336,6 +1336,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mirrorStatusUntested => 'Не проверен';
 
   @override
+  String get mirrorStatusProbing => 'Проверка…';
+
+  @override
   String get mirrorStatusRestricted => 'Недоступен';
 
   @override

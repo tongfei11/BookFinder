@@ -1793,6 +1793,10 @@
   "@mirrorStatusUntested": {
     "description": "Short status badge when mirror availability has not been probed yet"
   },
+  "mirrorStatusProbing": "Testing…",
+  "@mirrorStatusProbing": {
+    "description": "Short status badge while local mirror speed testing is in progress"
+  },
   "mirrorStatusRestricted": "Unavailable",
   "@mirrorStatusRestricted": {
     "description": "Short status badge when no mirrors are currently reachable"

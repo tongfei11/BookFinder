@@ -9,6 +9,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
@@ -990,6 +991,69 @@ void main() {
       expect(res.data, isNotNull);
       expect(res.error, isNull);
       expect(res.data!.title, 'Dune');
+    });
+
+    test(
+        'fetchBookInfoWithDiagnostics follows cross-origin 302 and strips account credentials on untrusted hosts',
+        () async {
+      final redirServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final untrustedDest =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(redirServer.close);
+      addTearDown(untrustedDest.close);
+
+      String? receivedCookieOnRedir;
+      String? receivedCookieOnDest;
+      String? receivedUserIdOnDest;
+      String? receivedUserKeyOnDest;
+
+      redirServer.listen((req) async {
+        receivedCookieOnRedir = req.headers.value('cookie');
+        req.response.statusCode = 302;
+        req.response.headers.set(
+          'location',
+          'http://127.0.0.1:${untrustedDest.port}/book/42/redirected.html',
+        );
+        await req.response.close();
+      });
+
+      untrustedDest.listen((req) async {
+        receivedCookieOnDest = req.headers.value('cookie');
+        receivedUserIdOnDest = req.headers.value('remix-userid');
+        receivedUserKeyOnDest = req.headers.value('remix-userkey');
+        req.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.html
+          ..write('''
+<html><body>
+  <h1 itemprop="name">Redirected Book</h1>
+  <a class="color1" href="/author/Tester">Tester</a>
+  <div id="bookDescriptionBox">Loaded across 302.</div>
+  <a class="addDownloadedBook" href="/dl/42">Download</a>
+</body></html>
+''');
+        await req.response.close();
+      });
+
+      final provider = ZlibraryProvider(
+        mirrors: ['http://127.0.0.1:${redirServer.port}'],
+        credentialsProvider: () async => ZlibraryCredentials(
+          userId: '12345',
+          userKey: 'secret-key',
+          savedAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final res = await provider.fetchBookInfoWithDiagnostics(
+        'http://127.0.0.1:${redirServer.port}/book/42/origin.html',
+      );
+      expect(res.error, isNull);
+      expect(res.data, isNotNull);
+      expect(res.data!.title, 'Redirected Book');
+      expect(receivedCookieOnRedir, contains('remix_userid=12345'));
+      expect(receivedCookieOnDest, isNull);
+      expect(receivedUserIdOnDest, isNull);
+      expect(receivedUserKeyOnDest, isNull);
     });
   });
 }

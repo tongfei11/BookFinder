@@ -409,6 +409,7 @@
   "mirrorStatusReady": "可用",
   "mirrorStatusOnline": "在线",
   "mirrorStatusUntested": "待测速",
+  "mirrorStatusProbing": "测速中…",
   "mirrorStatusRestricted": "不可用",
   "mirrorSummaryReachable": "{reachable}/{total} 个镜像可用 · {latency}ms",
   "mirrorSummaryReachableNoLatency": "{reachable}/{total} 个镜像可用",

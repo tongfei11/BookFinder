@@ -535,6 +535,18 @@ class _SourceSquareCard extends ConsumerWidget {
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final noMotion = einkMode || reduceAnimations;
 
+    ref.watch(mirrorStatusRevisionProvider);
+    final manager = ref.watch(instanceManagerProvider);
+    final managerProbing = switch (providerId) {
+      SearchProviderId.zlibrary =>
+        manager.isProbingService(MirrorService.zlibrary),
+      SearchProviderId.libgen =>
+        manager.isProbingService(MirrorService.libgen),
+      SearchProviderId.haodoo => manager.isProbingDirect('haodoo'),
+      SearchProviderId.kgbook => manager.isProbingDirect('kgbook'),
+    };
+    final effectiveProbing = probing || managerProbing;
+
     final summary =
         ref.watch(providerMirrorSummaryProvider(providerId)).valueOrNull ??
             ProviderMirrorSummary(
@@ -545,8 +557,16 @@ class _SourceSquareCard extends ConsumerWidget {
     final effectiveLevel =
         enabled ? summary.level : ProviderHealthLevel.disabled;
 
-    final (IconData icon, Color statusColor, String statusText) =
+    var (IconData icon, Color statusColor, String statusText) =
         _describeCompact(l10n, scheme, einkMode, effectiveLevel, summary);
+    final showProbingStatus = enabled &&
+        effectiveProbing &&
+        (probing || summary.level != ProviderHealthLevel.reachable);
+    if (showProbingStatus) {
+      icon = einkMode ? Icons.hourglass_empty : Icons.sync;
+      statusColor = einkMode ? Colors.black : scheme.primary;
+      statusText = l10n.mirrorStatusProbing;
+    }
 
     final isZlib = providerId == SearchProviderId.zlibrary;
     final isDirect = providerId == SearchProviderId.haodoo ||
@@ -710,7 +730,7 @@ class _SourceSquareCard extends ConsumerWidget {
                         constraints:
                             const BoxConstraints.tightFor(width: 32, height: 32),
                         padding: EdgeInsets.zero,
-                        icon: probing
+                        icon: effectiveProbing
                             ? (noMotion
                                 ? Icon(
                                     Icons.hourglass_empty,
@@ -734,7 +754,7 @@ class _SourceSquareCard extends ConsumerWidget {
                                     ? Colors.black
                                     : scheme.onSurfaceVariant,
                               ),
-                        onPressed: probing ? null : onProbe,
+                        onPressed: effectiveProbing ? null : onProbe,
                       ),
                   ],
                 ),
@@ -748,7 +768,7 @@ class _SourceSquareCard extends ConsumerWidget {
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
-                          probing ? l10n.probingShort : statusText,
+                          statusText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(

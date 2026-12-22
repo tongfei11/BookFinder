@@ -308,6 +308,7 @@ final mirrorStatusRevisionProvider = StateProvider<int>((ref) => 0);
 /// shown in Settings > Mirrors.
 final serviceInstancesProvider =
     FutureProvider.family<List<InstanceView>, MirrorService>((ref, service) {
+  ref.watch(mirrorStatusRevisionProvider);
   return ref.watch(instanceManagerProvider).instances(service);
 });
 

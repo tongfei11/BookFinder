@@ -2494,6 +2494,12 @@ abstract class AppLocalizations {
   /// **'Untested'**
   String get mirrorStatusUntested;
 
+  /// Short status badge while local mirror speed testing is in progress
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get mirrorStatusProbing;
+
   /// Short status badge when no mirrors are currently reachable
   ///
   /// In en, this message translates to:

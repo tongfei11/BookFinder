@@ -459,6 +459,7 @@
   "mirrorStatusReady": "Verfügbar",
   "mirrorStatusOnline": "Online",
   "mirrorStatusUntested": "Ungetestet",
+  "mirrorStatusProbing": "Wird getestet…",
   "mirrorStatusRestricted": "Nicht verfügbar",
   "mirrorSummaryReachable": "{reachable}/{total} erreichbar · {latency}ms",
   "mirrorSummaryReachableNoLatency": "{reachable}/{total} erreichbar",

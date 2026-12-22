@@ -1290,6 +1290,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mirrorStatusUntested => '待测速';
 
   @override
+  String get mirrorStatusProbing => '测速中…';
+
+  @override
   String get mirrorStatusRestricted => '不可用';
 
   @override

@@ -453,6 +453,7 @@
   "mirrorStatusReady": "Доступен",
   "mirrorStatusOnline": "В сети",
   "mirrorStatusUntested": "Не проверен",
+  "mirrorStatusProbing": "Проверка…",
   "mirrorStatusRestricted": "Недоступен",
   "mirrorSummaryReachable": "{reachable}/{total} доступно · {latency}ms",
   "mirrorSummaryReachableNoLatency": "{reachable}/{total} доступно",

@@ -675,6 +675,7 @@ class ZlibraryProvider implements SearchProvider {
     final webviewCandidates =
         <({String mirror, String hostKey, String url})>[];
 
+    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       if (_breaker.isOpen(MirrorService.zlibrary, hostKey)) {
@@ -682,11 +683,14 @@ class ZlibraryProvider implements SearchProvider {
       }
       final searchUrl = _buildZlibSearchUrl(mirror, query.text, parameters);
       try {
-        var response = await _followDiamWallRedirect(
+        var hop = await _followDiamWallRedirect(
           '$mirror/s/${Uri.encodeComponent(query.text)}',
           queryParameters: parameters,
           headers: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
         );
+        var response = hop.response;
         if (response.statusCode == 429) {
           _breaker.recordRateLimit(
             MirrorService.zlibrary,
@@ -710,7 +714,7 @@ class ZlibraryProvider implements SearchProvider {
             );
           } else {
             webviewCandidates
-                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+                .add((mirror: hop.finalOrigin, hostKey: hostKey, url: searchUrl));
           }
           _logger.warning('Z-Library blocked this network; trying next mirror',
               tag: 'ZlibraryProvider',
@@ -728,12 +732,24 @@ class ZlibraryProvider implements SearchProvider {
             final cookieHeader =
                 cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
             try {
-              response = await _followDiamWallRedirect(
-                '$mirror/s/${Uri.encodeComponent(query.text)}',
-                queryParameters: parameters,
-                headers: _mergeHeaders(
-                    accountHeaders, {'Cookie': cookieHeader}),
+              final targetAccountHeaders = _accountHeadersForTarget(
+                mirror,
+                hop.finalUrl,
+                accountHeaders,
+                trustedHosts,
               );
+              hop = await _followDiamWallRedirect(
+                hop.finalUrl,
+                queryParameters:
+                    Uri.tryParse(hop.finalUrl)?.query.isEmpty ?? true
+                        ? parameters
+                        : null,
+                headers: _mergeHeaders(
+                    targetAccountHeaders, {'Cookie': cookieHeader}),
+                allowCrossOrigin: true,
+                trustedHosts: trustedHosts,
+              );
+              response = hop.response;
             } on ProviderRateLimitException {
               rethrow;
             } catch (e) {
@@ -752,7 +768,7 @@ class ZlibraryProvider implements SearchProvider {
             }
           } else {
             webviewCandidates
-                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+                .add((mirror: hop.finalOrigin, hostKey: hostKey, url: searchUrl));
             _logger.warning('Unsolvable DiamWall challenge, skipping mirror',
                 tag: 'ZlibraryProvider', metadata: {'mirror': mirror});
             continue; // Unsolvable challenge; next mirror.
@@ -776,7 +792,7 @@ class ZlibraryProvider implements SearchProvider {
         if (status != 200) {
           if (_isBrowserChallengeResponse(status, bodyStr, response.headers)) {
             webviewCandidates
-                .add((mirror: mirror, hostKey: hostKey, url: searchUrl));
+                .add((mirror: hop.finalOrigin, hostKey: hostKey, url: searchUrl));
           }
           _logger.warning('Z-Library mirror answered with a non-200',
               tag: 'ZlibraryProvider',
@@ -785,7 +801,7 @@ class ZlibraryProvider implements SearchProvider {
         }
         _breaker.recordSuccess(MirrorService.zlibrary, hostKey);
         final books = _filterSearchResults(
-          parseResults(bodyStr, mirror),
+          parseResults(bodyStr, hop.finalOrigin),
           query,
           language,
         );
@@ -1027,14 +1043,30 @@ class ZlibraryProvider implements SearchProvider {
     ];
     final path = Uri.parse(url).path;
 
+    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       if (cancellation.isCancelled) return null;
       final pageUrl = '$mirror$path';
       try {
-        var response = await _followDiamWallRedirect(pageUrl,
-            cancelToken: cancellation, headers: accountHeaders);
-        response = await _passDiamWall(mirror, response, pageUrl,
-            cancelToken: cancellation, accountHeaders: accountHeaders);
+        var hop = await _followDiamWallRedirect(
+          pageUrl,
+          cancelToken: cancellation,
+          headers: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
+        );
+        hop = await _passDiamWall(
+          mirror,
+          hop,
+          hop.finalUrl,
+          cancelToken: cancellation,
+          accountHeaders: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
+        );
+        final response = hop.response;
+        final resolvedUrl = hop.finalUrl;
+        final resolvedOrigin = hop.finalOrigin;
         final status = response.statusCode ?? 0;
         final bodyStr = response.data?.toString() ?? '';
         if (status == 429) {
@@ -1053,7 +1085,7 @@ class ZlibraryProvider implements SearchProvider {
                 '• Wait for the cooldown timer to finish\n• Try another catalog source\n• Avoid rapid repeated requests',
             technicalDetails: 'Z-Library HTTP 429',
             rawResponseBody: bodyStr,
-            blockedUrl: pageUrl,
+            blockedUrl: resolvedUrl,
             retryAfterSeconds: cooldown.inSeconds,
           );
           continue;
@@ -1067,7 +1099,7 @@ class ZlibraryProvider implements SearchProvider {
                 '• Tap Verify in Browser or inspect the blocked page\n• Try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes',
             technicalDetails: 'Z-Library HTTP $status (region/IP block)',
             rawResponseBody: bodyStr,
-            blockedUrl: pageUrl,
+            blockedUrl: resolvedUrl,
           );
           continue;
         }
@@ -1082,12 +1114,19 @@ class ZlibraryProvider implements SearchProvider {
             technicalDetails:
                 'Z-Library HTTP $status (anti-bot / DiamWall / Cloudflare)',
             rawResponseBody: bodyStr,
-            blockedUrl: pageUrl,
+            blockedUrl: resolvedUrl,
           );
-          webviewCandidates.add((mirror: mirror, url: pageUrl));
+          webviewCandidates.add((mirror: resolvedOrigin, url: resolvedUrl));
           continue;
         }
         if (status != 200) {
+          final location = response.headers.value('location');
+          final redirectDetail = (status >= 300 &&
+                  status < 400 &&
+                  location != null &&
+                  location.isNotEmpty)
+              ? ' -> $location'
+              : '';
           tracker.otherError ??= NetworkError(
             type: status == 403
                 ? NetworkErrorType.forbidden
@@ -1097,13 +1136,13 @@ class ZlibraryProvider implements SearchProvider {
             userMessage: 'Z-Library returned HTTP $status',
             solution:
                 '• Try switching your network/proxy node or mirror\n• Retry in a moment',
-            technicalDetails: 'Z-Library HTTP $status',
+            technicalDetails: 'Z-Library HTTP $status$redirectDetail',
             rawResponseBody: bodyStr,
-            blockedUrl: pageUrl,
+            blockedUrl: resolvedUrl,
           );
           continue;
         }
-        final data = parseBookPage(bodyStr, mirror, pageUrl);
+        final data = parseBookPage(bodyStr, resolvedOrigin, resolvedUrl);
         if (data != null) return data;
         tracker.challengeError ??= NetworkError(
           type: NetworkErrorType.cloudflareBlock,
@@ -1113,9 +1152,9 @@ class ZlibraryProvider implements SearchProvider {
               '• Tap Verify in Browser below to inspect or solve the challenge\n• If verification fails to open or times out, try switching your network or proxy node\n• Switch to another mirror in Settings > Nodes',
           technicalDetails: 'Z-Library HTTP 200 without book detail markup',
           rawResponseBody: bodyStr,
-          blockedUrl: pageUrl,
+          blockedUrl: resolvedUrl,
         );
-        webviewCandidates.add((mirror: mirror, url: pageUrl));
+        webviewCandidates.add((mirror: resolvedOrigin, url: resolvedUrl));
       } catch (error) {
         if (cancellation.isCancelled) return null;
         tracker.otherError ??= NetworkError.fromException(error);
@@ -1128,95 +1167,306 @@ class ZlibraryProvider implements SearchProvider {
     return null;
   }
 
-  /// GETs [url] and follows DiamWall's newer 307 self-redirect by
-  /// replaying its `__diamwall` cookie. Without this Dio sees a redirect
-  /// loop and the mirror is written off, even though a browser would
-  /// simply retry with the cookie. [headers] (e.g. a solved PoW cookie)
-  /// are kept on the replayed request and merged with the gate's cookie.
-  Future<Response> _followDiamWallRedirect(
+  static bool _isLoopbackHost(String host) {
+    final lower = host.toLowerCase();
+    return lower == '127.0.0.1' ||
+        lower == 'localhost' ||
+        lower == '::1' ||
+        lower == '[::1]';
+  }
+
+  static Set<String> _trustedRedirectHosts(Iterable<String> mirrors) {
+    final hosts = <String>{};
+    for (final mirror in mirrors) {
+      final uri = Uri.tryParse(mirror);
+      if (uri == null || uri.host.isEmpty) continue;
+      final host = uri.host.toLowerCase();
+      if (_isLoopbackHost(host)) {
+        hosts.add(mirrorAuthorityForUrl(mirror));
+      } else {
+        hosts.add(host);
+      }
+    }
+    return hosts;
+  }
+
+  static String _registrableDomain(String host) {
+    var clean = host.toLowerCase();
+    if (clean.endsWith('.')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    final labels = clean.split('.');
+    if (labels.length < 2) return '';
+    const multiPartSecondLevel = {'co', 'com', 'net', 'org', 'edu', 'gov'};
+    if (labels.length >= 3 &&
+        labels.last.length == 2 &&
+        multiPartSecondLevel.contains(labels[labels.length - 2])) {
+      return labels.sublist(labels.length - 3).join('.');
+    }
+    return labels.sublist(labels.length - 2).join('.');
+  }
+
+  static bool _isTrustedZlibRedirectHost(
+    Uri from,
+    Uri to,
+    Set<String>? trustedHosts,
+  ) {
+    final toHost = to.host.toLowerCase();
+    if (_isLoopbackHost(toHost) || _isLoopbackHost(from.host)) {
+      return trustedHosts?.contains(mirrorAuthorityForUrl(to.toString())) ??
+          false;
+    }
+    if (trustedHosts?.contains(toHost) ?? false) {
+      return true;
+    }
+    final fromReg = _registrableDomain(from.host);
+    final toReg = _registrableDomain(toHost);
+    return fromReg.isNotEmpty && fromReg == toReg;
+  }
+
+  static Map<String, String>? _accountHeadersForTarget(
+    String originMirror,
+    String targetUrl,
+    Map<String, String>? accountHeaders,
+    Set<String>? trustedHosts,
+  ) {
+    if (accountHeaders == null || accountHeaders.isEmpty) return null;
+    final from = Uri.tryParse(originMirror);
+    final to = Uri.tryParse(targetUrl);
+    if (from == null || to == null) return null;
+    if (from.origin == to.origin ||
+        _isTrustedZlibRedirectHost(from, to, trustedHosts)) {
+      return accountHeaders;
+    }
+    return null;
+  }
+
+  static String? _findCookieHeader(Map<String, String>? headers) {
+    if (headers == null) return null;
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'cookie') return entry.value;
+    }
+    return null;
+  }
+
+  static Map<String, String> _withoutCookieHeader(
+    Map<String, String>? headers,
+  ) {
+    if (headers == null) return <String, String>{};
+    return {
+      for (final entry in headers.entries)
+        if (entry.key.toLowerCase() != 'cookie') entry.key: entry.value,
+    };
+  }
+
+  static Map<String, String> _withoutAccountHeaders(
+    Map<String, String>? headers,
+  ) {
+    if (headers == null) return <String, String>{};
+    const stripped = {'cookie', 'remix-userid', 'remix-userkey'};
+    return {
+      for (final entry in headers.entries)
+        if (!stripped.contains(entry.key.toLowerCase())) entry.key: entry.value,
+    };
+  }
+
+  static Map<String, String> _parseCookiePairs(String header) {
+    final pairs = <String, String>{};
+    for (final part in header.split(';')) {
+      final trimmed = part.trim();
+      final eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      final name = trimmed.substring(0, eq).trim();
+      final value = trimmed.substring(eq + 1).trim();
+      if (name.isNotEmpty) pairs[name] = value;
+    }
+    return pairs;
+  }
+
+  static String? _mergeCookieHeaders(String? existing, String? added) {
+    final merged = <String, String>{};
+    if (existing != null && existing.trim().isNotEmpty) {
+      merged.addAll(_parseCookiePairs(existing));
+    }
+    if (added != null && added.trim().isNotEmpty) {
+      merged.addAll(_parseCookiePairs(added));
+    }
+    if (merged.isEmpty) return null;
+    return merged.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  static String? _stripGateCookies(String? cookieHeader) {
+    if (cookieHeader == null || cookieHeader.trim().isEmpty) return null;
+    const gateNames = {
+      '__diamwall',
+      'dwid',
+      'c_token',
+      'cf_clearance',
+      '__cf_bm',
+    };
+    final filtered = <String, String>{};
+    for (final entry in _parseCookiePairs(cookieHeader).entries) {
+      final lower = entry.key.toLowerCase();
+      if (gateNames.contains(lower) || lower.startsWith('__ddg')) continue;
+      filtered[entry.key] = entry.value;
+    }
+    if (filtered.isEmpty) return null;
+    return filtered.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  /// GETs [url] and follows DiamWall's 307 self-redirect and (when
+  /// [allowCrossOrigin] is true) safe HTTPS/loopback cross-origin 3xx
+  /// redirects between Z-Library mirrors. On cross-origin hops, anti-bot
+  /// gate cookies are dropped and account cookies are forwarded only when
+  /// the destination is trusted ([trustedHosts] or same registrable domain).
+  Future<({Response response, String finalUrl, String finalOrigin})>
+      _followDiamWallRedirect(
     String url, {
     Map<String, dynamic>? queryParameters,
     CancelToken? cancelToken,
     Map<String, String>? headers,
+    bool allowCrossOrigin = false,
+    Set<String>? trustedHosts,
   }) async {
-    final noRedirect = Options(
-      validateStatus: (_) => true,
-      followRedirects: false,
-      maxRedirects: 0,
-      headers: headers,
-    );
+    var currentUrl = url;
+    var currentHeaders =
+        headers == null ? null : Map<String, String>.from(headers);
+    Options buildOptions(Map<String, String>? requestHeaders) => Options(
+          validateStatus: (_) => true,
+          followRedirects: false,
+          maxRedirects: 0,
+          headers: requestHeaders ?? const <String, String>{},
+        );
     var response = await _dio.get(
-      url,
+      currentUrl,
       queryParameters: queryParameters,
       cancelToken: cancelToken,
-      options: noRedirect,
+      options: buildOptions(currentHeaders),
     );
     for (var hop = 0; hop < 4; hop++) {
       final status = response.statusCode ?? 0;
       if (status < 300 || status >= 400) break;
       final location = response.headers.value('location');
-      if (location == null) break;
-      final from = Uri.tryParse(url);
+      if (location == null || location.trim().isEmpty) break;
+      final from = Uri.tryParse(currentUrl);
       // A Location may be relative; resolve it before comparing origins.
-      final to = from?.resolve(location);
-      if (from == null || to == null || from.origin != to.origin) break;
-      final cookie = DiamWallSolver.cookieHeaderFrom(response);
-      final mergedHeaders = <String, String>{
-        ...?headers,
-        if (cookie != null)
-          'Cookie': [headers?['Cookie'], cookie]
-              .whereType<String>()
-              .join('; '),
-      };
+      final to = from?.resolve(location.trim());
+      if (from == null || to == null) break;
+
+      final sameOrigin = from.origin == to.origin;
+      if (!sameOrigin) {
+        if (!allowCrossOrigin) break;
+        final scheme = to.scheme.toLowerCase();
+        final allowedScheme =
+            scheme == 'https' || (scheme == 'http' && _isLoopbackHost(to.host));
+        if (!allowedScheme) break;
+      }
+
+      final existingCookie = _findCookieHeader(currentHeaders);
+      final Map<String, String> nextHeaders;
+      if (sameOrigin) {
+        nextHeaders = _withoutCookieHeader(currentHeaders);
+        final gateCookie = DiamWallSolver.cookieHeaderFrom(response);
+        final mergedCookie = _mergeCookieHeaders(existingCookie, gateCookie);
+        if (mergedCookie != null) {
+          nextHeaders['Cookie'] = mergedCookie;
+        }
+      } else if (_isTrustedZlibRedirectHost(from, to, trustedHosts)) {
+        nextHeaders = _withoutCookieHeader(currentHeaders);
+        final accountCookie = _stripGateCookies(existingCookie);
+        if (accountCookie != null) {
+          nextHeaders['Cookie'] = accountCookie;
+        }
+      } else {
+        // Untrusted cross-origin target: strip Cookie and Z-Library account headers.
+        nextHeaders = _withoutAccountHeaders(currentHeaders);
+      }
+
+      currentUrl = to.toString();
+      currentHeaders = nextHeaders.isEmpty ? null : nextHeaders;
       response = await _dio.get(
-        to.toString(),
-        // The 307 target usually drops the query; keep the filters when
-        // it does, and let the target's own query win when it has one.
+        currentUrl,
+        // Keep query params when the redirect target omits them; let the
+        // target's own query win otherwise.
         queryParameters: to.query.isEmpty ? queryParameters : null,
         cancelToken: cancelToken,
-        options: noRedirect.copyWith(headers: mergedHeaders),
+        options: buildOptions(currentHeaders),
       );
     }
-    return response;
+    final parsedFinal = Uri.tryParse(currentUrl);
+    final finalOrigin = (parsedFinal != null &&
+            parsedFinal.hasScheme &&
+            parsedFinal.host.isNotEmpty)
+        ? parsedFinal.origin
+        : url;
+    return (
+      response: response,
+      finalUrl: currentUrl,
+      finalOrigin: finalOrigin,
+    );
   }
 
   /// GETs [url], solving a DiamWall 503 (once) and a second 503 on the
   /// download hop if present. Returns the first response that is not a
-  /// challenge. A non-challenge response is returned as-is.
-  Future<Response> _passDiamWall(String mirror, Response first, String url,
-      {CancelToken? cancelToken, Map<String, String>? accountHeaders}) async {
-    var response = first;
+  /// challenge along with its final resolved URL and origin.
+  Future<({Response response, String finalUrl, String finalOrigin})>
+      _passDiamWall(
+    String mirror,
+    ({Response response, String finalUrl, String finalOrigin}) first,
+    String url, {
+    CancelToken? cancelToken,
+    Map<String, String>? accountHeaders,
+    bool allowCrossOrigin = false,
+    Set<String>? trustedHosts,
+  }) async {
+    var hop = first;
 
     if (!_solver.looksLikeChallenge(
-        response.statusCode ?? 0, response.data.toString())) {
-      return response;
+        hop.response.statusCode ?? 0, hop.response.data.toString())) {
+      return hop;
     }
-    final cookies = await _solver.solve(response.data.toString());
-    if (cookies == null) return response;
+    final cookies = await _solver.solve(hop.response.data.toString());
+    if (cookies == null) return hop;
     final cookieHeader =
         cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
-    response = await _followDiamWallRedirect(
+    final firstAccountHeaders = _accountHeadersForTarget(
+      mirror,
+      hop.finalUrl,
+      accountHeaders,
+      trustedHosts,
+    );
+    hop = await _followDiamWallRedirect(
       url,
       cancelToken: cancelToken,
-      headers: _mergeHeaders(accountHeaders, {'Cookie': cookieHeader}),
+      headers: _mergeHeaders(firstAccountHeaders, {'Cookie': cookieHeader}),
+      allowCrossOrigin: allowCrossOrigin,
+      trustedHosts: trustedHosts,
     );
     // A second challenge can appear right at the download hop; solve
     // it too before giving up on this mirror.
     if (_solver.looksLikeChallenge(
-        response.statusCode ?? 0, response.data.toString())) {
-      final again = await _solver.solve(response.data.toString());
+        hop.response.statusCode ?? 0, hop.response.data.toString())) {
+      final again = await _solver.solve(hop.response.data.toString());
       if (again != null) {
         final header =
             again.entries.map((e) => '${e.key}=${e.value}').join('; ');
-        response = await _followDiamWallRedirect(
-          url,
+        final secondAccountHeaders = _accountHeadersForTarget(
+          mirror,
+          hop.finalUrl,
+          accountHeaders,
+          trustedHosts,
+        );
+        hop = await _followDiamWallRedirect(
+          hop.finalUrl,
           cancelToken: cancelToken,
-          headers: _mergeHeaders(accountHeaders, {'Cookie': header}),
+          headers: _mergeHeaders(secondAccountHeaders, {'Cookie': header}),
+          allowCrossOrigin: allowCrossOrigin,
+          trustedHosts: trustedHosts,
         );
       }
     }
-    return response;
+    return hop;
   }
 
   /// Convenience for the download button: re-fetches the book page
@@ -1287,19 +1537,26 @@ class ZlibraryProvider implements SearchProvider {
     ZlibraryRefusalKind? lastBlockedKind;
     String? lastRefusal;
 
+    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       try {
-        var response = await _followDiamWallRedirect(
+        var hop = await _followDiamWallRedirect(
           '$mirror$path',
           headers: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
         );
-        response = await _passDiamWall(
+        hop = await _passDiamWall(
           mirror,
-          response,
-          '$mirror$path',
+          hop,
+          hop.finalUrl,
           accountHeaders: accountHeaders,
+          allowCrossOrigin: true,
+          trustedHosts: trustedHosts,
         );
+        final response = hop.response;
+        final resolvedOrigin = hop.finalOrigin;
         final status = response.statusCode ?? 0;
         final bodyStr = response.data?.toString() ?? '';
         if (status == 429) {
@@ -1332,7 +1589,8 @@ class ZlibraryProvider implements SearchProvider {
         if (links.isNotEmpty) {
           return (
             links: links
-                .map((href) => href.startsWith('http') ? href : '$mirror$href')
+                .map((href) =>
+                    href.startsWith('http') ? href : '$resolvedOrigin$href')
                 .toList(),
             blockedKind: null,
             refusal: null,

@@ -1343,6 +1343,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mirrorStatusUntested => 'Sin probar';
 
   @override
+  String get mirrorStatusProbing => 'Probando…';
+
+  @override
   String get mirrorStatusRestricted => 'No disponible';
 
   @override
