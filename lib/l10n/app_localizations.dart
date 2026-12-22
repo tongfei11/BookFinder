@@ -2227,7 +2227,7 @@ abstract class AppLocalizations {
   /// Onboarding display option for E-Ink readers
   ///
   /// In en, this message translates to:
-  /// **'E-Ink Reader (Boox / iReader / Kindle-like)'**
+  /// **'E-Ink Reader'**
   String get displayModeEinkOption;
 
   /// Fallback storage button on first-launch folder step

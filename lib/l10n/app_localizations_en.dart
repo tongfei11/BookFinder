@@ -1179,8 +1179,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get displayModeColorOption => 'Color Phone / Tablet';
 
   @override
-  String get displayModeEinkOption =>
-      'E-Ink Reader (Boox / iReader / Kindle-like)';
+  String get displayModeEinkOption => 'E-Ink Reader';
 
   @override
   String get useDefaultFolderFallback => 'Use app default folder';

@@ -1593,7 +1593,7 @@
   "@displayModeColorOption": {
     "description": "Onboarding display option for color screens"
   },
-  "displayModeEinkOption": "E-Ink Reader (Boox / iReader / Kindle-like)",
+  "displayModeEinkOption": "E-Ink Reader",
   "@displayModeEinkOption": {
     "description": "Onboarding display option for E-Ink readers"
   },

@@ -354,73 +354,113 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.palette_outlined,
-                size: 56, color: theme.colorScheme.primary),
+            Icon(
+              Icons.palette_outlined,
+              size: 56,
+              color: einkMode ? Colors.black : theme.colorScheme.primary,
+            ),
             const SizedBox(height: 16),
             Text(
               l10n.displayModeSetupTitle,
-              style: theme.textTheme.headlineSmall,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _ThemeCard(
-                    title: l10n.displayModeColorOption,
-                    icon: Icons.phone_android,
-                    selected: !einkMode,
-                    onTap: () => _setDisplayMode(eink: false),
+            const SizedBox(height: 20),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _ThemeCard(
+                      title: l10n.displayModeColorOption,
+                      icon: Icons.phone_android,
+                      selected: !einkMode,
+                      einkMode: einkMode,
+                      onTap: () => _setDisplayMode(eink: false),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ThemeCard(
-                    title: l10n.displayModeEinkOption,
-                    icon: Icons.chrome_reader_mode_outlined,
-                    selected: einkMode,
-                    onTap: () => _setDisplayMode(eink: true),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ThemeCard(
+                      title: l10n.displayModeEinkOption,
+                      icon: Icons.chrome_reader_mode_outlined,
+                      selected: einkMode,
+                      einkMode: einkMode,
+                      onTap: () => _setDisplayMode(eink: true),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-            Text(
-              l10n.chooseTheme,
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _ThemeCard(
-                  title: l10n.lightThemeShort,
-                  icon: Icons.light_mode,
-                  selected: mode == ThemeMode.light,
-                  onTap: () {
-                    ref
-                        .read(themeModeProvider.notifier)
-                        .setTheme(ThemeMode.light);
-                  },
+            if (!einkMode) ...[
+              const SizedBox(height: 28),
+              Text(
+                l10n.chooseTheme,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(width: 20),
-                _ThemeCard(
-                  title: l10n.darkThemeShort,
-                  icon: Icons.dark_mode,
-                  selected: mode == ThemeMode.dark,
-                  onTap: () {
-                    ref
-                        .read(themeModeProvider.notifier)
-                        .setTheme(ThemeMode.dark);
-                  },
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _ThemeCard(
+                        title: l10n.followSystem,
+                        icon: Icons.brightness_auto_outlined,
+                        selected: mode == ThemeMode.system,
+                        einkMode: einkMode,
+                        compact: true,
+                        onTap: () {
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setTheme(ThemeMode.system);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ThemeCard(
+                        title: l10n.lightThemeShort,
+                        icon: Icons.light_mode_outlined,
+                        selected: mode == ThemeMode.light,
+                        einkMode: einkMode,
+                        compact: true,
+                        onTap: () {
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setTheme(ThemeMode.light);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ThemeCard(
+                        title: l10n.darkThemeShort,
+                        icon: Icons.dark_mode_outlined,
+                        selected: mode == ThemeMode.dark,
+                        einkMode: einkMode,
+                        compact: true,
+                        onTap: () {
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setTheme(ThemeMode.dark);
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),
@@ -432,12 +472,16 @@ class _ThemeCard extends StatelessWidget {
   final String title;
   final IconData icon;
   final bool selected;
+  final bool einkMode;
+  final bool compact;
   final VoidCallback onTap;
 
   const _ThemeCard({
     required this.title,
     required this.icon,
     required this.selected,
+    required this.einkMode,
+    this.compact = false,
     required this.onTap,
   });
 
@@ -445,41 +489,58 @@ class _ThemeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final radius = BorderRadius.circular(einkMode ? 8 : 16);
+    final bgColor = einkMode
+        ? (selected ? Colors.black : Colors.white)
+        : (selected ? scheme.secondaryContainer : scheme.surfaceContainerLow);
+    final fgColor = einkMode
+        ? (selected ? Colors.white : Colors.black)
+        : (selected ? scheme.onSecondaryContainer : scheme.onSurface);
+    final borderColor = einkMode
+        ? Colors.black
+        : (selected ? scheme.primary : scheme.outlineVariant);
+
     return Card(
-      color: selected ? scheme.secondaryContainer : scheme.surfaceContainerLow,
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: bgColor,
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: borderColor,
+          width: selected ? 2 : 1,
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 100),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 2 : 1,
-            ),
-            borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 14,
+            vertical: compact ? 14 : 18,
           ),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 icon,
-                size: 30,
+                size: compact ? 26 : 30,
                 color: selected
-                    ? scheme.onSecondaryContainer
-                    : scheme.onSurfaceVariant,
+                    ? fgColor
+                    : (einkMode ? Colors.black : scheme.onSurfaceVariant),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                  color: selected
-                      ? scheme.onSecondaryContainer
-                      : scheme.onSurface,
+                style: (compact
+                        ? theme.textTheme.bodyMedium
+                        : theme.textTheme.titleSmall)
+                    ?.copyWith(
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: fgColor,
                 ),
               ),
             ],

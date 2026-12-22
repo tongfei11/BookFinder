@@ -1143,10 +1143,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get displayModeSetupTitle => '选择屏幕适配模式';
 
   @override
-  String get displayModeColorOption => '普通彩屏手机 / 平板';
+  String get displayModeColorOption => '彩屏手机 / 平板';
 
   @override
-  String get displayModeEinkOption => '黑白 / 彩色墨水屏阅读器（文石 / 掌阅等）';
+  String get displayModeEinkOption => '墨水屏阅读器';
 
   @override
   String get useDefaultFolderFallback => '暂用应用默认目录';
