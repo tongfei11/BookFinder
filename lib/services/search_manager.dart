@@ -679,7 +679,6 @@ class ZlibraryProvider implements SearchProvider {
     final webviewCandidates =
         <({String mirror, String hostKey, String url})>[];
 
-    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       if (_breaker.isOpen(MirrorService.zlibrary, hostKey)) {
@@ -692,7 +691,6 @@ class ZlibraryProvider implements SearchProvider {
           queryParameters: parameters,
           headers: accountHeaders,
           allowCrossOrigin: true,
-          trustedHosts: trustedHosts,
         );
         var response = hop.response;
         if (response.statusCode == 429) {
@@ -740,7 +738,6 @@ class ZlibraryProvider implements SearchProvider {
                 mirror,
                 hop.finalUrl,
                 accountHeaders,
-                trustedHosts,
               );
               hop = await _followDiamWallRedirect(
                 hop.finalUrl,
@@ -751,7 +748,6 @@ class ZlibraryProvider implements SearchProvider {
                 headers: _mergeHeaders(
                     targetAccountHeaders, {'Cookie': cookieHeader}),
                 allowCrossOrigin: true,
-                trustedHosts: trustedHosts,
               );
               response = hop.response;
             } on ProviderRateLimitException {
@@ -1047,7 +1043,6 @@ class ZlibraryProvider implements SearchProvider {
     ];
     final path = Uri.parse(url).path;
 
-    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       if (cancellation.isCancelled) return null;
       final pageUrl = '$mirror$path';
@@ -1057,7 +1052,6 @@ class ZlibraryProvider implements SearchProvider {
           cancelToken: cancellation,
           headers: accountHeaders,
           allowCrossOrigin: true,
-          trustedHosts: trustedHosts,
         );
         hop = await _passDiamWall(
           mirror,
@@ -1066,7 +1060,6 @@ class ZlibraryProvider implements SearchProvider {
           cancelToken: cancellation,
           accountHeaders: accountHeaders,
           allowCrossOrigin: true,
-          trustedHosts: trustedHosts,
         );
         final response = hop.response;
         final resolvedUrl = hop.finalUrl;
@@ -1179,67 +1172,89 @@ class ZlibraryProvider implements SearchProvider {
         lower == '[::1]';
   }
 
-  static Set<String> _trustedRedirectHosts(Iterable<String> mirrors) {
-    final hosts = <String>{};
-    for (final mirror in mirrors) {
-      final uri = Uri.tryParse(mirror);
-      if (uri == null || uri.host.isEmpty) continue;
-      final host = uri.host.toLowerCase();
-      if (_isLoopbackHost(host)) {
-        hosts.add(mirrorAuthorityForUrl(mirror));
-      } else {
-        hosts.add(host);
-      }
-    }
-    return hosts;
-  }
+  /// Shared hosting / public-suffix domains where sibling subdomains belong
+  /// to unrelated tenants and must never share credentials.
+  static const Set<String> _publicHostingSuffixes = {
+    'github.io',
+    'gitlab.io',
+    'pages.dev',
+    'workers.dev',
+    'vercel.app',
+    'netlify.app',
+    'web.app',
+    'firebaseapp.com',
+    'appspot.com',
+    'herokuapp.com',
+    'cloudfront.net',
+    'amazonaws.com',
+    'blogspot.com',
+    'wordpress.com',
+    'azurewebsites.net',
+    'fly.dev',
+    'onrender.com',
+    'railway.app',
+    'surge.sh',
+    'eu.org',
+  };
 
-  static String _registrableDomain(String host) {
-    var clean = host.toLowerCase();
-    if (clean.endsWith('.')) {
-      clean = clean.substring(0, clean.length - 1);
-    }
-    final labels = clean.split('.');
-    if (labels.length < 2) return '';
-    const multiPartSecondLevel = {'co', 'com', 'net', 'org', 'edu', 'gov'};
-    if (labels.length >= 3 &&
-        labels.last.length == 2 &&
-        multiPartSecondLevel.contains(labels[labels.length - 2])) {
-      return labels.sublist(labels.length - 3).join('.');
-    }
-    return labels.sublist(labels.length - 2).join('.');
-  }
+  /// Strict cross-origin credential trust rule for Z-Library redirects.
+  ///
+  /// Credentials (`Cookie`, `remix-userid`, `remix-userkey`) are ONLY forwarded
+  /// on same-origin hops or strict HTTPS `www.` <-> apex canonical redirects
+  /// (never across unrelated subdomains, never under public hosting suffixes
+  /// like `pages.dev`/`workers.dev`/`github.io`, and never across arbitrary
+  /// third-party mirrors in the catalogue).
+  @visibleForTesting
+  static bool isTrustedZlibRedirectHost(Uri from, Uri to) {
+    if (from.origin == to.origin) return true;
 
-  static bool _isTrustedZlibRedirectHost(
-    Uri from,
-    Uri to,
-    Set<String>? trustedHosts,
-  ) {
-    final toHost = to.host.toLowerCase();
-    if (_isLoopbackHost(toHost) || _isLoopbackHost(from.host)) {
-      return trustedHosts?.contains(mirrorAuthorityForUrl(to.toString())) ??
-          false;
+    final fromScheme = from.scheme.toLowerCase();
+    final toScheme = to.scheme.toLowerCase();
+    if (fromScheme != 'https' || toScheme != 'https') return false;
+
+    final fromPort = from.hasPort ? from.port : 443;
+    final toPort = to.hasPort ? to.port : 443;
+    if (fromPort != toPort) return false;
+
+    final fromHost = from.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    final toHost = to.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    if (fromHost.isEmpty ||
+        toHost.isEmpty ||
+        _isLoopbackHost(fromHost) ||
+        _isLoopbackHost(toHost)) {
+      return false;
     }
-    if (trustedHosts?.contains(toHost) ?? false) {
-      return true;
+
+    // Only allow strict apex <-> www.<apex> canonicalization.
+    final String apex;
+    if (toHost == 'www.$fromHost') {
+      apex = fromHost;
+    } else if (fromHost == 'www.$toHost') {
+      apex = toHost;
+    } else {
+      return false;
     }
-    final fromReg = _registrableDomain(from.host);
-    final toReg = _registrableDomain(toHost);
-    return fromReg.isNotEmpty && fromReg == toReg;
+
+    // Never treat a public hosting suffix itself (or its subdomain) as a
+    // credential-sharing apex.
+    if (!apex.contains('.') ||
+        _publicHostingSuffixes.contains(apex) ||
+        _publicHostingSuffixes.any((s) => apex.endsWith('.$s'))) {
+      return false;
+    }
+    return true;
   }
 
   static Map<String, String>? _accountHeadersForTarget(
     String originMirror,
     String targetUrl,
     Map<String, String>? accountHeaders,
-    Set<String>? trustedHosts,
   ) {
     if (accountHeaders == null || accountHeaders.isEmpty) return null;
     final from = Uri.tryParse(originMirror);
     final to = Uri.tryParse(targetUrl);
     if (from == null || to == null) return null;
-    if (from.origin == to.origin ||
-        _isTrustedZlibRedirectHost(from, to, trustedHosts)) {
+    if (isTrustedZlibRedirectHost(from, to)) {
       return accountHeaders;
     }
     return null;
@@ -1320,9 +1335,9 @@ class ZlibraryProvider implements SearchProvider {
 
   /// GETs [url] and follows DiamWall's 307 self-redirect and (when
   /// [allowCrossOrigin] is true) safe HTTPS/loopback cross-origin 3xx
-  /// redirects between Z-Library mirrors. On cross-origin hops, anti-bot
-  /// gate cookies are dropped and account cookies are forwarded only when
-  /// the destination is trusted ([trustedHosts] or same registrable domain).
+  /// redirects. On cross-origin hops, anti-bot gate cookies are always dropped
+  /// and account credentials are stripped unless [isTrustedZlibRedirectHost]
+  /// holds (strict HTTPS `www.` <-> apex only).
   Future<({Response response, String finalUrl, String finalOrigin})>
       _followDiamWallRedirect(
     String url, {
@@ -1330,7 +1345,6 @@ class ZlibraryProvider implements SearchProvider {
     CancelToken? cancelToken,
     Map<String, String>? headers,
     bool allowCrossOrigin = false,
-    Set<String>? trustedHosts,
   }) async {
     var currentUrl = url;
     var currentHeaders =
@@ -1375,14 +1389,14 @@ class ZlibraryProvider implements SearchProvider {
         if (mergedCookie != null) {
           nextHeaders['Cookie'] = mergedCookie;
         }
-      } else if (_isTrustedZlibRedirectHost(from, to, trustedHosts)) {
+      } else if (isTrustedZlibRedirectHost(from, to)) {
         nextHeaders = _withoutCookieHeader(currentHeaders);
         final accountCookie = _stripGateCookies(existingCookie);
         if (accountCookie != null) {
           nextHeaders['Cookie'] = accountCookie;
         }
       } else {
-        // Untrusted cross-origin target: strip Cookie and Z-Library account headers.
+        // Cross-origin target: strip Cookie and Z-Library account headers.
         nextHeaders = _withoutAccountHeaders(currentHeaders);
       }
 
@@ -1421,7 +1435,6 @@ class ZlibraryProvider implements SearchProvider {
     CancelToken? cancelToken,
     Map<String, String>? accountHeaders,
     bool allowCrossOrigin = false,
-    Set<String>? trustedHosts,
   }) async {
     var hop = first;
 
@@ -1438,14 +1451,12 @@ class ZlibraryProvider implements SearchProvider {
       mirror,
       hop.finalUrl,
       accountHeaders,
-      trustedHosts,
     );
     hop = await _followDiamWallRedirect(
       url,
       cancelToken: cancelToken,
       headers: _mergeHeaders(firstAccountHeaders, {'Cookie': cookieHeader}),
       allowCrossOrigin: allowCrossOrigin,
-      trustedHosts: trustedHosts,
     );
     // A second challenge can appear right at the download hop; solve
     // it too before giving up on this mirror.
@@ -1459,14 +1470,12 @@ class ZlibraryProvider implements SearchProvider {
           mirror,
           hop.finalUrl,
           accountHeaders,
-          trustedHosts,
         );
         hop = await _followDiamWallRedirect(
           hop.finalUrl,
           cancelToken: cancelToken,
           headers: _mergeHeaders(secondAccountHeaders, {'Cookie': header}),
           allowCrossOrigin: allowCrossOrigin,
-          trustedHosts: trustedHosts,
         );
       }
     }
@@ -1541,7 +1550,6 @@ class ZlibraryProvider implements SearchProvider {
     ZlibraryRefusalKind? lastBlockedKind;
     String? lastRefusal;
 
-    final trustedHosts = _trustedRedirectHosts(mirrors);
     for (final mirror in mirrors) {
       final hostKey = mirrorAuthorityForUrl(mirror);
       try {
@@ -1549,7 +1557,6 @@ class ZlibraryProvider implements SearchProvider {
           '$mirror$path',
           headers: accountHeaders,
           allowCrossOrigin: true,
-          trustedHosts: trustedHosts,
         );
         hop = await _passDiamWall(
           mirror,
@@ -1557,7 +1564,6 @@ class ZlibraryProvider implements SearchProvider {
           hop.finalUrl,
           accountHeaders: accountHeaders,
           allowCrossOrigin: true,
-          trustedHosts: trustedHosts,
         );
         final response = hop.response;
         final resolvedOrigin = hop.finalOrigin;

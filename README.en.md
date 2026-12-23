@@ -1,13 +1,63 @@
 # BookFinder
 
-A third-party **Z-Library client for the Xteink X4 Pro**. Discover a server, log in with your own Z-Library account, search books, view details, download EPUB/TXT files, and open them in the system reader. The e-ink interface supports touch and hardware keys. Current XTApp build: **0031**.
-
-This is not an official Z-Library app. It does not provide book files or shared accounts.
-
 [中文](README.md)
 
+A multi-source e-book search and download client built for Chinese readers and E-Ink devices, shipping in two editions:
 
-## Features
+- **Android Edition (`v0.1.0`, build `0017`)**: Flutter client derived from OpenlibExtended (AGPL-3.0), supporting both color phones/tablets and monochrome/color E-Ink readers with a focused "search -> download -> open in external reader" workflow.
+- **Xteink X4 Pro Edition (XTApp build `0031`)**: Standalone Lua implementation (MIT) tailored for the Xteink X4 Pro with touch and hardware-key navigation.
+
+This is not an official Z-Library or catalog app. It does not host books or distribute shared accounts. Only access material you are entitled to use.
+
+---
+
+## Android Edition (`v0.1.0` · build `0017`)
+
+### Highlights
+
+- **Concurrent Multi-Source Search**:
+  - Enabled by default: **Z-Library**, **LibGen**, **Haodoo**, **KGbook**, and **Ixdzs8** (automatically extracts `.txt` from downloaded `.zip` archives).
+  - Optional (Settings -> Edit): **WeLib** (seeded with `welib.gl` + interactive browser captcha handoff) and **Yabook** (`yabook.blog`, tagged as cloud-drive with browser open & copy-link actions).
+  - Simplified/Traditional Chinese sync search and tappable source filter chips.
+- **Mirror Aggregation & Local Probing**:
+  - Combines `open-slum.org`, backup catalogues, `Awesome-Zlibrary`, and pinned custom mirrors.
+  - Progressive local probing, persisted last-working host priority, circuit breaking, and safe cross-origin `302` redirect handling (stripping credentials on untrusted hosts).
+- **Z-Library Account & Quota**:
+  - Credentials encrypted with Android Keystore (never logged or attached to CDN downloads).
+  - Live remaining quota display and actionable handling for `429` rate limits, `517` blocks, and interactive browser verification.
+- **Dual-Display & External Readers**:
+  - **Color mode**: Material 3 UI with System/Light/Dark themes, Chinese trending recommendations, and WeRead/Douban/Fanqie rankings.
+  - **E-Ink mode**: High-contrast monochrome palette, animations disabled, paging and hardware page-turn keys, optional covers, and throttled progress updates.
+  - Android SAF directory picker (no broad all-files permission required) and direct handoff to external e-book readers.
+
+### Download and Install
+
+Download the APK matching your device ABI from [Releases · android-v0.1.0](https://github.com/tongfei11/BookFinder/releases/tag/android-v0.1.0):
+
+| Artifact | Target Devices |
+| --- | --- |
+| `BookFinder-android-v0.1.0-arm64-v8a.apk` | **Recommended** for most modern Android phones, tablets, and 64-bit E-Ink readers |
+| `BookFinder-android-v0.1.0-armeabi-v7a.apk` | Older 32-bit Android devices and E-Ink readers |
+| `BookFinder-android-v0.1.0-x86_64.apk` | x86_64 emulators or tablets |
+| `SHA256SUMS.txt` | SHA-256 checksums for all APKs |
+
+> If you previously installed a Debug-signed test build, uninstall it first before installing this formally signed release. Future official releases can upgrade in place.
+
+### Build & Test (Android)
+
+```sh
+flutter pub get
+flutter gen-l10n
+dart analyze lib/ test/
+flutter test
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
+```
+
+---
+
+## Xteink X4 Pro Edition (XTApp build `0031`)
+
+### Features
 
 - Website search, book details and explicit download actions, EPUB/TXT format selection.
 - Server discovery, account sessions retained when switching servers, live account quota.
@@ -15,39 +65,37 @@ This is not an official Z-Library app. It does not provide book files or shared 
 - E-ink friendly black-and-white lists, hardware-key/swipe detail paging, fixed action footer.
 - Follows the system language: Chinese for `zh` and `zh-TW`, English fallback for all others. Book titles, authors and descriptions remain in their original language.
 
-## Download and install
+### Download and Install
 
 Download **BookFinder-0031.xtapp** from [Releases](https://github.com/tongfei11/BookFinder/releases). Put the reader into USB mode, copy it to the SD card, safely eject, then tap the package in the reader's file manager to install.
 
 Requires Gancao firmware. Reader opening was verified on X4 Pro firmware 26112101. English physical-device layout testing is pending. The package is built and self-checked by Studio's encrypted packager. Source code is in `xtapp/`.
 
-## First use
+### First Use (XTApp)
 
-1. Tap **Check server** at the bottom of the home screen to try the built-in original-domain candidates. If unavailable, tap **Check mirror** to refresh and check addresses from the directory below. The selected address appears on the home screen; server detection is required before login or search.
-2. Tap **Log in** at the top right and enter your own Z-Library email and password. After login, the button becomes **Account**, and the home screen shows your download quota. Switching server addresses retains your login information.
-3. Enter a title, author or ISBN on the home screen and tap **Search**. Website search returns EPUB/TXT entries with title, author and size. Use page buttons or hardware keys to browse the list.
-4. Tap **View** to see the full title, author, size and description, then tap **Download** at the bottom. Choose a format if multiple formats are available. Hardware keys or vertical swipes page through details.
+1. Tap **Check server** at the bottom of the home screen to try the built-in original-domain candidates. If unavailable, tap **Check mirror** to refresh and check addresses from the directory below.
+2. Tap **Log in** at the top right and enter your own Z-Library email and password. After login, the button becomes **Account**, and the home screen shows your download quota.
+3. Enter a title, author or ISBN on the home screen and tap **Search**. Use page buttons or hardware keys to browse the list.
+4. Tap **View** to inspect details, then tap **Download** at the bottom. Choose a format if multiple formats are available.
 5. Open **Downloads** from the home screen to open a file in the system reader or delete it with confirmation.
 
-## Server and mirror sources
+### Server and Mirror Sources (XTApp)
 
 | Home button | Source and behavior |
 | --- | --- |
-| Check server | Tries built-in original-domain candidates, including `https://z-lib.gd`. See the full list in [xtapp/mirrors.lua](xtapp/mirrors.lua). This is not a live official address announcement. |
-| Check mirror | Reads the README of [dongyubin/Awesome-Zlibrary](https://github.com/dongyubin/Awesome-Zlibrary) at runtime, extracts entries marked accessible in its mainland-China availability table, replaces the cached candidate list and checks it. A failed refresh preserves the previous list. |
+| Check server | Tries built-in original-domain candidates, including `https://z-lib.gd`. See [xtapp/mirrors.lua](xtapp/mirrors.lua). |
+| Check mirror | Reads [dongyubin/Awesome-Zlibrary](https://github.com/dongyubin/Awesome-Zlibrary) at runtime, extracts accessible mainland-China mirrors, caches and checks them. |
 
-The mirror directory is maintained by a third party. Its availability labels do not guarantee access on your network or imply official Z-Library endorsement. The home screen shows the server actually selected. A successful server check only verifies the detection endpoint; login, search or download may still be restricted upstream.
+Protocol research references [heartleo/zlib](https://github.com/heartleo/zlib); this client is independently implemented in Lua.
 
-The app uses the reader's current Wi-Fi connection and has no built-in HTTP/SOCKS5 proxy. For `Access denied` or connection failures, try the other server group. If both fail, check whether searching the same address works in a browser; download there and transfer the file to the reader if necessary.
+### Limits & Offline Tests (XTApp)
 
-Protocol research references [heartleo/zlib](https://github.com/heartleo/zlib); this client is independently implemented in Lua. See [NOTICE](NOTICE.md) for attribution and licensing.
+- Direct downloads are limited to **8 MiB** by the current firmware; download status shows elapsed waiting time rather than simulated percentages.
+- Run the six offline regression scripts in `tests/` with `uv run --no-project --with lupa python tests/<script>.py`.
 
-## Limits and privacy
+---
 
-Direct downloads are limited to **8 MiB** by the current firmware. Larger files trigger a message when Download is tapped; download them in a browser and transfer them instead. Download status shows elapsed waiting time, not a simulated percentage. Upstream website or verification changes may interrupt service.
+## Licensing
 
-Use your own account. No passwords, session cookies or books are distributed. The current small-screen password input is visible; the password is used only for the login request, while the session stays in device app state. Do not share that state. Download quotas are controlled by the provider and are not bypassed.
-
-Run the six offline regression scripts in `tests/` with `uv run --no-project --with lupa python tests/<script>.py`. These tests do not log in or download books.
-
-MIT license; see [LICENSE](LICENSE) and [NOTICE](NOTICE.md). This is not an official Z-Library or Xteink app. Only access material you are entitled to use.
+- **Android Flutter client** (`lib/`, `android/`, `test/`, derived from OpenlibExtended): **AGPL-3.0** — see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+- **XTApp client** (`xtapp/`, `tests/`): **MIT** — see [NOTICE.md](NOTICE.md).

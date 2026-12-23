@@ -38,7 +38,6 @@ class Ixdzs8Provider implements SearchProvider {
 
   static const String defaultBaseUrl = 'https://ixdzs8.com';
   static const String defaultDownloadBaseUrl = 'https://down7.ixdzs8.com';
-  static const String _visitorCookie = '__cn_v=ix26_k7m9p3w8';
 
   static const Map<String, String> _defaultHeaders = {
     'User-Agent':
@@ -47,7 +46,6 @@ class Ixdzs8Provider implements SearchProvider {
     'Accept':
         'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    'Cookie': _visitorCookie,
   };
 
   static final RegExp _bookIdRe = RegExp(r'/read/(\d+)');
@@ -63,6 +61,7 @@ class Ixdzs8Provider implements SearchProvider {
   final String _baseUrl;
   final String _downloadBaseUrl;
   final AppLogger _logger = AppLogger();
+  final Map<String, String> _sessionCookies = {};
 
   bool lastSearchBlocked = false;
   bool lastSearchFailed = false;
@@ -121,20 +120,21 @@ class Ixdzs8Provider implements SearchProvider {
       return (html: cached, blocked: false);
     }
 
-    String? cookies = _visitorCookie;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
+        final cookieHeader = _currentCookieHeader();
         final response = await _dio.get<String>(
           url,
           options: Options(
             validateStatus: (_) => true,
             headers: {
               ..._defaultHeaders,
-              if (cookies != null) 'Cookie': cookies,
+              if (cookieHeader != null) 'Cookie': cookieHeader,
               'Referer': '$_baseUrl/',
             },
           ),
         );
+        _absorbSetCookies(response.headers['set-cookie']);
         final status = response.statusCode ?? 0;
         final body = response.data ?? '';
 
@@ -152,21 +152,19 @@ class Ixdzs8Provider implements SearchProvider {
                 'challenge': token,
               },
             );
-            final setCookies = response.headers['set-cookie'] ?? const [];
-            cookies = _mergeCookies(cookies, setCookies);
+            final challengeCookies = _currentCookieHeader();
             final challengeRes = await _dio.get<String>(
               challengeUri.toString(),
               options: Options(
                 validateStatus: (_) => true,
                 headers: {
                   ..._defaultHeaders,
-                  if (cookies != null) 'Cookie': cookies,
+                  if (challengeCookies != null) 'Cookie': challengeCookies,
                   'Referer': url,
                 },
               ),
             );
-            final moreCookies = challengeRes.headers['set-cookie'] ?? const [];
-            cookies = _mergeCookies(cookies, moreCookies);
+            _absorbSetCookies(challengeRes.headers['set-cookie']);
             continue;
           }
         }
@@ -202,25 +200,28 @@ class Ixdzs8Provider implements SearchProvider {
         html.contains('正在進行安全驗證');
   }
 
-  static String? _mergeCookies(String? existing, List<String> setCookies) {
-    final map = <String, String>{};
-    if (existing != null) {
-      for (final part in existing.split(';')) {
-        final eq = part.indexOf('=');
-        if (eq > 0) {
-          map[part.substring(0, eq).trim()] = part.substring(eq + 1).trim();
-        }
-      }
-    }
+  void _absorbSetCookies(List<String>? setCookies) {
+    if (setCookies == null || setCookies.isEmpty) return;
     for (final header in setCookies) {
       final pair = header.split(';').first;
       final eq = pair.indexOf('=');
-      if (eq > 0) {
-        map[pair.substring(0, eq).trim()] = pair.substring(eq + 1).trim();
+      if (eq <= 0) continue;
+      final name = pair.substring(0, eq).trim();
+      final value = pair.substring(eq + 1).trim();
+      if (name.isEmpty) continue;
+      if (value.isEmpty) {
+        _sessionCookies.remove(name);
+      } else {
+        _sessionCookies[name] = value;
       }
     }
-    if (map.isEmpty) return null;
-    return map.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  String? _currentCookieHeader() {
+    if (_sessionCookies.isEmpty) return null;
+    return _sessionCookies.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join('; ');
   }
 
   @visibleForTesting

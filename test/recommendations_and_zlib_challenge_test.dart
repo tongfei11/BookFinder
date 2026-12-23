@@ -1036,7 +1036,13 @@ void main() {
       });
 
       final provider = ZlibraryProvider(
-        mirrors: ['http://127.0.0.1:${redirServer.port}'],
+        // Even when the destination is also in the mirror catalogue, cross-origin
+        // redirects must strip account credentials so a compromised mirror cannot
+        // harvest cookies/headers from another host.
+        mirrors: [
+          'http://127.0.0.1:${redirServer.port}',
+          'http://127.0.0.1:${untrustedDest.port}',
+        ],
         credentialsProvider: () async => ZlibraryCredentials(
           userId: '12345',
           userKey: 'secret-key',
@@ -1054,6 +1060,54 @@ void main() {
       expect(receivedCookieOnDest, isNull);
       expect(receivedUserIdOnDest, isNull);
       expect(receivedUserKeyOnDest, isNull);
+    });
+
+    test('isTrustedZlibRedirectHost rejects public-suffix & sibling subdomains',
+        () {
+      // Strict HTTPS www <-> apex is allowed on private domains.
+      expect(
+        ZlibraryProvider.isTrustedZlibRedirectHost(
+          Uri.parse('https://z-lib.sk/book/1'),
+          Uri.parse('https://www.z-lib.sk/book/1'),
+        ),
+        isTrue,
+      );
+      // Arbitrary sibling subdomains must NEVER share credentials.
+      expect(
+        ZlibraryProvider.isTrustedZlibRedirectHost(
+          Uri.parse('https://a.pages.dev/book/1'),
+          Uri.parse('https://b.pages.dev/book/1'),
+        ),
+        isFalse,
+      );
+      expect(
+        ZlibraryProvider.isTrustedZlibRedirectHost(
+          Uri.parse('https://a.workers.dev/book/1'),
+          Uri.parse('https://b.workers.dev/book/1'),
+        ),
+        isFalse,
+      );
+      expect(
+        ZlibraryProvider.isTrustedZlibRedirectHost(
+          Uri.parse('https://a.github.io/book/1'),
+          Uri.parse('https://b.github.io/book/1'),
+        ),
+        isFalse,
+      );
+      expect(
+        ZlibraryProvider.isTrustedZlibRedirectHost(
+          Uri.parse('https://pages.dev/book/1'),
+          Uri.parse('https://www.pages.dev/book/1'),
+        ),
+        isFalse,
+      );
+      expect(
+        ZlibraryProvider.isTrustedZlibRedirectHost(
+          Uri.parse('https://sub1.z-lib.sk/book/1'),
+          Uri.parse('https://sub2.z-lib.sk/book/1'),
+        ),
+        isFalse,
+      );
     });
   });
 }

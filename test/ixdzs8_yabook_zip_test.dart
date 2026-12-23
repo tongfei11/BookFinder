@@ -10,7 +10,12 @@ import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
 
 /// Builds a minimal valid ZIP archive with raw Deflate (method 8) entries.
-Uint8List _buildDeflateZip(Map<String, List<int>> files) {
+Uint8List _buildDeflateZip(
+  Map<String, List<int>> files, {
+  Map<String, String> localNameOverrides = const {},
+  Map<String, int> crcOverrides = const {},
+  Map<String, int> uncompressedSizeOverrides = const {},
+}) {
   final out = BytesBuilder();
   final central = BytesBuilder();
   var entryCount = 0;
@@ -26,9 +31,12 @@ Uint8List _buildDeflateZip(Map<String, List<int>> files) {
   }
 
   for (final entry in files.entries) {
-    final nameBytes = utf8.encode(entry.key);
+    final cdNameBytes = utf8.encode(entry.key);
+    final localNameBytes = utf8.encode(localNameOverrides[entry.key] ?? entry.key);
     final raw = Uint8List.fromList(entry.value);
     final compressed = ZLibEncoder(raw: true).convert(raw);
+    final crc = crcOverrides[entry.key] ?? ZipTxtExtractor.computeCrc32(raw);
+    final declaredSize = uncompressedSizeOverrides[entry.key] ?? raw.length;
     final localOffset = out.length;
 
     // Local file header
@@ -38,12 +46,12 @@ Uint8List _buildDeflateZip(Map<String, List<int>> files) {
     writeU16(out, 8); // deflate
     writeU16(out, 0); // mod time
     writeU16(out, 0); // mod date
-    writeU32(out, 0); // crc32 (unused by extractor)
+    writeU32(out, crc);
     writeU32(out, compressed.length);
-    writeU32(out, raw.length);
-    writeU16(out, nameBytes.length);
+    writeU32(out, declaredSize);
+    writeU16(out, localNameBytes.length);
     writeU16(out, 0); // extra len
-    out.add(nameBytes);
+    out.add(localNameBytes);
     out.add(compressed);
 
     // Central directory header
@@ -54,17 +62,17 @@ Uint8List _buildDeflateZip(Map<String, List<int>> files) {
     writeU16(central, 8);
     writeU16(central, 0);
     writeU16(central, 0);
-    writeU32(central, 0);
+    writeU32(central, crc);
     writeU32(central, compressed.length);
-    writeU32(central, raw.length);
-    writeU16(central, nameBytes.length);
+    writeU32(central, declaredSize);
+    writeU16(central, cdNameBytes.length);
     writeU16(central, 0);
     writeU16(central, 0);
     writeU16(central, 0);
     writeU16(central, 0);
     writeU32(central, 0);
     writeU32(central, localOffset);
-    central.add(nameBytes);
+    central.add(cdNameBytes);
     entryCount++;
   }
 
@@ -106,6 +114,59 @@ void main() {
       expect(extractedPath, '${dir.path}/38804.txt');
       expect(await zipFile.exists(), isFalse);
       expect(await File(extractedPath!).readAsString(), novelContent);
+    });
+
+    test('rejects zip bomb exceeding uncompressed limit or ratio', () {
+      // Highly compressible 2 MiB payload (~2 KiB compressed -> ~1000x ratio).
+      final bombPayload = Uint8List(2 * 1024 * 1024);
+      final zipBytes = _buildDeflateZip({'bomb.txt': bombPayload});
+
+      // Rejected by ratio cap even when uncompressed limit is high.
+      expect(
+        ZipTxtExtractor.extractPrimaryTxtBytes(
+          zipBytes,
+          maxUncompressedBytes: 10 * 1024 * 1024,
+          maxCompressionRatio: 100,
+        ),
+        isNull,
+      );
+
+      // Rejected by explicit uncompressed byte limit (even if header lied).
+      final lyingZip = _buildDeflateZip(
+        {'bomb.txt': bombPayload},
+        uncompressedSizeOverrides: {'bomb.txt': 1024},
+      );
+      expect(
+        ZipTxtExtractor.extractPrimaryTxtBytes(
+          lyingZip,
+          maxUncompressedBytes: 64 * 1024,
+          maxCompressionRatio: 10000,
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects CRC-32 mismatch, declared size mismatch, and header filename mismatch',
+        () {
+      final payload = utf8.encode('正文内容验证测试');
+
+      final badCrc = _buildDeflateZip(
+        {'book.txt': payload},
+        crcOverrides: {'book.txt': 0xDEADBEEF},
+      );
+      expect(ZipTxtExtractor.extractPrimaryTxtBytes(badCrc), isNull);
+
+      final badSize = _buildDeflateZip(
+        {'book.txt': payload},
+        uncompressedSizeOverrides: {'book.txt': payload.length + 10},
+      );
+      expect(ZipTxtExtractor.extractPrimaryTxtBytes(badSize), isNull);
+
+      final mismatchedName = _buildDeflateZip(
+        {'book.txt': payload},
+        localNameOverrides: {'book.txt': 'evil.exe'},
+      );
+      expect(ZipTxtExtractor.extractPrimaryTxtBytes(mismatchedName), isNull);
     });
   });
 
@@ -163,6 +224,8 @@ void main() {
       WebviewChallengeSolver.overrideIsMobile = false;
 
       var solved = false;
+      String? firstRequestCookie;
+      String? postChallengeCookie;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(server.close);
       server.listen((req) async {
@@ -170,15 +233,17 @@ void main() {
           solved = true;
           req.response
             ..statusCode = 200
-            ..headers.set('set-cookie', '__verified=1; Path=/')
+            ..headers.set('set-cookie', '__verified=dyn_tok; Path=/')
             ..write('ok');
         } else if (!solved) {
+          firstRequestCookie = req.headers.value('cookie');
           req.response
             ..statusCode = 200
             ..write(
               '<html><script>let token = "abc123"; location.href="?challenge="+token;</script>正在进行安全验证</html>',
             );
         } else {
+          postChallengeCookie = req.headers.value('cookie');
           req.response
             ..statusCode = 200
             ..write('''
@@ -195,6 +260,9 @@ void main() {
       final results = await provider.search(const SearchQuery(text: '斗破苍穹'));
       expect(results, hasLength(1));
       expect(results.single.title, '斗破苍穹');
+      // Must NOT send any hardcoded static visitor cookie on initial request.
+      expect(firstRequestCookie, isNull);
+      expect(postChallengeCookie, contains('__verified=dyn_tok'));
 
       final blockedServer =
           await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
