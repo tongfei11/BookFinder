@@ -1,3 +1,6 @@
+// Dart imports:
+import 'dart:convert';
+
 // Package imports:
 import 'package:dio/dio.dart';
 import 'package:html/parser.dart' as html_parser;
@@ -121,6 +124,44 @@ class WebNovelHtmlProvider implements SearchProvider {
       if (out.length >= 25) return out;
     }
 
+    // Secondary layout: .list2 (quanben.io)
+    final list2Items = doc.querySelectorAll('div.list2');
+    for (final item in list2Items) {
+      final a = item.querySelector('h3 a');
+      if (a == null) continue;
+      final href = a.attributes['href']?.trim() ?? '';
+      final title = a.text.trim();
+      if (href.isEmpty || title.isEmpty || href.startsWith('javascript:')) {
+        continue;
+      }
+      final fullUrl = href.startsWith('http')
+          ? href
+          : (href.startsWith('//')
+              ? 'https:$href'
+              : '$baseUrl${href.startsWith('/') ? '' : '/'}$href');
+      if (!seen.add(fullUrl)) continue;
+      final author =
+          item.querySelector('span[itemprop="author"]')?.text.trim();
+      final rawImg = item.querySelector('img')?.attributes['src']?.trim();
+      final thumb = (rawImg != null && rawImg.isNotEmpty)
+          ? (rawImg.startsWith('http')
+              ? rawImg
+              : (rawImg.startsWith('//')
+                  ? 'https:$rawImg'
+                  : '$baseUrl${rawImg.startsWith('/') ? '' : '/'}$rawImg'))
+          : null;
+      out.add(BookData(
+        title: title,
+        author: (author != null && author.isNotEmpty) ? author : 'Unknown',
+        thumbnail: thumb,
+        link: fullUrl,
+        md5: '${id.name}:${fullUrl.hashCode.toRadixString(16)}',
+        info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',
+        source: displayName,
+      ));
+      if (out.length >= 25) return out;
+    }
+
     final anchors = doc.querySelectorAll(
       'table.grid td a, .result-item-title a, .book-info h4 a, .list2 h3 a, .novelslist2 a, .s2 a, h4.bookname a',
     );
@@ -187,10 +228,16 @@ class WebNovelHtmlProvider implements SearchProvider {
         .trim();
     if (title.isEmpty) return null;
 
-    final author = meta('og:novel:author') ?? 'Unknown';
-    final category = meta('og:novel:category') ?? '';
-    final desc = meta('og:description');
-    final rawImg = meta('og:image');
+    final author = meta('og:novel:author') ??
+        doc.querySelector('span[itemprop="author"]')?.text.trim() ??
+        'Unknown';
+    final category = meta('og:novel:category') ??
+        doc.querySelector('span[itemprop="category"]')?.text.trim() ??
+        '';
+    final desc = meta('og:description') ??
+        doc.querySelector('.description p, [itemprop="description"]')?.text.trim();
+    final rawImg = meta('og:image') ??
+        doc.querySelector('.list2 img, img[itemprop="image"]')?.attributes['src']?.trim();
     final cover = (rawImg != null && rawImg.isNotEmpty)
         ? (rawImg.startsWith('//')
             ? 'https:$rawImg'
@@ -285,6 +332,29 @@ class WebNovelHtmlProvider implements SearchProvider {
     final firstHtml = firstResp.data!;
     final baseUri = Uri.tryParse(bookUrl);
 
+    // On quanben.io, book page `/n/<slug>/` links to `/n/<slug>/list.html`,
+    // which holds the first/last chapters plus a `list.jsonp` call for the middle.
+    if (baseUri != null &&
+        firstHtml.contains('list.html') &&
+        !firstHtml.contains('index_1.html')) {
+      final cleanBase = bookUrl.replaceAll(RegExp(r'/+$'), '');
+      final listUrl = bookUrl.endsWith('list.html')
+          ? bookUrl
+          : '$cleanBase/list.html';
+      final listResp = await client.get<String>(
+        listUrl,
+        options: Options(validateStatus: (_) => true),
+      );
+      if (listResp.statusCode == 200 && listResp.data != null) {
+        final quanbenChapters = await _parseQuanbenToc(
+          listResp.data!,
+          listUrl,
+          client,
+        );
+        if (quanbenChapters.isNotEmpty) return quanbenChapters;
+      }
+    }
+
     // Check if the site uses `index_1.html` / `index_2.html` TOC pagination.
     final indexMatches = RegExp(
       r'href="([^"]*index_(\d+)\.html)"',
@@ -335,6 +405,89 @@ class WebNovelHtmlProvider implements SearchProvider {
     return allChapters.isNotEmpty
         ? allChapters
         : parseTocFromHtml(firstHtml, bookUrl);
+  }
+
+  static String _quanbenBase64(String input) {
+    const chars =
+        'PXhw7UT1B0a9kQDKZsjIASmOezxYG4CHo5Jyfg2b8FLpEvRr3WtVnlqMidu6cN';
+    final buf = StringBuffer();
+    for (var i = 0; i < input.length; i++) {
+      final ch = input[i];
+      final idx = chars.indexOf(ch);
+      final code = idx == -1 ? ch : chars[(idx + 3) % 62];
+      buf
+        ..write(chars[i % 62])
+        ..write(code)
+        ..write(chars[(i + 7) % 62]);
+    }
+    return buf.toString();
+  }
+
+  static Future<List<ChapterRef>> _parseQuanbenToc(
+    String listHtml,
+    String listUrl,
+    Dio client,
+  ) async {
+    final baseUri = Uri.tryParse(listUrl);
+    if (baseUri == null) return const [];
+    final origin = '${baseUri.scheme}://${baseUri.authority}';
+    final seen = <String>{};
+    final out = <ChapterRef>[];
+
+    void addFromHtml(String fragment) {
+      final doc = html_parser.parse(fragment);
+      for (final a in doc.querySelectorAll('ul.list3 li a')) {
+        final href = a.attributes['href']?.trim() ?? '';
+        final title = a.text.trim();
+        if (href.isEmpty || title.isEmpty || !href.endsWith('.html')) continue;
+        final resolved = baseUri.resolve(href).toString();
+        if (seen.add(resolved)) {
+          out.add(ChapterRef(title: title, url: resolved));
+        }
+      }
+    }
+
+    final detailIdx = listHtml.indexOf('id="detail"');
+    if (detailIdx > 0) {
+      addFromHtml(listHtml.substring(0, detailIdx));
+    } else {
+      addFromHtml(listHtml);
+      return out;
+    }
+
+    // Expand middle chapters via list.jsonp if present.
+    final cbMatch = RegExp(r"var\s+callback\s*=\s*'([^']+)'").firstMatch(listHtml);
+    final idMatch = RegExp(r"load_more\('(\d+)'\)").firstMatch(listHtml);
+    if (cbMatch != null && idMatch != null) {
+      final cb = cbMatch.group(1)!;
+      final bookId = idMatch.group(1)!;
+      final b = _quanbenBase64(cb);
+      final jsonpUrl =
+          '$origin/index.php?c=book&a=list.jsonp&callback=$cb&book_id=$bookId&b=$b';
+      try {
+        final resp = await client.get<String>(
+          jsonpUrl,
+          options: Options(
+            headers: {'Referer': listUrl},
+            validateStatus: (_) => true,
+          ),
+        );
+        if (resp.statusCode == 200 && resp.data != null) {
+          final raw = resp.data!.trim();
+          final start = raw.indexOf('{');
+          final end = raw.lastIndexOf('}');
+          if (start >= 0 && end > start) {
+            final parsed = jsonDecode(raw.substring(start, end + 1));
+            if (parsed is Map && parsed['content'] is String) {
+              addFromHtml(parsed['content'] as String);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    addFromHtml(listHtml.substring(detailIdx));
+    return out;
   }
 
   /// Fetches and extracts clean plain text from a single web-novel chapter URL,

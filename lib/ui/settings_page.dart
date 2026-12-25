@@ -177,7 +177,7 @@ const List<({SearchProviderId id, String title, String group, List<String> tags}
   (id: SearchProviderId.welib, title: 'WeLib', group: '通用书库', tags: ['需验证']),
   (id: SearchProviderId.yabook, title: '雅书', group: '通用书库', tags: ['网盘']),
   (id: SearchProviderId.copymanga, title: 'CopyManga 轻小说', group: '轻小说', tags: ['分章']),
-  (id: SearchProviderId.sfacg, title: 'SF轻小说', group: '轻小说', tags: ['正文受限', '分章']),
+  (id: SearchProviderId.sfacg, title: 'SF轻小说', group: '轻小说', tags: ['分章']),
   (id: SearchProviderId.novelia, title: '轻小说机翻机器人', group: '轻小说', tags: ['EPUB', '机翻']),
   (id: SearchProviderId.linovelib, title: '哔哩轻小说', group: '轻小说', tags: ['可能验证', '分章']),
   (id: SearchProviderId.ixdzs8, title: '爱下电子书', group: '网文', tags: ['搜索需验证', 'TXT']),

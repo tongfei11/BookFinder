@@ -31,6 +31,61 @@ class SfacgProvider implements SearchProvider {
 
   final Dio _dio;
   final String _baseUrl;
+  final Map<String, String> _cookies = <String, String>{};
+
+  void _absorbCookies(Headers headers) {
+    final setCookies = headers['set-cookie'];
+    if (setCookies == null) return;
+    for (final raw in setCookies) {
+      final pair = raw.split(';').first.trim();
+      final eq = pair.indexOf('=');
+      if (eq <= 0) continue;
+      _cookies[pair.substring(0, eq).trim()] = pair.substring(eq + 1).trim();
+    }
+  }
+
+  String _cookieHeader() =>
+      _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+
+  /// Performs a GET request while preserving `Set-Cookie` headers across
+  /// 302 redirects (required by SFACG's `__readingProbe` / `sf_reading_book`
+  /// cookie handshake on free chapter pages).
+  Future<Response<String>> _getWithCookies(
+    String url, {
+    String? referer,
+    int maxRedirects = 5,
+  }) async {
+    var currentUrl = url;
+    late Response<String> resp;
+    for (var hop = 0; hop <= maxRedirects; hop++) {
+      final headers = <String, dynamic>{
+        'Accept':
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        if (referer != null) 'Referer': referer,
+        if (_cookies.isNotEmpty) 'Cookie': _cookieHeader(),
+      };
+      resp = await _dio.get<String>(
+        currentUrl,
+        options: Options(
+          headers: headers,
+          followRedirects: false,
+          validateStatus: (_) => true,
+        ),
+      );
+      _absorbCookies(resp.headers);
+      final status = resp.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        final loc = resp.headers.value('location')?.trim();
+        if (loc == null || loc.isEmpty) break;
+        final baseUri = Uri.tryParse(currentUrl);
+        currentUrl = baseUri != null ? baseUri.resolve(loc).toString() : loc;
+        continue;
+      }
+      break;
+    }
+    return resp;
+  }
 
   @override
   SearchProviderId get id => SearchProviderId.sfacg;
@@ -151,12 +206,9 @@ class SfacgProvider implements SearchProvider {
 
   /// Fetches chapter text for a free SFACG chapter.
   Future<String> fetchChapterText(String chapterUrl) async {
-    final resp = await _dio.get<String>(
+    final resp = await _getWithCookies(
       chapterUrl,
-      options: Options(
-        headers: {'Referer': '$_baseUrl/'},
-        validateStatus: (_) => true,
-      ),
+      referer: '$_baseUrl/',
     );
     if (resp.statusCode == 403) {
       throw Exception('SF轻小说正文页拦截 (HTTP 403)');
@@ -165,7 +217,8 @@ class SfacgProvider implements SearchProvider {
       throw Exception('HTTP ${resp.statusCode}');
     }
     final doc = html_parser.parse(resp.data!);
-    final body = doc.querySelector('#ChapterBody');
+    final body =
+        doc.querySelector('#ChapterBody, div.yuedu.Content_Frame');
     if (body == null) throw Exception('未匹配到章节正文');
     final lines = body
         .querySelectorAll('p')

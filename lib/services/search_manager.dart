@@ -2543,10 +2543,12 @@ class SearchManager {
     SearchProviderId.kgbook,
     SearchProviderId.ixdzs8,
     SearchProviderId.copymanga,
+    SearchProviderId.sfacg,
     SearchProviderId.novelia,
     SearchProviderId.xbiqugeInfo,
     SearchProviderId.d8zw,
     SearchProviderId.fsshu,
+    SearchProviderId.quanben,
   };
 
   SearchManager({
