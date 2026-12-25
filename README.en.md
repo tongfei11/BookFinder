@@ -13,6 +13,18 @@ This is not an official Z-Library or catalog app. It does not host books or dist
 
 ## Android Edition (`v0.2.0` · build `0064`)
 
+### Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" width="180" alt="Home" /><br /><sub>Home & Trending</sub></td>
+    <td align="center"><img src="docs/screenshots/rankings.png" width="180" alt="Rankings" /><br /><sub>Rankings & Sources</sub></td>
+    <td align="center"><img src="docs/screenshots/search-results.png" width="180" alt="Search Results" /><br /><sub>Multi-Source Search</sub></td>
+    <td align="center"><img src="docs/screenshots/book-detail.png" width="180" alt="Book Details" /><br /><sub>Details & Download</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="180" alt="Settings" /><br /><sub>Sources & Settings</sub></td>
+  </tr>
+</table>
+
 ### Highlights
 
 - **Concurrent Multi-Source Search (Full Files + Chapter-Merged EPUB/TXT)**:

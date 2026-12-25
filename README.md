@@ -14,6 +14,18 @@
 
 ## Android 版（`v0.2.0` · 构建 `0064`）
 
+### 界面预览
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home.png" width="180" alt="首页" /><br /><sub>首页 · 热门推荐</sub></td>
+    <td align="center"><img src="docs/screenshots/rankings.png" width="180" alt="榜单" /><br /><sub>多平台榜单与书源推荐</sub></td>
+    <td align="center"><img src="docs/screenshots/search-results.png" width="180" alt="搜索结果" /><br /><sub>多书源并发搜索</sub></td>
+    <td align="center"><img src="docs/screenshots/book-detail.png" width="180" alt="书籍详情" /><br /><sub>书籍详情与下载</sub></td>
+    <td align="center"><img src="docs/screenshots/settings.png" width="180" alt="设置与测速" /><br /><sub>书源状态与设置</sub></td>
+  </tr>
+</table>
+
 ### 核心功能
 
 - **多书源流式并发搜书（整本 + 分章合并导出）**：
