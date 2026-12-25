@@ -1,3 +1,6 @@
+// Dart imports:
+import 'dart:convert';
+
 // Flutter imports:
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -134,8 +137,77 @@ class ActionButtonWidget extends ConsumerStatefulWidget {
 class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   bool _isStartingDownload = false;
   bool _isChapterDownloading = false;
+  bool _isCheckingUpdate = false;
   bool _cancelChapterDownload = false;
   ChapterDownloadProgress? _chapterProgress;
+  String? _updateNotice;
+
+  Future<({List<ChapterRef> toc, Future<String> Function(ChapterRef) fetcher})>
+      _resolveChapterSource() async {
+    final mirror = widget.data.mirror ?? '';
+    final dio = createDioWithLogging();
+    if (mirror.startsWith('chapter://copymanga/')) {
+      final provider = CopyMangaNovelProvider();
+      final toc = await provider.fetchVolumes(widget.data.link);
+      return (toc: toc, fetcher: (ref) => provider.fetchVolumeText(ref.url));
+    }
+    if (mirror.startsWith('chapter://sfacg/')) {
+      final provider = SfacgProvider();
+      final toc = await provider.fetchToc(widget.data.link);
+      return (toc: toc, fetcher: (ref) => provider.fetchChapterText(ref.url));
+    }
+    final resp = await dio.get<String>(widget.data.link);
+    final toc =
+        WebNovelHtmlProvider.parseTocFromHtml(resp.data ?? '', widget.data.link);
+    return (
+      toc: toc,
+      fetcher: (ref) => WebNovelHtmlProvider.fetchChapterText(ref.url, dio: dio),
+    );
+  }
+
+  Future<void> _checkChapterUpdates() async {
+    if (_isCheckingUpdate) return;
+    setState(() {
+      _isCheckingUpdate = true;
+      _updateNotice = null;
+    });
+    try {
+      final resolved = await _resolveChapterSource();
+      final latestCount = resolved.toc.length;
+      final latestTitle =
+          resolved.toc.isNotEmpty ? resolved.toc.last.title : '';
+      final savedRaw = await MyLibraryDb.instance
+          .getPreference('chapter_sync_${widget.data.md5}');
+      int prevCount = 0;
+      String prevTitle = '';
+      if (savedRaw is String && savedRaw.isNotEmpty) {
+        final map = jsonDecode(savedRaw);
+        if (map is Map) {
+          prevCount = (map['chapterCount'] as num?)?.toInt() ?? 0;
+          prevTitle = map['lastChapterTitle']?.toString() ?? '';
+        }
+      }
+      if (!mounted) return;
+      if (latestCount > prevCount) {
+        final diff = latestCount - prevCount;
+        setState(() {
+          _updateNotice = '发现 $diff 个新章节（最新：$latestTitle）';
+        });
+      } else {
+        setState(() {
+          _updateNotice = prevTitle.isNotEmpty
+              ? '已是最新（已下载至：$prevTitle）'
+              : '已是最新（共 $latestCount 章）';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        showSnackBar(context: context, message: '检测更新失败：$e');
+      }
+    } finally {
+      if (mounted) setState(() => _isCheckingUpdate = false);
+    }
+  }
 
   Future<void> _downloadChapterBook(ChapterExportFormat format) async {
     if (_isChapterDownloading) return;
@@ -143,12 +215,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       _isChapterDownloading = true;
       _cancelChapterDownload = false;
       _chapterProgress = null;
+      _updateNotice = null;
     });
     try {
-      final dio = createDioWithLogging();
-      final resp = await dio.get<String>(widget.data.link);
-      final html = resp.data ?? '';
-      final toc = WebNovelHtmlProvider.parseTocFromHtml(html, widget.data.link);
+      final resolved = await _resolveChapterSource();
+      final toc = resolved.toc;
       if (toc.isEmpty) {
         if (mounted) {
           showSnackBar(context: context, message: '未解析到可下载章节目录');
@@ -172,8 +243,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
           publisher: widget.data.publisher ?? 'BookFinder',
         ),
         toc: toc,
-        fetchChapterText: (ref) =>
-            WebNovelHtmlProvider.fetchChapterText(ref.url, dio: dio),
+        fetchChapterText: resolved.fetcher,
         outputPath: savePath,
         format: format,
         onProgress: (p) {
@@ -181,6 +251,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         },
         isCancelled: () => _cancelChapterDownload,
       );
+      final lastTitle = toc.last.title;
+      final progressInfo = '已下载至：$lastTitle（共 ${toc.length} 章）';
+      final baseInfo = (widget.data.info ?? '').trim();
+      final mergedInfo =
+          baseInfo.isEmpty ? progressInfo : '$baseInfo · $progressInfo';
       await MyLibraryDb.instance.insert(MyBook(
         id: widget.data.md5,
         title: widget.data.title,
@@ -188,11 +263,20 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         thumbnail: widget.data.thumbnail ?? '',
         link: widget.data.link,
         publisher: widget.data.publisher ?? '',
-        info: widget.data.info ?? '',
+        info: mergedInfo,
         description: widget.data.description ?? '',
         format: ext,
         fileName: fileName,
       ));
+      await MyLibraryDb.instance.savePreference(
+        'chapter_sync_${widget.data.md5}',
+        jsonEncode({
+          'chapterCount': toc.length,
+          'lastChapterTitle': lastTitle,
+          'format': ext,
+          'updatedAt': DateTime.now().toIso8601String(),
+        }),
+      );
       if (!mounted) return;
       ref.invalidate(checkIdExists(widget.data.md5));
       ref.invalidate(getBookByIdProvider(widget.data.md5));
@@ -200,7 +284,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       ref.invalidate(libraryBooksProvider);
       showSnackBar(
         context: context,
-        message: '已合并 ${toc.length} 章并保存为 ${ext.toUpperCase()}',
+        message: '已合并 ${toc.length} 章（至 $lastTitle）并保存为 ${ext.toUpperCase()}',
       );
     } catch (e) {
       if (mounted) {
@@ -525,23 +609,87 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       data: (isExists) {
         if (isExists) {
           final fileName = bookData.whenOrNull(data: (book) => book?.fileName);
-          return FileOpenAndDeleteButtons(
-            id: widget.data.md5,
-            format: widget.data.format ?? '',
-            fileName: fileName,
-            onDelete: () async {
-              await Future.delayed(const Duration(seconds: 1));
-              // ignore: unused_result
-              ref.refresh(checkIdExists(widget.data.md5));
-              // ignore: unused_result
-              ref.refresh(getBookByIdProvider(widget.data.md5));
-            },
+          final savedInfo = bookData.whenOrNull(data: (book) => book?.info) ?? '';
+          final isChapterBook =
+              (widget.data.mirror ?? '').startsWith('chapter://');
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FileOpenAndDeleteButtons(
+                id: widget.data.md5,
+                format: widget.data.format ?? '',
+                fileName: fileName,
+                onDelete: () async {
+                  await Future.delayed(const Duration(seconds: 1));
+                  // ignore: unused_result
+                  ref.refresh(checkIdExists(widget.data.md5));
+                  // ignore: unused_result
+                  ref.refresh(getBookByIdProvider(widget.data.md5));
+                },
+              ),
+              if (isChapterBook) ...[
+                if (savedInfo.contains('已下载至：'))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      savedInfo.substring(savedInfo.indexOf('已下载至：')),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('chapter-check-update-button'),
+                        onPressed:
+                            _isCheckingUpdate ? null : _checkChapterUpdates,
+                        icon: _isCheckingUpdate
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.update_rounded, size: 18),
+                        label: const Text('检测更新'),
+                      ),
+                    ),
+                    if (_updateNotice != null &&
+                        _updateNotice!.startsWith('发现')) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: _isChapterDownloading
+                            ? null
+                            : () => _downloadChapterBook(
+                                (widget.data.format ?? '').toLowerCase() == 'txt'
+                                    ? ChapterExportFormat.txt
+                                    : ChapterExportFormat.epub,
+                              ),
+                        child: const Text('更新下载'),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_updateNotice != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _updateNotice!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+              ],
+            ],
           );
-        } else if ((widget.data.mirror ?? '').startsWith('chapter://webnovel/')) {
+        } else if ((widget.data.mirror ?? '').startsWith('chapter://')) {
           if (_isChapterDownloading) {
             final p = _chapterProgress;
             final label = p != null
-                ? '正在抓取章节 ${p.completed}/${p.total}…'
+                ? '正在抓取 ${p.completed}/${p.total}（${p.currentTitle}）…'
                 : '正在解析目录…';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -550,7 +698,13 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(child: Text(label)),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     TextButton(
                       onPressed: () =>
                           setState(() => _cancelChapterDownload = true),
@@ -589,23 +743,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                 ),
               ),
             ],
-          );
-        } else if ((widget.data.mirror ?? '').startsWith('chapter://')) {
-          return SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(shape: const StadiumBorder()),
-              onPressed: () async {
-                final opened =
-                    await AndroidPlatformBridge.openUrl(widget.data.link);
-                if (!opened && context.mounted) {
-                  showSnackBar(context: context, message: '无法打开源站链接');
-                }
-              },
-              icon: const Icon(Icons.open_in_new_rounded, size: 18),
-              label: const Text('打开源站查看章节'),
-            ),
           );
         } else if (isYabookUrl(widget.data.link)) {
           return SizedBox(

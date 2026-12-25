@@ -59,7 +59,22 @@ class MainActivity : FlutterActivity() {
                             openExternalReader(rawPath, mime, reader)
                             result.success(null)
                         }
-                        else -> result.notImplemented()
+                        "decodeCharset" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val charsetName = call.argument<String>("charset") ?: "GB18030"
+                        if (bytes == null) {
+                            result.success("")
+                        } else {
+                            try {
+                                val cs = java.nio.charset.Charset.forName(charsetName)
+                                result.success(String(bytes, cs))
+                            } catch (_: Exception) {
+                                result.success(String(bytes, Charsets.UTF_8))
+                            }
+                        }
+                    }
+
+                    else -> result.notImplemented()
                     }
                 } catch (e: Exception) {
                     result.error("reader_unavailable", e.message, null)
@@ -321,6 +336,21 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }.start()
+                    }
+
+                    "decodeCharset" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val charsetName = call.argument<String>("charset") ?: "GB18030"
+                        if (bytes == null) {
+                            result.success("")
+                        } else {
+                            try {
+                                val cs = java.nio.charset.Charset.forName(charsetName)
+                                result.success(String(bytes, cs))
+                            } catch (_: Exception) {
+                                result.success(String(bytes, Charsets.UTF_8))
+                            }
+                        }
                     }
 
                     else -> result.notImplemented()

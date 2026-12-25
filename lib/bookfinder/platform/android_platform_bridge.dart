@@ -1,4 +1,5 @@
 // Dart imports:
+import 'dart:convert';
 import 'dart:io';
 
 // Flutter imports:
@@ -69,6 +70,26 @@ class AndroidPlatformBridge {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Decodes raw bytes with Android's native Charset (e.g. `GB18030` / `GBK`),
+  /// falling back to lenient UTF-8 on non-Android platforms.
+  static Future<String> decodeCharset(
+    Uint8List bytes, {
+    String charset = 'GB18030',
+  }) async {
+    if (isAndroidSupported) {
+      try {
+        final decoded = await _channel.invokeMethod<String>('decodeCharset', {
+          'bytes': bytes,
+          'charset': charset,
+        });
+        if (decoded != null) return decoded;
+      } catch (_) {
+        // Fall through to UTF-8 fallback.
+      }
+    }
+    return utf8.decode(bytes, allowMalformed: true);
   }
 
   static Future<bool> shareFile({

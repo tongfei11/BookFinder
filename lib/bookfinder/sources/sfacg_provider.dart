@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
-import 'package:openlib/core/book_models.dart';
+import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/search_manager.dart';
 
@@ -123,5 +123,55 @@ class SfacgProvider implements SearchProvider {
       format: 'epub',
       mirror: 'chapter://sfacg/$novelId',
     );
+  }
+
+  /// Fetches the chapter table of contents from `book.sfacg.com/Novel/<id>/MainIndex/`.
+  Future<List<ChapterRef>> fetchToc(String bookUrl) async {
+    final clean = bookUrl.replaceAll(RegExp(r'/+$'), '');
+    final resp = await _dio.get<String>(
+      '$clean/MainIndex/',
+      options: Options(validateStatus: (_) => true),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final doc = html_parser.parse(resp.data!);
+    final baseUri = Uri.tryParse(clean);
+    final seen = <String>{};
+    final out = <ChapterRef>[];
+    for (final a in doc.querySelectorAll('a[href*="/Novel/"]')) {
+      final href = a.attributes['href']?.trim() ?? '';
+      if (!RegExp(r'/Novel/\d+/\d+/\d+/?$').hasMatch(href)) continue;
+      final title = (a.attributes['title'] ?? a.text).trim();
+      if (title.isEmpty) continue;
+      final resolved = baseUri != null ? baseUri.resolve(href).toString() : href;
+      if (!seen.add(resolved)) continue;
+      out.add(ChapterRef(title: title, url: resolved));
+    }
+    return out;
+  }
+
+  /// Fetches chapter text for a free SFACG chapter.
+  Future<String> fetchChapterText(String chapterUrl) async {
+    final resp = await _dio.get<String>(
+      chapterUrl,
+      options: Options(
+        headers: {'Referer': '$_baseUrl/'},
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode == 403) {
+      throw Exception('SF轻小说正文页拦截 (HTTP 403)');
+    }
+    if (resp.statusCode != 200 || resp.data == null) {
+      throw Exception('HTTP ${resp.statusCode}');
+    }
+    final doc = html_parser.parse(resp.data!);
+    final body = doc.querySelector('#ChapterBody');
+    if (body == null) throw Exception('未匹配到章节正文');
+    final lines = body
+        .querySelectorAll('p')
+        .map((p) => p.text.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    return lines.isNotEmpty ? lines.join('\n') : body.text.trim();
   }
 }
