@@ -307,6 +307,25 @@ class GenresPage extends ConsumerWidget {
           l10n.platformFanqie,
           chineseCategories.where((c) => c.tag.startsWith('fanqie:')).toList(),
         ),
+        (
+          '轻小说',
+          chineseCategories
+              .where((c) =>
+                  c.tag.startsWith('sfacg:') ||
+                  c.tag.startsWith('copymanga:') ||
+                  c.tag.startsWith('ciweimao:'))
+              .toList(),
+        ),
+        (
+          '更多网文',
+          chineseCategories
+              .where((c) =>
+                  c.tag.startsWith('jjwxc:') ||
+                  c.tag.startsWith('n17k:') ||
+                  c.tag.startsWith('qimao:') ||
+                  c.tag.startsWith('zongheng:'))
+              .toList(),
+        ),
       ];
 
       return SingleChildScrollView(

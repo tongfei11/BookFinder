@@ -86,6 +86,7 @@ class ResultPage extends ConsumerStatefulWidget {
 
 class _ResultPageState extends ConsumerState<ResultPage> {
   final _scrollController = ScrollController();
+  late final TextEditingController _queryController;
 
   late SearchProviderId? _querySource = widget.initialSource;
   late SearchProviderId? _selectedTab = widget.initialSource;
@@ -110,8 +111,22 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   @override
   void initState() {
     super.initState();
+    _queryController = TextEditingController(text: widget.searchQuery);
     _scrollController.addListener(_onScroll);
     _subscribeToStream();
+  }
+
+  void _submitEditedQuery() {
+    final next = _queryController.text.trim();
+    if (next.isEmpty || next == widget.searchQuery.trim()) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ResultPage(
+          searchQuery: next,
+          initialSource: _querySource,
+        ),
+      ),
+    );
   }
 
   void _subscribeToStream() {
@@ -143,6 +158,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   @override
   void dispose() {
     _streamSub?.close();
+    _queryController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -612,7 +628,6 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final capitalizedQuery = widget.searchQuery.capitalizeFirst;
     final filtersSummary = _activeFiltersSummary(l10n);
     final einkMode = ref.watch(app_state.einkModeProvider);
     final reduceAnimations = ref.watch(app_state.reduceAnimationsProvider);
@@ -623,7 +638,33 @@ class _ResultPageState extends ConsumerState<ResultPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.resultsFor(capitalizedQuery)),
+        titleSpacing: 0,
+        title: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: TextField(
+            key: const Key('results-editable-search-input'),
+            controller: _queryController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _submitEditedQuery(),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: l10n.searchHint,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(einkMode ? 4 : 20),
+                borderSide: BorderSide.none,
+              ),
+              filled: true,
+              fillColor: einkMode ? Colors.white : scheme.surfaceContainerHigh,
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.search_rounded, size: 20),
+                tooltip: l10n.searchTitle,
+                onPressed: _submitEditedQuery,
+              ),
+            ),
+          ),
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
