@@ -152,12 +152,15 @@ class InstanceManager {
     'yabook': 'https://yabook.blog',
     'copymanga': 'https://api.mangacopy.com',
     'novelia': 'https://n.novelia.cc',
+    'wenku8': 'https://wenku8.ywy.moe',
     'sfacg': 'https://book.sfacg.com',
     'linovelib': 'https://www.linovelib.com',
     'xbiqugeInfo': 'https://www.xbiquge.info',
     'd8zw': 'https://www.d8zw.com',
     'fsshu': 'https://www.fsshu.com',
     'quanben': 'https://www.quanben.io',
+    'dingdian888': 'https://www.dingdian888.com',
+    'sudugu': 'https://www.sudugu.cc',
   };
 
   static const String _autoModeKey = 'instance_auto_mode';

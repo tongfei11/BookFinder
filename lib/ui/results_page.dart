@@ -58,6 +58,9 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (source == '轻小说机翻机器人' || source == 'novelia') {
     return SearchProviderId.novelia;
   }
+  if (source == '轻小说文库' || source == 'wenku8') {
+    return SearchProviderId.wenku8;
+  }
   if (source == 'sf轻小说' || source == 'sfacg') {
     return SearchProviderId.sfacg;
   }
@@ -76,6 +79,12 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (source == '全本小说网' || source == 'quanben') {
     return SearchProviderId.quanben;
   }
+  if (source == '顶点小说' || source == 'dingdian888') {
+    return SearchProviderId.dingdian888;
+  }
+  if (source == '速读谷' || source == 'sudugu') {
+    return SearchProviderId.sudugu;
+  }
 
   final lowerLink = book.link.toLowerCase();
   final lowerMd5 = book.md5.toLowerCase();
@@ -87,6 +96,9 @@ SearchProviderId? providerIdForBook(BookData book) {
   }
   if (lowerMd5.startsWith('novelia:') || lowerLink.contains('novelia.cc')) {
     return SearchProviderId.novelia;
+  }
+  if (lowerMd5.startsWith('wenku8:') || lowerLink.contains('wenku8.ywy.moe')) {
+    return SearchProviderId.wenku8;
   }
   if (lowerMd5.startsWith('sfacg:') || lowerLink.contains('sfacg.com')) {
     return SearchProviderId.sfacg;
@@ -105,6 +117,13 @@ SearchProviderId? providerIdForBook(BookData book) {
   }
   if (lowerMd5.startsWith('quanben:') || lowerLink.contains('quanben.io')) {
     return SearchProviderId.quanben;
+  }
+  if (lowerMd5.startsWith('dingdian888:') ||
+      lowerLink.contains('dingdian888.com')) {
+    return SearchProviderId.dingdian888;
+  }
+  if (lowerMd5.startsWith('sudugu:') || lowerLink.contains('sudugu.cc')) {
+    return SearchProviderId.sudugu;
   }
   if (lowerLink.contains('haodoo.net')) return SearchProviderId.haodoo;
   if (lowerLink.contains('kgbook.com')) return SearchProviderId.kgbook;
@@ -224,6 +243,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     SearchProviderId.ixdzs8,
     SearchProviderId.welib,
     SearchProviderId.yabook,
+    SearchProviderId.wenku8,
     SearchProviderId.copymanga,
     SearchProviderId.sfacg,
     SearchProviderId.novelia,
@@ -232,6 +252,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     SearchProviderId.d8zw,
     SearchProviderId.fsshu,
     SearchProviderId.quanben,
+    SearchProviderId.dingdian888,
+    SearchProviderId.sudugu,
   ];
 
   static String _shortSourceLabel(SearchProviderId id) {
@@ -256,6 +278,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         return 'SF轻小说';
       case SearchProviderId.novelia:
         return 'Novelia';
+      case SearchProviderId.wenku8:
+        return '轻小说文库';
       case SearchProviderId.linovelib:
         return '哔哩轻小说';
       case SearchProviderId.xbiqugeInfo:
@@ -266,6 +290,10 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         return '笔趣屋';
       case SearchProviderId.quanben:
         return '全本小说网';
+      case SearchProviderId.dingdian888:
+        return '顶点小说';
+      case SearchProviderId.sudugu:
+        return '速读谷';
     }
   }
 

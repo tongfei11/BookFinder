@@ -134,6 +134,12 @@ const List<ChineseGenreItem> chineseCategories = [
     icon: Icons.workspace_premium_rounded,
   ),
   ChineseGenreItem(
+    title: '轻小说文库 · 热门榜',
+    subtitle: '轻小说文库热门日轻排行（免登录直下插图 EPUB）',
+    tag: 'wenku8:heat',
+    icon: Icons.auto_stories_rounded,
+  ),
+  ChineseGenreItem(
     title: 'SF轻小说 · 热门榜',
     subtitle: 'SF轻小说全站实时人气排行榜，直连可用',
     tag: 'sfacg:rank',
@@ -766,6 +772,9 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     final slug = tag.substring('fanqie:'.length);
     return _toCategoryBooks(await fetchFanqieRanking(slug, dio: dio));
   }
+  if (tag == 'wenku8:heat') {
+    return _toCategoryBooks(await fetchWenku8HeatRanking(dio: dio));
+  }
   if (tag == 'sfacg:rank') {
     return _toCategoryBooks(await fetchSfacgRanking(dio: dio));
   }
@@ -796,6 +805,52 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     return _toCategoryBooks(await fetchZonghengRanking(dio: dio));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Fetches Wenku8 Library (`wenku8.ywy.moe`) heat-sorted light novels.
+Future<List<TrendingBookData>> fetchWenku8HeatRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://wenku8.ywy.moe/api/books',
+      queryParameters: {'sort': 'heat', 'page': 1, 'limit': limit},
+      options: Options(
+        headers: const {'Referer': 'https://wenku8.ywy.moe/'},
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final decoded = jsonDecode(resp.data.toString());
+    if (decoded is! Map) return const [];
+    final items = decoded['items'];
+    if (items is! List) return const [];
+    final out = <TrendingBookData>[];
+    for (final raw in items) {
+      if (raw is! Map) continue;
+      final title = raw['title']?.toString().trim() ?? '';
+      if (title.isEmpty) continue;
+      final author = raw['author']?.toString().trim() ?? '轻小说文库';
+      final rawCover = raw['coverUrl']?.toString().trim() ?? '';
+      final cover = rawCover.isEmpty
+          ? null
+          : (rawCover.startsWith('http')
+              ? rawCover
+              : 'https://wenku8.ywy.moe${rawCover.startsWith('/') ? '' : '/'}$rawCover');
+      out.add(TrendingBookData(
+        title: title,
+        author: author.isEmpty ? '轻小说文库' : author,
+        thumbnail: cover,
+      ));
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
 }
 
 /// Fetches Novelia public wenku light-novel listing (`n.novelia.cc/api/wenku`).

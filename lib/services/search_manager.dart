@@ -25,6 +25,7 @@ import 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 import 'package:openlib/bookfinder/sources/kgbook_provider.dart';
 import 'package:openlib/bookfinder/sources/novelia_provider.dart';
 import 'package:openlib/bookfinder/sources/sfacg_provider.dart';
+import 'package:openlib/bookfinder/sources/wenku8_provider.dart';
 import 'package:openlib/bookfinder/sources/yabook_provider.dart';
 import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
@@ -46,6 +47,7 @@ export 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
 export 'package:openlib/bookfinder/sources/novelia_provider.dart';
 export 'package:openlib/bookfinder/sources/sfacg_provider.dart';
+export 'package:openlib/bookfinder/sources/wenku8_provider.dart';
 export 'package:openlib/bookfinder/sources/yabook_provider.dart';
 
 /// One searchable catalog the app can query.
@@ -59,12 +61,15 @@ enum SearchProviderId {
   yabook,
   copymanga,
   novelia,
+  wenku8,
   sfacg,
   linovelib,
   xbiqugeInfo,
   d8zw,
   fsshu,
   quanben,
+  dingdian888,
+  sudugu,
 }
 
 /// A source of [BookData] results. Implementations own their fetching,
@@ -2520,6 +2525,7 @@ class WelibProvider implements SearchProvider {
 /// results. One provider failing never takes the rest down.
 class SearchManager {
   static const Set<SearchProviderId> lightNovelProviders = {
+    SearchProviderId.wenku8,
     SearchProviderId.copymanga,
     SearchProviderId.sfacg,
     SearchProviderId.novelia,
@@ -2532,6 +2538,8 @@ class SearchManager {
     SearchProviderId.d8zw,
     SearchProviderId.fsshu,
     SearchProviderId.quanben,
+    SearchProviderId.dingdian888,
+    SearchProviderId.sudugu,
   };
 
   /// Default enabled sources for fresh installs: only sources verified
@@ -2542,6 +2550,7 @@ class SearchManager {
     SearchProviderId.haodoo,
     SearchProviderId.kgbook,
     SearchProviderId.ixdzs8,
+    SearchProviderId.wenku8,
     SearchProviderId.copymanga,
     SearchProviderId.sfacg,
     SearchProviderId.novelia,
@@ -2549,6 +2558,8 @@ class SearchManager {
     SearchProviderId.d8zw,
     SearchProviderId.fsshu,
     SearchProviderId.quanben,
+    SearchProviderId.dingdian888,
+    SearchProviderId.sudugu,
   };
 
   SearchManager({
@@ -2578,6 +2589,9 @@ class SearchManager {
               ),
               NoveliaProvider(
                 baseUrl: InstanceManager().effectiveDirectSiteUrl('novelia'),
+              ),
+              Wenku8Provider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('wenku8'),
               ),
               SfacgProvider(
                 baseUrl: InstanceManager().effectiveDirectSiteUrl('sfacg'),
@@ -2625,6 +2639,24 @@ class SearchManager {
                 queryParam: 'keywords',
                 baseUrl: InstanceManager().effectiveDirectSiteUrl('quanben'),
               ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.dingdian888,
+                displayName: '顶点小说',
+                defaultBaseUrl: 'https://www.dingdian888.com',
+                searchPath: '/s.php',
+                queryParam: 's',
+                usePost: true,
+                baseUrl:
+                    InstanceManager().effectiveDirectSiteUrl('dingdian888'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.sudugu,
+                displayName: '速读谷',
+                defaultBaseUrl: 'https://www.sudugu.cc',
+                searchPath: '/modules/article/search.php',
+                queryParam: 'searchkey',
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('sudugu'),
+              ),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -2648,12 +2680,15 @@ class SearchManager {
       case SearchProviderId.yabook:
       case SearchProviderId.copymanga:
       case SearchProviderId.novelia:
+      case SearchProviderId.wenku8:
       case SearchProviderId.sfacg:
       case SearchProviderId.linovelib:
       case SearchProviderId.xbiqugeInfo:
       case SearchProviderId.d8zw:
       case SearchProviderId.fsshu:
       case SearchProviderId.quanben:
+      case SearchProviderId.dingdian888:
+      case SearchProviderId.sudugu:
         return null;
     }
   }

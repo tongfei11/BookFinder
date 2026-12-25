@@ -14,6 +14,7 @@ enum BookDetailRoute {
   yabook,
   copymanga,
   novelia,
+  wenku8,
   sfacg,
   webNovel,
 }
@@ -70,6 +71,9 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   if (host.contains('novelia.cc')) {
     return BookDetailRoute.novelia;
   }
+  if (host.contains('wenku8.ywy.moe')) {
+    return BookDetailRoute.wenku8;
+  }
   if (host.contains('sfacg.com')) {
     return BookDetailRoute.sfacg;
   }
@@ -77,6 +81,8 @@ Future<BookDetailRoute?> routeBookDetail(String url,
       host.contains('d8zw.com') ||
       host.contains('fsshu.com') ||
       host.contains('quanben.io') ||
+      host.contains('dingdian888.com') ||
+      host.contains('sudugu.cc') ||
       host.contains('linovelib.com')) {
     return BookDetailRoute.webNovel;
   }
@@ -98,10 +104,23 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   // Check custom direct-site domain overrides registered in InstanceManager.
   if (host.isNotEmpty) {
     final im = manager ?? InstanceManager();
-    for (final key in const ['copymanga', 'novelia', 'sfacg', 'xbiqugeInfo', 'd8zw', 'fsshu', 'quanben', 'linovelib']) {
+    for (final key in const [
+      'copymanga',
+      'novelia',
+      'wenku8',
+      'sfacg',
+      'xbiqugeInfo',
+      'd8zw',
+      'fsshu',
+      'quanben',
+      'dingdian888',
+      'sudugu',
+      'linovelib',
+    ]) {
       if (im.effectiveDirectSiteHost(key).toLowerCase() == host) {
         if (key == 'copymanga') return BookDetailRoute.copymanga;
         if (key == 'novelia') return BookDetailRoute.novelia;
+        if (key == 'wenku8') return BookDetailRoute.wenku8;
         if (key == 'sfacg') return BookDetailRoute.sfacg;
         return BookDetailRoute.webNovel;
       }

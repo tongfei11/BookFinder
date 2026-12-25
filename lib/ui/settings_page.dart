@@ -176,6 +176,7 @@ const List<({SearchProviderId id, String title, String group, List<String> tags}
   (id: SearchProviderId.kgbook, title: '苦瓜书盘', group: '通用书库', tags: []),
   (id: SearchProviderId.welib, title: 'WeLib', group: '通用书库', tags: ['需验证']),
   (id: SearchProviderId.yabook, title: '雅书', group: '通用书库', tags: ['网盘']),
+  (id: SearchProviderId.wenku8, title: '轻小说文库', group: '轻小说', tags: ['插图EPUB']),
   (id: SearchProviderId.copymanga, title: 'CopyManga 轻小说', group: '轻小说', tags: ['分章']),
   (id: SearchProviderId.sfacg, title: 'SF轻小说', group: '轻小说', tags: ['分章']),
   (id: SearchProviderId.novelia, title: '轻小说机翻机器人', group: '轻小说', tags: ['EPUB', '机翻']),
@@ -185,6 +186,8 @@ const List<({SearchProviderId id, String title, String group, List<String> tags}
   (id: SearchProviderId.d8zw, title: '第八中文网', group: '网文', tags: ['分章']),
   (id: SearchProviderId.fsshu, title: '笔趣屋', group: '网文', tags: ['分章']),
   (id: SearchProviderId.quanben, title: '全本小说网', group: '网文', tags: ['完本', '分章']),
+  (id: SearchProviderId.dingdian888, title: '顶点小说', group: '网文', tags: ['分章']),
+  (id: SearchProviderId.sudugu, title: '速读谷', group: '网文', tags: ['分章']),
 ];
 
 /// Zero-scroll level-1 Settings page showing only enabled source cards.
@@ -257,12 +260,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           break;
         case SearchProviderId.copymanga:
         case SearchProviderId.novelia:
+        case SearchProviderId.wenku8:
         case SearchProviderId.sfacg:
         case SearchProviderId.linovelib:
         case SearchProviderId.xbiqugeInfo:
         case SearchProviderId.d8zw:
         case SearchProviderId.fsshu:
         case SearchProviderId.quanben:
+        case SearchProviderId.dingdian888:
+        case SearchProviderId.sudugu:
           await manager.probeDirectSite(id.name);
           break;
       }
@@ -368,12 +374,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             case SearchProviderId.yabook:
             case SearchProviderId.copymanga:
             case SearchProviderId.novelia:
+            case SearchProviderId.wenku8:
             case SearchProviderId.sfacg:
             case SearchProviderId.linovelib:
             case SearchProviderId.xbiqugeInfo:
             case SearchProviderId.d8zw:
             case SearchProviderId.fsshu:
             case SearchProviderId.quanben:
+            case SearchProviderId.dingdian888:
+            case SearchProviderId.sudugu:
               _openMirrorTestPage(initialDirectSiteKey: item.id.name);
               break;
           }
@@ -668,12 +677,15 @@ class _SourceSquareCard extends ConsumerWidget {
       SearchProviderId.yabook => manager.isProbingDirect('yabook'),
       SearchProviderId.copymanga => manager.isProbingDirect('copymanga'),
       SearchProviderId.novelia => manager.isProbingDirect('novelia'),
+      SearchProviderId.wenku8 => manager.isProbingDirect('wenku8'),
       SearchProviderId.sfacg => manager.isProbingDirect('sfacg'),
       SearchProviderId.linovelib => manager.isProbingDirect('linovelib'),
       SearchProviderId.xbiqugeInfo => manager.isProbingDirect('xbiqugeInfo'),
       SearchProviderId.d8zw => manager.isProbingDirect('d8zw'),
       SearchProviderId.fsshu => manager.isProbingDirect('fsshu'),
       SearchProviderId.quanben => manager.isProbingDirect('quanben'),
+      SearchProviderId.dingdian888 => manager.isProbingDirect('dingdian888'),
+      SearchProviderId.sudugu => manager.isProbingDirect('sudugu'),
     };
     final effectiveProbing = probing || managerProbing;
 

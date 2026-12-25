@@ -76,13 +76,71 @@ class WebNovelHtmlProvider implements SearchProvider {
       );
     }
     if (resp.statusCode != 200 || resp.data == null) return const [];
-    return parseSearchHtml(resp.data!, _baseUrl);
+    final finalUrl = resp.realUri.toString();
+    return parseSearchHtml(resp.data!, _baseUrl, finalUrl: finalUrl);
   }
 
-  List<BookData> parseSearchHtml(String html, String baseUrl) {
+  List<BookData> parseSearchHtml(
+    String html,
+    String baseUrl, {
+    String? finalUrl,
+  }) {
     final doc = html_parser.parse(html);
     final seen = <String>{};
     final out = <BookData>[];
+
+    // Single-book redirect (e.g. sudugu.cc redirects exact matches to `/<id>/`).
+    if (finalUrl != null &&
+        RegExp(r'/\d+/?$').hasMatch(Uri.tryParse(finalUrl)?.path ?? '') &&
+        doc.querySelector('#list') != null) {
+      final h1 = doc.querySelector('.itemtxt h1, h1');
+      if (h1 != null) {
+        for (final junk in h1.querySelectorAll('script, style, span')) {
+          junk.remove();
+        }
+      }
+      final title = (doc
+                  .querySelector('meta[property="og:title"]')
+                  ?.attributes['content']
+                  ?.trim() ??
+              h1?.text.trim() ??
+              '')
+          .replaceFirst(RegExp(r'^.*?万字'), '')
+          .trim();
+      if (title.isNotEmpty) {
+        final rawImg = doc
+            .querySelector('meta[property="og:image"]')
+            ?.attributes['content']
+            ?.trim() ??
+            doc.querySelector('.itemimg img, img[src*="/files/article/image/"]')?.attributes['src']?.trim();
+        final thumb = (rawImg != null && rawImg.isNotEmpty)
+            ? (rawImg.startsWith('http')
+                ? rawImg
+                : (rawImg.startsWith('//')
+                    ? 'https:$rawImg'
+                    : '$baseUrl${rawImg.startsWith('/') ? '' : '/'}$rawImg'))
+            : null;
+        final authorText = doc
+            .querySelector('meta[property="og:novel:author"]')
+            ?.attributes['content']
+            ?.trim() ??
+            doc.querySelectorAll('.itemtxt li').map((e) => e.text.trim()).firstWhere(
+                  (t) => t.startsWith('作者：') || t.startsWith('作者:'),
+                  orElse: () => '',
+                ).replaceFirst(RegExp(r'^作者[：:]\s*'), '').trim();
+        return [
+          BookData(
+            title: title,
+            author: authorText.isNotEmpty ? authorText : 'Unknown',
+            thumbnail: thumb,
+            link: finalUrl,
+            md5: '${id.name}:${finalUrl.hashCode.toRadixString(16)}',
+            info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',
+            source: displayName,
+          ),
+        ];
+      }
+    }
 
     // Primary layout: .box.hot dl (d8zw / fsshu / xbiquge.info)
     final dlItems = doc.querySelectorAll('.box.hot dl');
@@ -162,6 +220,79 @@ class WebNovelHtmlProvider implements SearchProvider {
       if (out.length >= 25) return out;
     }
 
+    // Sudugu layout: #fengtui .item
+    final suduguItems = doc.querySelectorAll('#fengtui .item');
+    for (final item in suduguItems) {
+      final a = item.querySelector('.itemtxt h3 a, h3 a');
+      if (a == null) continue;
+      final href = a.attributes['href']?.trim() ?? '';
+      final title = a.text.trim();
+      if (href.isEmpty || title.isEmpty || href.startsWith('javascript:')) {
+        continue;
+      }
+      final fullUrl = href.startsWith('http')
+          ? href
+          : (href.startsWith('//')
+              ? 'https:$href'
+              : '$baseUrl${href.startsWith('/') ? '' : '/'}$href');
+      if (!seen.add(fullUrl)) continue;
+      final authorLine = item
+          .querySelectorAll('.itemtxt li')
+          .map((e) => e.text.trim())
+          .firstWhere(
+            (t) => t.startsWith('作者：') || t.startsWith('作者:'),
+            orElse: () => '',
+          )
+          .replaceFirst(RegExp(r'^作者[：:]\s*'), '')
+          .trim();
+      final rawImg = item.querySelector('img')?.attributes['src']?.trim();
+      final thumb = (rawImg != null && rawImg.isNotEmpty)
+          ? (rawImg.startsWith('http')
+              ? rawImg
+              : (rawImg.startsWith('//')
+                  ? 'https:$rawImg'
+                  : '$baseUrl${rawImg.startsWith('/') ? '' : '/'}$rawImg'))
+          : null;
+      out.add(BookData(
+        title: title,
+        author: authorLine.isNotEmpty ? authorLine : 'Unknown',
+        thumbnail: thumb,
+        link: fullUrl,
+        md5: '${id.name}:${fullUrl.hashCode.toRadixString(16)}',
+        info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',
+        source: displayName,
+      ));
+      if (out.length >= 25) return out;
+    }
+
+    // Dingdian888 layout: li containing span.name a + span.zuo
+    final dingdianItems = doc.querySelectorAll('li');
+    for (final li in dingdianItems) {
+      final a = li.querySelector('span.name a');
+      if (a == null) continue;
+      final href = a.attributes['href']?.trim() ?? '';
+      final title = a.text.trim();
+      if (href.isEmpty || title.isEmpty || href.startsWith('javascript:')) {
+        continue;
+      }
+      final fullUrl = href.startsWith('http')
+          ? href
+          : (href.startsWith('//')
+              ? 'https:$href'
+              : '$baseUrl${href.startsWith('/') ? '' : '/'}$href');
+      if (!seen.add(fullUrl)) continue;
+      final author = li.querySelector('span.zuo')?.text.trim();
+      out.add(BookData(
+        title: title,
+        author: (author != null && author.isNotEmpty) ? author : 'Unknown',
+        link: fullUrl,
+        md5: '${id.name}:${fullUrl.hashCode.toRadixString(16)}',
+        info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',
+        source: displayName,
+      ));
+      if (out.length >= 25) return out;
+    }
+
     final anchors = doc.querySelectorAll(
       'table.grid td a, .result-item-title a, .book-info h4 a, .list2 h3 a, .novelslist2 a, .s2 a, h4.bookname a',
     );
@@ -218,8 +349,14 @@ class WebNovelHtmlProvider implements SearchProvider {
         ?.attributes['content']
         ?.trim();
 
+    final h1El = doc.querySelector('h1');
+    if (h1El != null) {
+      for (final junk in h1El.querySelectorAll('script, style, span')) {
+        junk.remove();
+      }
+    }
     final rawTitle = meta('og:title') ??
-        doc.querySelector('h1')?.text.trim() ??
+        h1El?.text.trim() ??
         doc.querySelector('title')?.text.split('_').first.trim() ??
         '';
     final title = rawTitle
@@ -272,14 +409,17 @@ class WebNovelHtmlProvider implements SearchProvider {
     final baseUri = Uri.tryParse(pageUrl);
 
     // On d8zw/fsshu/xbiquge.info, `.book_list ul li a` holds chapters.
-    // When multiple `.book_list` blocks exist (e.g. "最新12章节" + full list),
-    // prefer the last one so chapters start from Chapter 1.
+    // On dingdian888.com, `.fen_4 li a` holds the ordered chapter list.
+    // On sudugu.cc, `#list li a` holds the ordered chapter list.
     final bookLists = doc.querySelectorAll('.book_list');
+    final fen4Links = doc.querySelectorAll('.fen_4 li a');
     final links = bookLists.isNotEmpty
         ? bookLists.last.querySelectorAll('li a')
-        : doc.querySelectorAll(
-            '#list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
-          );
+        : (fen4Links.isNotEmpty
+            ? fen4Links
+            : doc.querySelectorAll(
+                '#list li a, #list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
+              ));
 
     final seen = <String>{};
     final chapters = <ChapterRef>[];
@@ -522,7 +662,7 @@ class WebNovelHtmlProvider implements SearchProvider {
       final html = resp.data!;
       final doc = html_parser.parse(html);
       final container = doc.querySelector(
-        'article.font_max, #content, #booktxt, #chaptercontent, .content, .read-content',
+        'article.font_max, #txt, div.con, #content, #booktxt, #chaptercontent, .content, .read-content',
       );
       if (container == null) {
         if (subPage == 1) throw Exception('未匹配到章节正文容器');
@@ -545,7 +685,10 @@ class WebNovelHtmlProvider implements SearchProvider {
               .where((l) => l.isNotEmpty)
               .join('\n');
       final cleaned = rawText
+          .replaceAll('\u2003', ' ')
+          .replaceAll('\u3000', ' ')
           .replaceFirst(RegExp(r'^第\(\d+/\d+\)页\s*'), '')
+          .replaceFirst(RegExp(r'^一秒记住【顶点小说】[^\n]*\n?'), '')
           .trim();
       if (cleaned.isNotEmpty) parts.add(cleaned);
 

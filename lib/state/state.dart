@@ -352,12 +352,15 @@ final providerMirrorSummaryProvider = FutureProvider.family<
       );
     case SearchProviderId.copymanga:
     case SearchProviderId.novelia:
+    case SearchProviderId.wenku8:
     case SearchProviderId.sfacg:
     case SearchProviderId.linovelib:
     case SearchProviderId.xbiqugeInfo:
     case SearchProviderId.d8zw:
     case SearchProviderId.fsshu:
     case SearchProviderId.quanben:
+    case SearchProviderId.dingdian888:
+    case SearchProviderId.sudugu:
       final key = id.name;
       final host = manager.effectiveDirectSiteHost(key);
       return ProviderMirrorSummary.fromDirectProbe(
@@ -617,6 +620,14 @@ final bookInfoProvider =
       ).bookInfo(url);
       if (data == null) {
         throw Exception('无法读取该轻小说机翻机器人详情页');
+      }
+      return data;
+    case BookDetailRoute.wenku8:
+      final data = await Wenku8Provider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('wenku8'),
+      ).bookInfo(url);
+      if (data == null) {
+        throw Exception('无法读取该轻小说文库详情页');
       }
       return data;
     case BookDetailRoute.sfacg:
