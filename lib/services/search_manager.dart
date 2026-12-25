@@ -2534,8 +2534,8 @@ class SearchManager {
     SearchProviderId.quanben,
   };
 
-  /// Default enabled sources for fresh installs: WeLib (captcha-gated),
-  /// Yabook (cloud-drive login) and Linovelib (intermittent CF) default OFF.
+  /// Default enabled sources for fresh installs: only sources verified
+  /// end-to-end (search -> detail -> full download) default ON.
   static const Set<SearchProviderId> defaultEnabledProviders = {
     SearchProviderId.zlibrary,
     SearchProviderId.libgen,
@@ -2543,12 +2543,9 @@ class SearchManager {
     SearchProviderId.kgbook,
     SearchProviderId.ixdzs8,
     SearchProviderId.copymanga,
-    SearchProviderId.novelia,
-    SearchProviderId.sfacg,
     SearchProviderId.xbiqugeInfo,
     SearchProviderId.d8zw,
     SearchProviderId.fsshu,
-    SearchProviderId.quanben,
   };
 
   SearchManager({

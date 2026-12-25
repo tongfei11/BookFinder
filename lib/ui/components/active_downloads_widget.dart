@@ -408,12 +408,19 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
                     color: einkMode ? Colors.black : scheme.primary,
                   ),
                 ),
-                Text(
-                  '${widget.bytesToFileSize(task.downloadedBytes)} / ${widget.bytesToFileSize(task.totalBytes)}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: mutedTextColor,
+                Expanded(
+                  child: Text(
+                    task.totalBytes > 0
+                        ? '${widget.bytesToFileSize(task.downloadedBytes)} / ${widget.bytesToFileSize(task.totalBytes)}'
+                        : (task.statusLabel ?? ''),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: mutedTextColor,
+                    ),
                   ),
                 ),
               ],

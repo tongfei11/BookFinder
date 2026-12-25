@@ -1,16 +1,19 @@
 // Dart imports:
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 // Package imports:
 import 'package:dio/dio.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:crypto/crypto.dart';
+import 'package:path_provider/path_provider.dart';
 
 // Flutter imports:
 import 'package:flutter/foundation.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
 import 'package:openlib/bookfinder/downloads/zip_txt_extractor.dart';
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
@@ -92,6 +95,7 @@ class DownloadTask {
   int downloadedBytes;
   int totalBytes;
   String? errorMessage;
+  String? statusLabel;
   int? waitingSeconds;
   CancelToken? cancelToken;
 
@@ -1252,6 +1256,189 @@ class DownloadManager {
       _lastUiProgressPercent[taskId] = percent;
       _lastUiProgressEmitAt[taskId] = now;
       _notifyListeners();
+    }
+  }
+
+  /// Runs a chaptered book download in the background inside [DownloadManager]
+  /// so progress appears in both Download History and BookInfoPage (even after
+  /// leaving and re-entering the detail screen) and supports cancellation.
+  Future<bool> startChapterDownload({
+    required DownloadTask task,
+    required ChapterExportFormat format,
+    required Future<
+            ({
+              List<ChapterRef> toc,
+              Future<String> Function(ChapterRef) fetcher,
+            })>
+        Function()
+        resolveSource,
+  }) async {
+    final alreadyRunning = _activeDownloads.values.any((existing) =>
+        existing.md5 == task.md5 &&
+        existing.status != DownloadStatus.completed &&
+        existing.status != DownloadStatus.failed &&
+        existing.status != DownloadStatus.cancelled);
+    if (alreadyRunning) return false;
+
+    task.status = DownloadStatus.downloading;
+    task.progress = 0.0;
+    task.statusLabel = '正在解析目录…';
+    task.cancelToken = CancelToken();
+    _activeDownloads[task.id] = task;
+    _notifyListeners();
+
+    unawaited(_runChapterDownload(task, format, resolveSource));
+    return true;
+  }
+
+  Future<void> _runChapterDownload(
+    DownloadTask task,
+    ChapterExportFormat format,
+    Future<
+            ({
+              List<ChapterRef> toc,
+              Future<String> Function(ChapterRef) fetcher,
+            })>
+        Function()
+        resolveSource,
+  ) async {
+    bool isCancelled() =>
+        task.cancelToken?.isCancelled == true ||
+        !_activeDownloads.containsKey(task.id);
+
+    try {
+      final resolved = await resolveSource();
+      if (isCancelled()) return;
+      final toc = resolved.toc;
+      if (toc.isEmpty) {
+        throw Exception('未解析到可下载章节目录');
+      }
+
+      final ext = format == ChapterExportFormat.epub ? 'epub' : 'txt';
+      final fileName = generateBookFileName(
+        title: task.title,
+        author: task.author,
+        md5: task.md5,
+        format: ext,
+      );
+      final rawDir = await _database
+          .getPreference('bookStorageDirectory')
+          .catchError((_) => null);
+      final storageDir = rawDir is String ? rawDir.trim() : '';
+      final isSaf = storageDir.startsWith('content://');
+      final String targetPath;
+      if (isSaf || storageDir.isEmpty) {
+        final tmp = await getTemporaryDirectory();
+        targetPath = '${tmp.path}/$fileName';
+      } else {
+        targetPath = '$storageDir/$fileName';
+      }
+
+      final downloader = ChapterBookDownloader(maxConcurrency: 4, maxRetries: 2);
+      final writtenFile = await downloader.downloadAndExport(
+        metadata: ChapterBookMetadata(
+          title: task.title,
+          author: task.author ?? 'Unknown',
+          description: task.description ?? '',
+          publisher: task.publisher ?? 'BookFinder',
+        ),
+        toc: toc,
+        fetchChapterText: resolved.fetcher,
+        outputPath: targetPath,
+        format: format,
+        onProgress: (p) {
+          if (isCancelled()) return;
+          task.progress = p.fraction;
+          task.statusLabel = '第 ${p.completed}/${p.total} 章 · ${p.currentTitle}';
+          _notifyListeners();
+          _notificationService.showDownloadNotification(
+            id: task.id.hashCode,
+            title: task.title,
+            body: '第 ${p.completed}/${p.total} 章',
+            progress: (p.fraction * 100).round().clamp(0, 99),
+          );
+        },
+        isCancelled: isCancelled,
+      );
+
+      if (isCancelled()) return;
+
+      String storedFileName = fileName;
+      if (isSaf) {
+        final safUri = await AndroidPlatformBridge.copyFileToSaf(
+          treeUri: storageDir,
+          fileName: fileName,
+          mimeType: mimeTypeForFormat(ext),
+          sourcePath: writtenFile.path,
+        );
+        if (safUri == null || safUri.isEmpty) {
+          throw Exception('写入所选存储目录失败');
+        }
+        storedFileName = safUri;
+        try {
+          await writtenFile.delete();
+        } catch (_) {}
+      } else if (storageDir.isEmpty) {
+        final appDir = await getApplicationDocumentsDirectory();
+        final dest = File('${appDir.path}/$fileName');
+        await writtenFile.copy(dest.path);
+        await _database.savePreference('bookStorageDirectory', appDir.path);
+      }
+
+      final lastTitle = toc.last.title;
+      final progressInfo = '已下载至：$lastTitle（共 ${toc.length} 章）';
+      final baseInfo = (task.info ?? '').trim();
+      final mergedInfo =
+          baseInfo.isEmpty ? progressInfo : '$baseInfo · $progressInfo';
+      await _database.insert(MyBook(
+        id: task.md5,
+        title: task.title,
+        author: task.author ?? 'Unknown',
+        thumbnail: task.thumbnail ?? '',
+        link: task.link,
+        publisher: task.publisher ?? '',
+        info: mergedInfo,
+        description: task.description ?? '',
+        format: ext,
+        fileName: storedFileName,
+      ));
+      await _database.savePreference(
+        'chapter_sync_${task.md5}',
+        jsonEncode({
+          'chapterCount': toc.length,
+          'lastChapterTitle': lastTitle,
+          'format': ext,
+          'updatedAt': DateTime.now().toIso8601String(),
+        }),
+      );
+
+      task.status = DownloadStatus.completed;
+      task.progress = 1.0;
+      task.statusLabel = '已完成（共 ${toc.length} 章）';
+      _notifyListeners();
+      _notificationService.showDownloadNotification(
+        id: task.id.hashCode,
+        title: task.title,
+        body: '已完成（共 ${toc.length} 章）',
+        progress: 100,
+      );
+      Future.delayed(_taskRemovalDelay, () {
+        if (_activeDownloads[task.id]?.status == DownloadStatus.completed) {
+          removeDownload(task.id);
+        }
+      });
+    } catch (e) {
+      if (isCancelled()) return;
+      _logger.error('Chapter download failed', tag: 'DownloadManager', error: e);
+      task.status = DownloadStatus.failed;
+      task.errorMessage = '$e';
+      _notifyListeners();
+      _notificationService.showDownloadNotification(
+        id: task.id.hashCode,
+        title: task.title,
+        body: '下载失败：$e',
+        progress: -1,
+      );
     }
   }
 

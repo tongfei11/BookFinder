@@ -1,6 +1,5 @@
 // Dart imports:
 import 'dart:convert';
-import 'dart:io';
 
 // Flutter imports:
 import 'package:flutter/material.dart';
@@ -8,7 +7,6 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
@@ -21,7 +19,6 @@ import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
-import 'package:openlib/services/files.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
@@ -138,10 +135,7 @@ class ActionButtonWidget extends ConsumerStatefulWidget {
 
 class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   bool _isStartingDownload = false;
-  bool _isChapterDownloading = false;
   bool _isCheckingUpdate = false;
-  bool _cancelChapterDownload = false;
-  ChapterDownloadProgress? _chapterProgress;
   String? _updateNotice;
 
   Future<({List<ChapterRef> toc, Future<String> Function(ChapterRef) fetcher})>
@@ -213,130 +207,36 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   }
 
   Future<void> _downloadChapterBook(ChapterExportFormat format) async {
-    if (_isChapterDownloading) return;
-    setState(() {
-      _isChapterDownloading = true;
-      _cancelChapterDownload = false;
-      _chapterProgress = null;
-      _updateNotice = null;
-    });
-    try {
-      final resolved = await _resolveChapterSource();
-      final toc = resolved.toc;
-      if (toc.isEmpty) {
-        if (mounted) {
-          showSnackBar(context: context, message: '未解析到可下载章节目录');
-        }
-        return;
-      }
-      final ext = format == ChapterExportFormat.epub ? 'epub' : 'txt';
-      final fileName = generateBookFileName(
-        title: widget.data.title,
-        author: widget.data.author,
-        md5: widget.data.md5,
-        format: ext,
-      );
-      final rawDir = await MyLibraryDb.instance
-          .getPreference('bookStorageDirectory')
-          .catchError((_) => null);
-      final storageDir = rawDir is String ? rawDir.trim() : '';
-      final isSaf = storageDir.startsWith('content://');
-      final String targetPath;
-      if (isSaf || storageDir.isEmpty) {
-        final tmp = await getTemporaryDirectory();
-        targetPath = '${tmp.path}/$fileName';
-      } else {
-        targetPath = '$storageDir/$fileName';
-      }
-
-      final downloader = ChapterBookDownloader(maxConcurrency: 4, maxRetries: 2);
-      final writtenFile = await downloader.downloadAndExport(
-        metadata: ChapterBookMetadata(
-          title: widget.data.title,
-          author: widget.data.author ?? 'Unknown',
-          description: widget.data.description ?? '',
-          publisher: widget.data.publisher ?? 'BookFinder',
-        ),
-        toc: toc,
-        fetchChapterText: resolved.fetcher,
-        outputPath: targetPath,
-        format: format,
-        onProgress: (p) {
-          if (mounted) setState(() => _chapterProgress = p);
-        },
-        isCancelled: () => _cancelChapterDownload,
-      );
-
-      String storedFileName = fileName;
-      if (isSaf) {
-        final safUri = await AndroidPlatformBridge.copyFileToSaf(
-          treeUri: storageDir,
-          fileName: fileName,
-          mimeType: mimeTypeForFormat(ext),
-          sourcePath: writtenFile.path,
-        );
-        if (safUri == null || safUri.isEmpty) {
-          throw Exception('写入所选存储目录失败');
-        }
-        storedFileName = safUri;
-        try {
-          await writtenFile.delete();
-        } catch (_) {}
-      } else if (storageDir.isEmpty) {
-        final appDir = await getApplicationDocumentsDirectory();
-        final dest = File('${appDir.path}/$fileName');
-        await writtenFile.copy(dest.path);
-        await MyLibraryDb.instance
-            .savePreference('bookStorageDirectory', appDir.path);
-      }
-
-      final lastTitle = toc.last.title;
-      final progressInfo = '已下载至：$lastTitle（共 ${toc.length} 章）';
-      final baseInfo = (widget.data.info ?? '').trim();
-      final mergedInfo =
-          baseInfo.isEmpty ? progressInfo : '$baseInfo · $progressInfo';
-      await MyLibraryDb.instance.insert(MyBook(
-        id: widget.data.md5,
-        title: widget.data.title,
-        author: widget.data.author ?? 'Unknown',
-        thumbnail: widget.data.thumbnail ?? '',
-        link: widget.data.link,
-        publisher: widget.data.publisher ?? '',
-        info: mergedInfo,
-        description: widget.data.description ?? '',
-        format: ext,
-        fileName: storedFileName,
-      ));
-      await MyLibraryDb.instance.savePreference(
-        'chapter_sync_${widget.data.md5}',
-        jsonEncode({
-          'chapterCount': toc.length,
-          'lastChapterTitle': lastTitle,
-          'format': ext,
-          'updatedAt': DateTime.now().toIso8601String(),
-        }),
-      );
-      if (!mounted) return;
-      ref.invalidate(checkIdExists(widget.data.md5));
-      ref.invalidate(getBookByIdProvider(widget.data.md5));
-      ref.invalidate(myLibraryProvider);
-      ref.invalidate(libraryBooksProvider);
-      showSnackBar(
-        context: context,
-        message: '已合并 ${toc.length} 章（至 $lastTitle）并保存为 ${ext.toUpperCase()}',
-      );
-    } catch (e) {
-      if (mounted) {
-        showSnackBar(context: context, message: '分章下载失败：$e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isChapterDownloading = false;
-          _chapterProgress = null;
-        });
-      }
-    }
+    final l10n = AppLocalizations.of(context);
+    final ext = format == ChapterExportFormat.epub ? 'epub' : 'txt';
+    final downloadManager = ref.read(downloadManagerProvider);
+    final task = DownloadTask(
+      id: '${widget.data.md5}_${DateTime.now().millisecondsSinceEpoch}',
+      md5: widget.data.md5,
+      title: widget.data.title,
+      author: widget.data.author,
+      thumbnail: widget.data.thumbnail,
+      publisher: widget.data.publisher,
+      info: widget.data.info,
+      format: ext,
+      description: widget.data.description,
+      link: widget.data.link,
+      mirrors: const [],
+      mirrorUrl: widget.data.mirror,
+    );
+    final started = await downloadManager.startChapterDownload(
+      task: task,
+      format: format,
+      resolveSource: _resolveChapterSource,
+    );
+    if (!mounted) return;
+    setState(() => _updateNotice = null);
+    showSnackBar(
+      context: context,
+      message: started
+          ? '已加入后台分章下载（可在首页下载记录查看进度）'
+          : l10n.downloadAlreadyInProgress,
+    );
   }
 
   DownloadTask? _findActiveTask(Map<String, DownloadTask>? downloads) {
@@ -698,7 +598,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                         _updateNotice!.startsWith('发现')) ...[
                       const SizedBox(width: 8),
                       FilledButton.tonal(
-                        onPressed: _isChapterDownloading
+                        onPressed: _findActiveTask(activeDownloads) != null
                             ? null
                             : () => _downloadChapterBook(
                                 (widget.data.format ?? '').toLowerCase() == 'txt'
@@ -725,28 +625,30 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
             ],
           );
         } else if ((widget.data.mirror ?? '').startsWith('chapter://')) {
-          if (_isChapterDownloading) {
-            final p = _chapterProgress;
-            final label = p != null
-                ? '正在抓取 ${p.completed}/${p.total}（${p.currentTitle}）…'
-                : '正在解析目录…';
+          final activeTask = _findActiveTask(activeDownloads);
+          if (activeTask != null) {
+            final pct = (activeTask.progress * 100).round();
+            final label = activeTask.statusLabel ?? '正在后台下载…';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                LinearProgressIndicator(value: p?.fraction),
+                LinearProgressIndicator(
+                  value: activeTask.progress > 0 ? activeTask.progress : null,
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        label,
+                        '$pct% · $label',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     TextButton(
-                      onPressed: () =>
-                          setState(() => _cancelChapterDownload = true),
+                      onPressed: () => ref
+                          .read(downloadManagerProvider)
+                          .cancelDownload(activeTask.id),
                       child: const Text('取消'),
                     ),
                   ],
