@@ -603,6 +603,28 @@ final bookInfoProvider =
         throw Exception('Could not read this Yabook book page');
       }
       return data;
+    case BookDetailRoute.copymanga:
+      final data = await CopyMangaNovelProvider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('copymanga'),
+      ).bookInfo(url);
+      if (data == null) {
+        throw Exception('无法读取该 CopyManga 轻小说详情页');
+      }
+      return data;
+    case BookDetailRoute.sfacg:
+      final data = await SfacgProvider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('sfacg'),
+      ).bookInfo(url);
+      if (data == null) {
+        throw Exception('无法读取该 SF轻小说详情页');
+      }
+      return data;
+    case BookDetailRoute.webNovel:
+      final data = await WebNovelHtmlProvider.fetchBookInfo(url);
+      if (data == null) {
+        throw Exception('无法读取该网文详情页');
+      }
+      return data;
     case null:
       throw Exception('Unsupported book source');
   }

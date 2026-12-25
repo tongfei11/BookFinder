@@ -152,18 +152,6 @@ const List<ChineseGenreItem> chineseCategories = [
     icon: Icons.auto_awesome_outlined,
   ),
   ChineseGenreItem(
-    title: '刺猬猫 · 热门榜',
-    subtitle: '二次元、同人与宅系轻小说人气排行',
-    tag: 'ciweimao:rank',
-    icon: Icons.pets_rounded,
-  ),
-  ChineseGenreItem(
-    title: '晋江文学城 · 总分榜',
-    subtitle: '言情、纯爱与女频口碑代表榜单',
-    tag: 'jjwxc:rank',
-    icon: Icons.favorite_rounded,
-  ),
-  ChineseGenreItem(
     title: '17K小说网 · 热门榜',
     subtitle: '老牌男频都市、玄幻与仙侠网文榜单',
     tag: 'n17k:rank',
@@ -914,7 +902,7 @@ Future<List<TrendingBookData>> fetchHtmlRanking({
   }
 }
 
-/// Fetches SF Light Novel (`book.sfacg.com/rank/`) popular rankings.
+/// Fetches SF Light Novel popular rankings with covers (`book.sfacg.com/List/?ud=7`).
 Future<List<TrendingBookData>> fetchSfacgRanking({
   int limit = 24,
   Dio? dio,
@@ -922,7 +910,7 @@ Future<List<TrendingBookData>> fetchSfacgRanking({
   final client = dio ?? _defaultRecommendationsDio();
   try {
     final resp = await client.get<dynamic>(
-      'https://book.sfacg.com/rank/',
+      'https://book.sfacg.com/List/?ud=7',
       options: Options(
         responseType: ResponseType.plain,
         validateStatus: (_) => true,
@@ -931,17 +919,22 @@ Future<List<TrendingBookData>> fetchSfacgRanking({
     if (resp.statusCode != 200 || resp.data == null) return const [];
     final html = resp.data.toString();
     final matches = RegExp(
-      r'href="https?://book\.sfacg\.com/Novel/\d+/">([^<]+)</a>',
+      r'<img[^>]+src="([^"]*NovelCover[^"]*)"[^>]*alt="([^"]+)"',
+      caseSensitive: false,
     ).allMatches(html);
     final seen = <String>{};
     final out = <TrendingBookData>[];
     for (final m in matches) {
-      final rawTitle = _decodeBasicHtmlEntities(m.group(1)?.trim() ?? '');
+      final rawCover = (m.group(1) ?? '').trim();
+      final rawTitle = _decodeBasicHtmlEntities(m.group(2)?.trim() ?? '');
       if (rawTitle.isEmpty || !seen.add(rawTitle)) continue;
+      final cover = rawCover.startsWith('//')
+          ? 'https:$rawCover'
+          : rawCover.replaceFirst('http://', 'https://');
       out.add(TrendingBookData(
         title: rawTitle,
         author: 'SF轻小说',
-        thumbnail: '',
+        thumbnail: cover,
         searchQuery: cleanBookSearchTitle(rawTitle),
       ));
       if (out.length >= limit) break;

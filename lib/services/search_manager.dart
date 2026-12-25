@@ -1832,9 +1832,44 @@ class ZlibraryProvider implements SearchProvider {
     final author =
         document.querySelector('.authors a')?.text.trim() ?? 'Unknown';
 
-    final cover =
-        document.querySelector('img[src*="covers"]')?.attributes['src'] ??
-            document.querySelector('img')?.attributes['src'];
+    String? pickBookCover() {
+      bool isValidCover(String? src) {
+        if (src == null || src.trim().isEmpty) return false;
+        final lower = src.trim().toLowerCase();
+        if (lower.startsWith('data:')) return false;
+        if (lower.contains('avatar') ||
+            lower.contains('/users/') ||
+            lower.contains('profile') ||
+            lower.contains('logo') ||
+            lower.endsWith('.svg')) {
+          return false;
+        }
+        return true;
+      }
+
+      for (final selector in const [
+        'z-cover img',
+        '.details-book-cover img',
+        '.book-details-cover img',
+        'img[src*="covers"]',
+        'img[data-src*="covers"]',
+      ]) {
+        final el = document.querySelector(selector);
+        if (el == null) continue;
+        final dataSrc = el.attributes['data-src']?.trim();
+        if (isValidCover(dataSrc)) return dataSrc;
+        final src = el.attributes['src']?.trim();
+        if (isValidCover(src)) return src;
+      }
+      final ogImg = document
+          .querySelector('meta[property="og:image"]')
+          ?.attributes['content']
+          ?.trim();
+      if (isValidCover(ogImg)) return ogImg;
+      return null;
+    }
+
+    final cover = pickBookCover();
 
     String? format;
     String? size;

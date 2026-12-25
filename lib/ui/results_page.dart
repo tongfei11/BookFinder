@@ -52,8 +52,60 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (source == 'welib') {
     return SearchProviderId.welib;
   }
+  if (source == 'copymanga 轻小说' || source == 'copymanga') {
+    return SearchProviderId.copymanga;
+  }
+  if (source == '轻小说机翻机器人' || source == 'novelia') {
+    return SearchProviderId.novelia;
+  }
+  if (source == 'sf轻小说' || source == 'sfacg') {
+    return SearchProviderId.sfacg;
+  }
+  if (source == '哔哩轻小说' || source == 'linovelib') {
+    return SearchProviderId.linovelib;
+  }
+  if (source == '新笔趣阁' || source == 'xbiqugeinfo') {
+    return SearchProviderId.xbiqugeInfo;
+  }
+  if (source == '第八中文网' || source == 'd8zw') {
+    return SearchProviderId.d8zw;
+  }
+  if (source == '笔趣屋' || source == 'fsshu') {
+    return SearchProviderId.fsshu;
+  }
+  if (source == '全本小说网' || source == 'quanben') {
+    return SearchProviderId.quanben;
+  }
 
   final lowerLink = book.link.toLowerCase();
+  final lowerMd5 = book.md5.toLowerCase();
+  if (lowerMd5.startsWith('copymanga:') ||
+      lowerLink.contains('mangacopy.com') ||
+      lowerLink.contains('copy202601.com') ||
+      lowerLink.contains('2026copy.com')) {
+    return SearchProviderId.copymanga;
+  }
+  if (lowerMd5.startsWith('novelia:') || lowerLink.contains('novelia.cc')) {
+    return SearchProviderId.novelia;
+  }
+  if (lowerMd5.startsWith('sfacg:') || lowerLink.contains('sfacg.com')) {
+    return SearchProviderId.sfacg;
+  }
+  if (lowerMd5.startsWith('linovelib:') || lowerLink.contains('linovelib.com')) {
+    return SearchProviderId.linovelib;
+  }
+  if (lowerMd5.startsWith('xbiqugeinfo:') || lowerLink.contains('xbiquge.info')) {
+    return SearchProviderId.xbiqugeInfo;
+  }
+  if (lowerMd5.startsWith('d8zw:') || lowerLink.contains('d8zw.com')) {
+    return SearchProviderId.d8zw;
+  }
+  if (lowerMd5.startsWith('fsshu:') || lowerLink.contains('fsshu.com')) {
+    return SearchProviderId.fsshu;
+  }
+  if (lowerMd5.startsWith('quanben:') || lowerLink.contains('quanben.io')) {
+    return SearchProviderId.quanben;
+  }
   if (lowerLink.contains('haodoo.net')) return SearchProviderId.haodoo;
   if (lowerLink.contains('kgbook.com')) return SearchProviderId.kgbook;
   if (lowerLink.contains('ixdzs8.com')) return SearchProviderId.ixdzs8;
@@ -88,6 +140,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   final _scrollController = ScrollController();
   late final TextEditingController _queryController;
 
+  bool _tabsExpanded = false;
   late SearchProviderId? _querySource = widget.initialSource;
   late SearchProviderId? _selectedTab = widget.initialSource;
   int _einkPageIndex = 0;
@@ -469,14 +522,29 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         ),
     ];
 
-    if (einkMode) {
+    if (einkMode || _tabsExpanded) {
       return Padding(
         key: const Key('result-source-tabs'),
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: chips,
+        padding: const EdgeInsets.fromLTRB(12, 4, 8, 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: chips,
+              ),
+            ),
+            if (!einkMode && chips.length > 4)
+              IconButton(
+                key: const Key('source-tabs-expand-toggle'),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.expand_less_rounded, size: 20),
+                tooltip: '收起书源标签',
+                onPressed: () => setState(() => _tabsExpanded = false),
+              ),
+          ],
         ),
       );
     }
@@ -484,12 +552,26 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     return SizedBox(
       key: const Key('result-source-tabs'),
       height: 46,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-        itemCount: chips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, index) => chips[index],
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 6),
+              itemCount: chips.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, index) => chips[index],
+            ),
+          ),
+          if (chips.length > 4)
+            IconButton(
+              key: const Key('source-tabs-expand-toggle'),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.expand_more_rounded, size: 20),
+              tooltip: '展开全部书源',
+              onPressed: () => setState(() => _tabsExpanded = true),
+            ),
+        ],
       ),
     );
   }

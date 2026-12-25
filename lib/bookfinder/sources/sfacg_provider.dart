@@ -84,4 +84,44 @@ class SfacgProvider implements SearchProvider {
     }
     return out;
   }
+
+  /// Fetches metadata for an SF Light Novel detail page (`book.sfacg.com/Novel/<id>/`).
+  Future<BookInfoData?> bookInfo(String url) async {
+    final resp = await _dio.get<String>(
+      url,
+      options: Options(validateStatus: (_) => true),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return null;
+    final doc = html_parser.parse(resp.data!);
+    final title = doc.querySelector('h1.title, .title')?.text.trim() ??
+        doc.querySelector('title')?.text.split('-').first.trim() ??
+        '';
+    if (title.isEmpty) return null;
+    final author =
+        doc.querySelector('.author-name span, .author-name')?.text.trim() ??
+            'SF轻小说';
+    final img =
+        doc.querySelector('img[src*="NovelCover"]')?.attributes['src']?.trim();
+    final cover = (img != null && img.isNotEmpty)
+        ? (img.startsWith('//')
+            ? 'https:$img'
+            : img.replaceFirst('http://', 'https://'))
+        : null;
+    final desc = doc.querySelector('.introduce')?.text.trim();
+    final idMatch = RegExp(r'/Novel/(\d+)').firstMatch(url);
+    final novelId = idMatch?.group(1) ?? url.hashCode.toRadixString(16);
+
+    return BookInfoData(
+      title: title,
+      author: author.isEmpty ? 'SF轻小说' : author,
+      thumbnail: cover,
+      link: url,
+      md5: 'sfacg:$novelId',
+      publisher: 'SF轻小说',
+      info: '中文, 轻小说, 分章',
+      description: (desc != null && desc.isNotEmpty) ? desc : null,
+      format: 'epub',
+      mirror: 'chapter://sfacg/$novelId',
+    );
+  }
 }

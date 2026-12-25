@@ -7,13 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
+import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/book_detail_routing.dart';
+import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
+import 'package:openlib/services/files.dart';
+import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/state/state.dart'
@@ -129,6 +133,88 @@ class ActionButtonWidget extends ConsumerStatefulWidget {
 
 class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   bool _isStartingDownload = false;
+  bool _isChapterDownloading = false;
+  bool _cancelChapterDownload = false;
+  ChapterDownloadProgress? _chapterProgress;
+
+  Future<void> _downloadChapterBook(ChapterExportFormat format) async {
+    if (_isChapterDownloading) return;
+    setState(() {
+      _isChapterDownloading = true;
+      _cancelChapterDownload = false;
+      _chapterProgress = null;
+    });
+    try {
+      final dio = createDioWithLogging();
+      final resp = await dio.get<String>(widget.data.link);
+      final html = resp.data ?? '';
+      final toc = WebNovelHtmlProvider.parseTocFromHtml(html, widget.data.link);
+      if (toc.isEmpty) {
+        if (mounted) {
+          showSnackBar(context: context, message: '未解析到可下载章节目录');
+        }
+        return;
+      }
+      final ext = format == ChapterExportFormat.epub ? 'epub' : 'txt';
+      final fileName = generateBookFileName(
+        title: widget.data.title,
+        author: widget.data.author,
+        md5: widget.data.md5,
+        format: ext,
+      );
+      final savePath = await getFilePath(fileName);
+      final downloader = ChapterBookDownloader(maxConcurrency: 4, maxRetries: 2);
+      await downloader.downloadAndExport(
+        metadata: ChapterBookMetadata(
+          title: widget.data.title,
+          author: widget.data.author ?? 'Unknown',
+          description: widget.data.description ?? '',
+          publisher: widget.data.publisher ?? 'BookFinder',
+        ),
+        toc: toc,
+        fetchChapterText: (ref) =>
+            WebNovelHtmlProvider.fetchChapterText(ref.url, dio: dio),
+        outputPath: savePath,
+        format: format,
+        onProgress: (p) {
+          if (mounted) setState(() => _chapterProgress = p);
+        },
+        isCancelled: () => _cancelChapterDownload,
+      );
+      await MyLibraryDb.instance.insert(MyBook(
+        id: widget.data.md5,
+        title: widget.data.title,
+        author: widget.data.author ?? 'Unknown',
+        thumbnail: widget.data.thumbnail ?? '',
+        link: widget.data.link,
+        publisher: widget.data.publisher ?? '',
+        info: widget.data.info ?? '',
+        description: widget.data.description ?? '',
+        format: ext,
+        fileName: fileName,
+      ));
+      if (!mounted) return;
+      ref.invalidate(checkIdExists(widget.data.md5));
+      ref.invalidate(getBookByIdProvider(widget.data.md5));
+      ref.invalidate(myLibraryProvider);
+      ref.invalidate(libraryBooksProvider);
+      showSnackBar(
+        context: context,
+        message: '已合并 ${toc.length} 章并保存为 ${ext.toUpperCase()}',
+      );
+    } catch (e) {
+      if (mounted) {
+        showSnackBar(context: context, message: '分章下载失败：$e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isChapterDownloading = false;
+          _chapterProgress = null;
+        });
+      }
+    }
+  }
 
   DownloadTask? _findActiveTask(Map<String, DownloadTask>? downloads) {
     if (downloads == null) return null;
@@ -450,6 +536,76 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
               // ignore: unused_result
               ref.refresh(getBookByIdProvider(widget.data.md5));
             },
+          );
+        } else if ((widget.data.mirror ?? '').startsWith('chapter://webnovel/')) {
+          if (_isChapterDownloading) {
+            final p = _chapterProgress;
+            final label = p != null
+                ? '正在抓取章节 ${p.completed}/${p.total}…'
+                : '正在解析目录…';
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LinearProgressIndicator(value: p?.fraction),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text(label)),
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _cancelChapterDownload = true),
+                      child: const Text('取消'),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: FilledButton.icon(
+                    key: const Key('chapter-download-epub-button'),
+                    style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                    onPressed: () =>
+                        _downloadChapterBook(ChapterExportFormat.epub),
+                    icon: const Icon(Icons.menu_book_rounded, size: 18),
+                    label: const Text('合并下载 EPUB'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                height: 44,
+                child: OutlinedButton.icon(
+                  key: const Key('chapter-download-txt-button'),
+                  style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+                  onPressed: () =>
+                      _downloadChapterBook(ChapterExportFormat.txt),
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: const Text('TXT'),
+                ),
+              ),
+            ],
+          );
+        } else if ((widget.data.mirror ?? '').startsWith('chapter://')) {
+          return SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(shape: const StadiumBorder()),
+              onPressed: () async {
+                final opened =
+                    await AndroidPlatformBridge.openUrl(widget.data.link);
+                if (!opened && context.mounted) {
+                  showSnackBar(context: context, message: '无法打开源站链接');
+                }
+              },
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: const Text('打开源站查看章节'),
+            ),
           );
         } else if (isYabookUrl(widget.data.link)) {
           return SizedBox(

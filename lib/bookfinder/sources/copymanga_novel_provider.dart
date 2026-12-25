@@ -109,4 +109,54 @@ class CopyMangaNovelProvider implements SearchProvider {
     }
     return books;
   }
+
+  /// Fetches full metadata for a CopyManga light novel detail URL.
+  Future<BookInfoData?> bookInfo(String url) async {
+    final resp = await _dio.get<dynamic>(
+      url,
+      options: Options(validateStatus: (_) => true),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return null;
+    final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    if (decoded is! Map) return null;
+    final results = decoded['results'];
+    final book = results is Map ? results['book'] : null;
+    if (book is! Map) return null;
+    final name = book['name']?.toString().trim() ?? '';
+    if (name.isEmpty) return null;
+    final pathWord = book['path_word']?.toString().trim() ??
+        Uri.tryParse(url)?.pathSegments.lastOrNull ??
+        '';
+    final authors = book['author'];
+    final authorName = authors is List && authors.isNotEmpty
+        ? authors
+            .map((a) => a is Map ? a['name']?.toString() ?? '' : '')
+            .where((s) => s.isNotEmpty)
+            .join(' / ')
+        : 'Unknown';
+    final cover = book['cover']?.toString().trim();
+    final brief = book['brief']?.toString().trim() ?? '';
+    final statusObj = book['status'];
+    final statusText = statusObj is Map
+        ? (statusObj['display']?.toString().trim() ?? '')
+        : '';
+
+    return BookInfoData(
+      title: name,
+      author: authorName.isEmpty ? 'Unknown' : authorName,
+      thumbnail: (cover != null && cover.isNotEmpty) ? cover : null,
+      link: url,
+      md5: 'copymanga:$pathWord',
+      publisher: 'CopyManga 轻小说',
+      info: [
+        '中文',
+        '轻小说',
+        if (statusText.isNotEmpty) statusText,
+        '分章',
+      ].join(', '),
+      description: brief.isNotEmpty ? brief : null,
+      format: 'epub',
+      mirror: 'chapter://copymanga/$pathWord',
+    );
+  }
 }

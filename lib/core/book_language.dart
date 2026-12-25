@@ -43,6 +43,9 @@ String? bookLanguageName(String? info) {
     if (name != null) return name;
   }
   final first = info.split(',').first.trim().toLowerCase();
+  if (first == '中文' || first == '简体中文' || first == '繁体中文' || first == '繁體中文') {
+    return 'Chinese';
+  }
   if (bookLanguageNames.containsKey(first)) return bookLanguageNames[first];
   for (final name in bookLanguageNames.values) {
     if (name.toLowerCase() == first) return name;

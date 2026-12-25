@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
-import 'package:openlib/core/book_models.dart';
+import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/search_manager.dart';
 
@@ -135,5 +135,149 @@ class WebNovelHtmlProvider implements SearchProvider {
       if (out.length >= 25) break;
     }
     return out;
+  }
+
+  /// Fetches metadata for a chaptered web-novel detail page (`d8zw` / `fsshu` /
+  /// `xbiquge.info` / `quanben` / `linovelib`) using OpenGraph meta tags and
+  /// chapter link counts.
+  static Future<BookInfoData?> fetchBookInfo(String url, {Dio? dio}) async {
+    final client = dio ??
+        createDioWithLogging(
+          options: BaseOptions(
+            connectTimeout: const Duration(seconds: 12),
+            receiveTimeout: const Duration(seconds: 18),
+            headers: const {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                  'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+            },
+          ),
+        );
+    final resp = await client.get<String>(
+      url,
+      options: Options(validateStatus: (_) => true),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return null;
+    final doc = html_parser.parse(resp.data!);
+    final uri = Uri.tryParse(url);
+    final origin = uri != null ? '${uri.scheme}://${uri.authority}' : '';
+
+    String? meta(String prop) => doc
+        .querySelector('meta[property="$prop"], meta[name="$prop"]')
+        ?.attributes['content']
+        ?.trim();
+
+    final rawTitle = meta('og:title') ??
+        doc.querySelector('h1')?.text.trim() ??
+        doc.querySelector('title')?.text.split('_').first.trim() ??
+        '';
+    final title = rawTitle
+        .replaceFirst(RegExp(r'最新章节.*$'), '')
+        .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '')
+        .trim();
+    if (title.isEmpty) return null;
+
+    final author = meta('og:novel:author') ?? 'Unknown';
+    final category = meta('og:novel:category') ?? '';
+    final desc = meta('og:description');
+    final rawImg = meta('og:image');
+    final cover = (rawImg != null && rawImg.isNotEmpty)
+        ? (rawImg.startsWith('//')
+            ? 'https:$rawImg'
+            : (rawImg.startsWith('http') ? rawImg : '$origin$rawImg'))
+        : null;
+
+    final toc = parseTocFromHtml(resp.data!, url);
+    final hostLabel = uri?.host ?? '网文源';
+
+    return BookInfoData(
+      title: title,
+      author: author.isEmpty ? 'Unknown' : author,
+      thumbnail: cover,
+      link: url,
+      md5: 'webnovel:${url.hashCode.toRadixString(16)}',
+      publisher: hostLabel,
+      info: [
+        '中文',
+        if (category.isNotEmpty) category else '网文',
+        if (toc.isNotEmpty) '共 ${toc.length} 章',
+        '分章',
+      ].join(', '),
+      description: (desc != null && desc.isNotEmpty) ? desc : null,
+      format: 'epub',
+      mirror: 'chapter://webnovel/${Uri.encodeComponent(url)}',
+    );
+  }
+
+  /// Extracts ordered chapter links from a detail/TOC page.
+  static List<ChapterRef> parseTocFromHtml(String html, String pageUrl) {
+    final doc = html_parser.parse(html);
+    final baseUri = Uri.tryParse(pageUrl);
+    final links = doc.querySelectorAll(
+      '#list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
+    );
+    final seen = <String>{};
+    final chapters = <ChapterRef>[];
+    for (final a in links) {
+      final href = a.attributes['href']?.trim() ?? '';
+      final title = a.text.trim();
+      if (href.isEmpty ||
+          title.isEmpty ||
+          href.startsWith('javascript:') ||
+          !href.endsWith('.html')) {
+        continue;
+      }
+      final resolved = baseUri != null
+          ? baseUri.resolve(href).toString()
+          : href;
+      if (!seen.add(resolved)) continue;
+      chapters.add(ChapterRef(title: title, url: resolved));
+    }
+    return chapters;
+  }
+
+  /// Fetches and extracts clean plain text from a single web-novel chapter URL.
+  static Future<String> fetchChapterText(String chapterUrl, {Dio? dio}) async {
+    final client = dio ??
+        createDioWithLogging(
+          options: BaseOptions(
+            connectTimeout: const Duration(seconds: 12),
+            receiveTimeout: const Duration(seconds: 15),
+            headers: const {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                  'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+            },
+          ),
+        );
+    final resp = await client.get<String>(
+      chapterUrl,
+      options: Options(validateStatus: (_) => true),
+    );
+    if (resp.statusCode != 200 || resp.data == null) {
+      throw Exception('HTTP ${resp.statusCode}');
+    }
+    final doc = html_parser.parse(resp.data!);
+    final container = doc.querySelector(
+      'article.font_max, #content, #booktxt, #chaptercontent, .content, .read-content',
+    );
+    if (container == null) {
+      throw Exception('未匹配到章节正文容器');
+    }
+    for (final garbage in container.querySelectorAll('script, style, ins, .ad')) {
+      garbage.remove();
+    }
+    final paragraphs = container.querySelectorAll('p');
+    if (paragraphs.isNotEmpty) {
+      final lines = paragraphs
+          .map((p) => p.text.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (lines.isNotEmpty) return lines.join('\n');
+    }
+    return container.text
+        .replaceAll('\u00a0', ' ')
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .join('\n');
   }
 }

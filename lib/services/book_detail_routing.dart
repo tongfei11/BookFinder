@@ -4,7 +4,18 @@
 import 'package:openlib/services/instance_manager.dart';
 
 /// The provider that can serve a book-detail URL.
-enum BookDetailRoute { libgen, zlibrary, haodoo, kgbook, welib, ixdzs8, yabook }
+enum BookDetailRoute {
+  libgen,
+  zlibrary,
+  haodoo,
+  kgbook,
+  welib,
+  ixdzs8,
+  yabook,
+  copymanga,
+  sfacg,
+  webNovel,
+}
 
 /// True when [url] points to a WeLib host (`welib.gl`, `welib.org`, etc.).
 bool isWelibUrl(String? url) {
@@ -48,6 +59,23 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   if (url.contains('ads.php?md5=')) return BookDetailRoute.libgen;
 
   final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  if (host.contains('mangacopy.com') ||
+      host.contains('copy202601.com') ||
+      host.contains('2026copy.com') ||
+      host.contains('copy4000.com') ||
+      host.contains('copy5000.com')) {
+    return BookDetailRoute.copymanga;
+  }
+  if (host.contains('sfacg.com')) {
+    return BookDetailRoute.sfacg;
+  }
+  if (host.contains('xbiquge.info') ||
+      host.contains('d8zw.com') ||
+      host.contains('fsshu.com') ||
+      host.contains('quanben.io') ||
+      host.contains('linovelib.com')) {
+    return BookDetailRoute.webNovel;
+  }
   if (host == 'haodoo.net' || host.endsWith('.haodoo.net')) {
     return BookDetailRoute.haodoo;
   }
@@ -62,6 +90,17 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   }
   if (host.contains('welib')) {
     return BookDetailRoute.welib;
+  }
+  // Check custom direct-site domain overrides registered in InstanceManager.
+  if (host.isNotEmpty) {
+    final im = manager ?? InstanceManager();
+    for (final key in const ['copymanga', 'sfacg', 'xbiqugeInfo', 'd8zw', 'fsshu', 'quanben', 'linovelib']) {
+      if (im.effectiveDirectSiteHost(key).toLowerCase() == host) {
+        if (key == 'copymanga') return BookDetailRoute.copymanga;
+        if (key == 'sfacg') return BookDetailRoute.sfacg;
+        return BookDetailRoute.webNovel;
+      }
+    }
   }
   if (host.isNotEmpty) {
     try {
