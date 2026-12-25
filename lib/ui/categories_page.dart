@@ -313,7 +313,7 @@ class GenresPage extends ConsumerWidget {
               .where((c) =>
                   c.tag.startsWith('sfacg:') ||
                   c.tag.startsWith('copymanga:') ||
-                  c.tag.startsWith('ciweimao:'))
+                  c.tag.startsWith('novelia:'))
               .toList(),
         ),
         (

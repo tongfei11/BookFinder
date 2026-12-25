@@ -13,6 +13,7 @@ enum BookDetailRoute {
   ixdzs8,
   yabook,
   copymanga,
+  novelia,
   sfacg,
   webNovel,
 }
@@ -66,6 +67,9 @@ Future<BookDetailRoute?> routeBookDetail(String url,
       host.contains('copy5000.com')) {
     return BookDetailRoute.copymanga;
   }
+  if (host.contains('novelia.cc')) {
+    return BookDetailRoute.novelia;
+  }
   if (host.contains('sfacg.com')) {
     return BookDetailRoute.sfacg;
   }
@@ -94,9 +98,10 @@ Future<BookDetailRoute?> routeBookDetail(String url,
   // Check custom direct-site domain overrides registered in InstanceManager.
   if (host.isNotEmpty) {
     final im = manager ?? InstanceManager();
-    for (final key in const ['copymanga', 'sfacg', 'xbiqugeInfo', 'd8zw', 'fsshu', 'quanben', 'linovelib']) {
+    for (final key in const ['copymanga', 'novelia', 'sfacg', 'xbiqugeInfo', 'd8zw', 'fsshu', 'quanben', 'linovelib']) {
       if (im.effectiveDirectSiteHost(key).toLowerCase() == host) {
         if (key == 'copymanga') return BookDetailRoute.copymanga;
+        if (key == 'novelia') return BookDetailRoute.novelia;
         if (key == 'sfacg') return BookDetailRoute.sfacg;
         return BookDetailRoute.webNovel;
       }

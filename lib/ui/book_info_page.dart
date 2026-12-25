@@ -147,6 +147,12 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       final toc = await provider.fetchVolumes(widget.data.link);
       return (toc: toc, fetcher: (ref) => provider.fetchVolumeText(ref.url));
     }
+    if (mirror.startsWith('chapter://novelia/')) {
+      final webId = mirror.substring('chapter://novelia/'.length);
+      final provider = NoveliaProvider();
+      final toc = await provider.fetchWebToc(webId);
+      return (toc: toc, fetcher: (ref) => provider.fetchWebChapterText(ref.url));
+    }
     if (mirror.startsWith('chapter://sfacg/')) {
       final provider = SfacgProvider();
       final toc = await provider.fetchToc(widget.data.link);

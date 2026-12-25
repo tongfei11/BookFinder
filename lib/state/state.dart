@@ -611,6 +611,14 @@ final bookInfoProvider =
         throw Exception('无法读取该 CopyManga 轻小说详情页');
       }
       return data;
+    case BookDetailRoute.novelia:
+      final data = await NoveliaProvider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('novelia'),
+      ).bookInfo(url);
+      if (data == null) {
+        throw Exception('无法读取该轻小说机翻机器人详情页');
+      }
+      return data;
     case BookDetailRoute.sfacg:
       final data = await SfacgProvider(
         baseUrl: InstanceManager().effectiveDirectSiteUrl('sfacg'),

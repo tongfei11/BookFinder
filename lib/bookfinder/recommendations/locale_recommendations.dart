@@ -146,6 +146,12 @@ const List<ChineseGenreItem> chineseCategories = [
     icon: Icons.menu_book_rounded,
   ),
   ChineseGenreItem(
+    title: '轻小说机翻机器人 · 文库榜',
+    subtitle: 'Novelia 文库轻小说热门更新（免登录直下 EPUB）',
+    tag: 'novelia:wenku',
+    icon: Icons.translate_rounded,
+  ),
+  ChineseGenreItem(
     title: '番茄小说 · 轻小说/衍生',
     subtitle: '二次元、轻小说与动漫衍生热门作品榜单',
     tag: 'fanqie:light_novel',
@@ -766,6 +772,9 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
   if (tag == 'copymanga:popular') {
     return _toCategoryBooks(await fetchCopyMangaNovelRanking(dio: dio));
   }
+  if (tag == 'novelia:wenku') {
+    return _toCategoryBooks(await fetchNoveliaWenkuRanking(dio: dio));
+  }
   if (tag == 'ciweimao:rank') {
     return _toCategoryBooks(await fetchHtmlRanking(
       url: 'https://www.ciweimao.com/rank-index',
@@ -787,6 +796,50 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     return _toCategoryBooks(await fetchZonghengRanking(dio: dio));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Fetches Novelia public wenku light-novel listing (`n.novelia.cc/api/wenku`).
+Future<List<TrendingBookData>> fetchNoveliaWenkuRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://n.novelia.cc/api/wenku',
+      queryParameters: {'page': 0, 'pageSize': limit, 'level': 0},
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final decoded = _decodeJsonObject(resp.data);
+    final items = decoded?['items'];
+    if (items is! List) return const [];
+    final out = <TrendingBookData>[];
+    for (final raw in items) {
+      if (raw is! Map) continue;
+      final title =
+          (raw['titleZh'] ?? raw['title'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final cover = raw['cover']?.toString().trim() ?? '';
+      out.add(TrendingBookData(
+        title: title,
+        author: '轻小说机翻机器人',
+        thumbnail: cover,
+        searchQuery: cleanBookSearchTitle(title),
+      ));
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      'Novelia wenku ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'error': '$e'},
+    );
+    return const [];
+  }
 }
 
 /// Fetches 17K top rankings with deterministic CDN cover URLs.

@@ -2543,6 +2543,7 @@ class SearchManager {
     SearchProviderId.kgbook,
     SearchProviderId.ixdzs8,
     SearchProviderId.copymanga,
+    SearchProviderId.novelia,
     SearchProviderId.xbiqugeInfo,
     SearchProviderId.d8zw,
     SearchProviderId.fsshu,
