@@ -452,7 +452,9 @@ class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
       _dropdown(
         context: context,
         label: l10n.filterFileTypeLabel,
-        value: ref.watch(selectedFileTypeState),
+        value: fileType.contains(ref.watch(selectedFileTypeState))
+            ? ref.watch(selectedFileTypeState)
+            : 'All',
         items: [
           for (final value in fileType)
             DropdownMenuItem(

@@ -43,6 +43,7 @@ class SearchResultRanker {
     String queryText = '',
     bool convertToSimplified = false,
     Set<String> preferredSources = const {},
+    String sort = '',
   }) {
     final result = <BookData>[];
     final md5Index = <String, int>{};
@@ -86,7 +87,8 @@ class SearchResultRanker {
     }
 
     final normQuery = normalizeForMatch(queryText);
-    if ((normQuery.isEmpty && preferredSources.isEmpty) || result.length <= 1) {
+    if ((normQuery.isEmpty && preferredSources.isEmpty && sort.isEmpty) ||
+        result.length <= 1) {
       return result;
     }
 
@@ -97,14 +99,62 @@ class SearchResultRanker {
           book: result[i],
           score: relevanceScore(result[i], normQuery) +
               (preferredSources.contains(result[i].source) ? 400 : 0),
+          year: _extractYear(result[i].info),
+          sizeBytes: _extractSizeBytes(result[i].info),
         ),
     ];
     indexed.sort((a, b) {
+      // Keep matching content-type sources ahead regardless of sort mode.
+      final prefA = preferredSources.contains(a.book.source) ? 0 : 1;
+      final prefB = preferredSources.contains(b.book.source) ? 0 : 1;
+      if (prefA != prefB) return prefA.compareTo(prefB);
+
+      if (sort == 'newest' || sort == 'oldest') {
+        final ya = a.year;
+        final yb = b.year;
+        if (ya != null && yb != null && ya != yb) {
+          return sort == 'newest' ? yb.compareTo(ya) : ya.compareTo(yb);
+        }
+        if (ya != null && yb == null) return -1;
+        if (ya == null && yb != null) return 1;
+      } else if (sort == 'largest' || sort == 'smallest') {
+        final sa = a.sizeBytes;
+        final sb = b.sizeBytes;
+        if (sa != null && sb != null && sa != sb) {
+          return sort == 'largest' ? sb.compareTo(sa) : sa.compareTo(sb);
+        }
+        if (sa != null && sb == null) return -1;
+        if (sa == null && sb != null) return 1;
+      }
+
       final cmp = b.score.compareTo(a.score);
       if (cmp != 0) return cmp;
       return a.index.compareTo(b.index);
     });
     return [for (final item in indexed) item.book];
+  }
+
+  static int? _extractYear(String? info) {
+    if (info == null || info.isEmpty) return null;
+    final m = RegExp(r'\b(19\d{2}|20\d{2})\b').firstMatch(info);
+    return m != null ? int.tryParse(m.group(1)!) : null;
+  }
+
+  static double? _extractSizeBytes(String? info) {
+    if (info == null || info.isEmpty) return null;
+    final m = RegExp(
+      r'(\d+(?:\.\d+)?)\s*(GB|MB|KB|B)\b',
+      caseSensitive: false,
+    ).firstMatch(info);
+    if (m == null) return null;
+    final value = double.tryParse(m.group(1)!);
+    if (value == null) return null;
+    return switch (m.group(2)!.toUpperCase()) {
+      'GB' => value * 1024 * 1024 * 1024,
+      'MB' => value * 1024 * 1024,
+      'KB' => value * 1024,
+      _ => value,
+    };
   }
 
   /// Computes a lightweight relevance score for [book] against a pre-normalized

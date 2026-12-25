@@ -55,7 +55,7 @@ Map<String, String> sortValues = {
   'Smallest': 'smallest',
 };
 
-List<String> fileType = ["All", "PDF", "Epub", "Cbr", "Cbz"];
+List<String> fileType = ["All", "Epub", "TXT", "PDF"];
 
 // Language filter values (display name: code)
 Map<String, String> languageValues = {

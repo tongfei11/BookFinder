@@ -2725,6 +2725,7 @@ class SearchManager {
           rawBooks,
           queryText: query.text,
           preferredSources: preferredSourceNames,
+          sort: query.filtersEnabled ? query.sort : '',
         );
         final sourceLabel =
             resultSources.length == 1 ? resultSources.first : '';
@@ -2942,12 +2943,14 @@ class SearchManager {
     String queryText = '',
     bool convertToSimplified = false,
     Set<String> preferredSources = const {},
+    String sort = '',
   }) {
     return SearchResultRanker.dedupeAndRank(
       books,
       queryText: queryText,
       convertToSimplified: convertToSimplified,
       preferredSources: preferredSources,
+      sort: sort,
     );
   }
 }

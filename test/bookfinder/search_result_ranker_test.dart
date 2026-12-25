@@ -90,5 +90,29 @@ void main() {
       );
       expect(ranked.first.source, 'CopyManga 轻小说');
     });
+
+    test('supports newest/oldest/largest/smallest client-side sorting', () {
+      final books = [
+        BookData(title: 'A', author: 'X', link: 'https://a/1', md5: '1', info: 'EPUB, 500 KB, 2020'),
+        BookData(title: 'B', author: 'Y', link: 'https://a/2', md5: '2', info: 'EPUB, 3.2 MB, 2024'),
+        BookData(title: 'C', author: 'Z', link: 'https://a/3', md5: '3', info: 'PDF, 1.5 MB, 2018'),
+      ];
+      expect(
+        SearchResultRanker.dedupeAndRank(books, sort: 'newest').first.title,
+        'B',
+      );
+      expect(
+        SearchResultRanker.dedupeAndRank(books, sort: 'oldest').first.title,
+        'C',
+      );
+      expect(
+        SearchResultRanker.dedupeAndRank(books, sort: 'largest').first.title,
+        'B',
+      );
+      expect(
+        SearchResultRanker.dedupeAndRank(books, sort: 'smallest').first.title,
+        'A',
+      );
+    });
   });
 }
