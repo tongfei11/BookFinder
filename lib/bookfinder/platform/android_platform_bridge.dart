@@ -140,6 +140,22 @@ class AndroidPlatformBridge {
     }
   }
 
+  /// Creates and verifies writability of `Download/<folderName>` on Android
+  /// external public storage once storage permission is granted.
+  static Future<String?> ensureDownloadsFolder({
+    String folderName = 'BookFinder',
+  }) async {
+    if (!isAndroidSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>(
+        'ensureDownloadsFolder',
+        {'folderName': folderName},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<String?> copyFileToSaf({
     required String treeUri,
     required String fileName,

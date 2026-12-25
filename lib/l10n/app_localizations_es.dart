@@ -1198,6 +1198,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get useDefaultFolderFallback => 'Usar carpeta predeterminada';
 
   @override
+  String get createDownloadsFolderButton =>
+      'Conceder permiso y crear Download/BookFinder';
+
+  @override
+  String get pickOtherFolderButton => 'Elegir otra carpeta';
+
+  @override
+  String get storagePermissionRequired =>
+      'Concede el permiso de almacenamiento o elige otra carpeta abajo.';
+
+  @override
+  String get previousStep => 'Atrás';
+
+  @override
   String get storageFolderRequiredHint =>
       'Elige una carpeta visible para guardar tus libros.';
 

@@ -15,27 +15,46 @@ import 'package:openlib/ui/settings_page.dart'
     show scanAndImportBooks, requestStoragePermission;
 
 class OnboardingPage extends ConsumerStatefulWidget {
-  const OnboardingPage({super.key});
+  const OnboardingPage({
+    super.key,
+    this.ensureDownloadsFolderOverride,
+    this.requestStoragePermissionOverride,
+    this.pickSafDirectoryOverride,
+  });
+
+  /// Test hooks for verifying storage setup without Android platform channels.
+  @visibleForTesting
+  final Future<String?> Function()? ensureDownloadsFolderOverride;
+
+  @visibleForTesting
+  final Future<bool> Function()? requestStoragePermissionOverride;
+
+  @visibleForTesting
+  final Future<String?> Function()? pickSafDirectoryOverride;
 
   @override
   ConsumerState<OnboardingPage> createState() => _OnboardingPageState();
 }
 
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
+  static const int _displayPageIndex = 0;
+  static const int _storagePageIndex = 1;
+
   final PageController _pageController = PageController();
   int _currentPage = 0;
   String _storagePath = '';
   bool _enableNotifications = false;
+  bool _creatingFolder = false;
 
   @override
   void initState() {
     super.initState();
-    if (!Platform.isAndroid) {
-      _loadDefaultStorage();
+    if (!Platform.isAndroid && widget.ensureDownloadsFolderOverride == null) {
+      _loadDesktopDefaultStorage();
     }
   }
 
-  Future<void> _loadDefaultStorage() async {
+  Future<void> _loadDesktopDefaultStorage() async {
     try {
       final path = await getBookStorageDefaultDirectory;
       if (mounted) {
@@ -48,8 +67,31 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     }
   }
 
+  int get _pageCount => (Platform.isAndroid || Platform.isIOS) ? 3 : 2;
+
+  bool get _noMotion =>
+      ref.read(einkModeProvider) || ref.read(reduceAnimationsProvider);
+
+  void _goToPage(int page) {
+    if (_noMotion) {
+      _pageController.jumpToPage(page);
+    } else {
+      _pageController.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  void _previousPage() {
+    if (_currentPage > 0) {
+      _goToPage(_currentPage - 1);
+    }
+  }
+
   void _nextPage() {
-    if (_currentPage == 1 && _storagePath.isEmpty) {
+    if (_currentPage == _storagePageIndex && _storagePath.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context).selectStorageToContinue),
@@ -58,17 +100,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       return;
     }
 
-    final platformPages = (Platform.isAndroid || Platform.isIOS) ? 4 : 3;
-
-    if (_currentPage < platformPages - 1) {
-      if (ref.read(reduceAnimationsProvider)) {
-        _pageController.jumpToPage(_currentPage + 1);
-      } else {
-        _pageController.nextPage(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeInOut,
-        );
-      }
+    if (_currentPage < _pageCount - 1) {
+      _goToPage(_currentPage + 1);
     } else {
       _finishOnboarding();
     }
@@ -86,36 +119,72 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     }
   }
 
-  Future<void> _selectStorage() async {
-    String? pickedDirectory = await pickSafOrStorageDirectory();
-    if (pickedDirectory != null) {
-      if (Platform.isAndroid && !pickedDirectory.startsWith('content://')) {
-        await requestStoragePermission();
+  Future<void> _setupDownloadsFolder() async {
+    if (_creatingFolder) return;
+    setState(() => _creatingFolder = true);
+    try {
+      final granted = widget.requestStoragePermissionOverride != null
+          ? await widget.requestStoragePermissionOverride!()
+          : await requestStoragePermission(allowManageExternal: true);
+      if (!mounted) return;
+
+      if (!granted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:
+                Text(AppLocalizations.of(context).storagePermissionRequired),
+          ),
+        );
+        return;
       }
 
-      setState(() {
-        _storagePath = pickedDirectory;
-      });
+      final createdPath = widget.ensureDownloadsFolderOverride != null
+          ? await widget.ensureDownloadsFolderOverride!()
+          : await AndroidPlatformBridge.ensureDownloadsFolder(
+              folderName: 'BookFinder',
+            );
+      if (!mounted) return;
 
-      if (mounted && !pickedDirectory.startsWith('content://')) {
-        final db = MyLibraryDb.instance;
-        await scanAndImportBooks(_storagePath, db, ref);
+      if (createdPath != null && createdPath.isNotEmpty) {
+        setState(() {
+          _storagePath = createdPath;
+        });
+        if (widget.ensureDownloadsFolderOverride == null) {
+          final db = MyLibraryDb.instance;
+          await scanAndImportBooks(_storagePath, db, ref);
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:
+                Text(AppLocalizations.of(context).storagePermissionRequired),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _creatingFolder = false);
       }
     }
   }
 
-  Future<void> _useDefaultStorageFallback() async {
-    try {
-      final path = await getBookStorageDefaultDirectory;
-      if (!mounted) return;
-      if (Platform.isAndroid) {
+  Future<void> _selectStorage() async {
+    final pickedDirectory = widget.pickSafDirectoryOverride != null
+        ? await widget.pickSafDirectoryOverride!()
+        : await pickSafOrStorageDirectory();
+    if (pickedDirectory != null && pickedDirectory.isNotEmpty) {
+      if (Platform.isAndroid && !pickedDirectory.startsWith('content://')) {
         await requestStoragePermission();
       }
+      if (!mounted) return;
       setState(() {
-        _storagePath = path;
+        _storagePath = pickedDirectory;
       });
-    } catch (_) {
-      // Ignore fallback errors cleanly
+      if (!pickedDirectory.startsWith('content://') &&
+          widget.pickSafDirectoryOverride == null) {
+        final db = MyLibraryDb.instance;
+        await scanAndImportBooks(_storagePath, db, ref);
+      }
     }
   }
 
@@ -127,15 +196,17 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final einkMode = ref.watch(einkModeProvider);
     final showNotificationPage = Platform.isAndroid || Platform.isIOS;
+    // Order: Display Mode (E-Ink first!) -> Storage -> Notifications (mobile).
     final displayPages = [
-      _buildWelcomePage(),
+      _buildThemePage(),
       _buildStoragePage(),
       if (showNotificationPage) _buildNotificationPage(),
-      _buildThemePage(),
     ];
 
     return Scaffold(
+      backgroundColor: einkMode ? Colors.white : null,
       body: SafeArea(
         child: Column(
           children: [
@@ -151,37 +222,63 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 children: displayPages,
               ),
             ),
-            _buildBottomBar(displayPages.length),
+            _buildBottomBar(displayPages.length, einkMode: einkMode),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildBottomBar(int pageCount) {
+  Widget _buildBottomBar(int pageCount, {required bool einkMode}) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: einkMode
+          ? const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Colors.black, width: 1)),
+            )
+          : null,
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             children: List.generate(pageCount, (index) {
+              final active = _currentPage == index;
               return Container(
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _currentPage == index
-                      ? scheme.primary
-                      : scheme.outlineVariant,
+                  color: einkMode
+                      ? (active ? Colors.black : Colors.white)
+                      : (active ? scheme.primary : scheme.outlineVariant),
+                  border: einkMode
+                      ? Border.all(color: Colors.black, width: 1.2)
+                      : null,
                 ),
               );
             }),
           ),
+          const Spacer(),
+          if (_currentPage > _displayPageIndex) ...[
+            if (einkMode)
+              OutlinedButton(
+                key: const Key('onboarding-back-button'),
+                onPressed: _previousPage,
+                child: Text(l10n.previousStep),
+              )
+            else
+              TextButton(
+                key: const Key('onboarding-back-button'),
+                onPressed: _previousPage,
+                child: Text(l10n.previousStep),
+              ),
+            const SizedBox(width: 8),
+          ],
           FilledButton(
+            key: const Key('onboarding-next-button'),
             onPressed: _nextPage,
             child: Text(
               _currentPage == pageCount - 1 ? l10n.getStarted : l10n.next,
@@ -192,54 +289,35 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     );
   }
 
-  Widget _buildWelcomePage() {
-    final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(32.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.library_books_outlined,
-              size: 80, color: theme.colorScheme.primary),
-          const SizedBox(height: 28),
-          Text(
-            l10n.welcomeTitle,
-            style: theme.textTheme.displayLarge,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            l10n.welcomeSubtitle,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildStoragePage() {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final einkMode = ref.watch(einkModeProvider);
     final isSaf = _storagePath.startsWith('content://');
     final displayPath =
         _storagePath.isEmpty ? '' : formatStorageDirectoryLabel(_storagePath);
+    final cardRadius = BorderRadius.circular(einkMode ? 8 : 12);
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.folder_open_outlined, size: 60, color: scheme.primary),
+            Icon(
+              Icons.folder_open_outlined,
+              size: 56,
+              color: einkMode ? Colors.black : scheme.primary,
+            ),
             const SizedBox(height: 16),
             Text(
               l10n.whereToStoreBooks,
-              style: theme.textTheme.headlineSmall,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: einkMode ? Colors.black : null,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
@@ -249,41 +327,55 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   : l10n.storageFolderRequiredHint,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+                color: einkMode ? Colors.black : scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 20),
             Card(
+              margin: EdgeInsets.zero,
+              elevation: 0,
+              color: einkMode ? Colors.white : scheme.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: cardRadius,
+                side: BorderSide(
+                  color: einkMode ? Colors.black : scheme.outlineVariant,
+                  width: einkMode ? 1.2 : 1,
+                ),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Text(
-                    displayPath.isEmpty ? l10n.noPathSelected : displayPath,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                child: Text(
+                  displayPath.isEmpty ? l10n.noPathSelected : displayPath,
+                  key: const Key('onboarding-storage-path'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: einkMode ? Colors.black : null,
                   ),
                 ),
               ),
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: _selectStorage,
+              key: const Key('onboarding-create-downloads-button'),
+              onPressed: _creatingFolder ? null : _setupDownloadsFolder,
+              icon: const Icon(Icons.create_new_folder_outlined),
+              label: Text(l10n.createDownloadsFolderButton),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('onboarding-pick-other-folder-button'),
+              onPressed: _creatingFolder ? null : _selectStorage,
               icon: const Icon(Icons.folder_outlined),
-              label: Text(l10n.selectFolder),
+              label: Text(l10n.pickOtherFolderButton),
             ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _useDefaultStorageFallback,
-              child: Text(l10n.useDefaultFolderFallback),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               l10n.storageScanNote,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: einkMode ? Colors.black : scheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -294,55 +386,96 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Widget _buildNotificationPage() {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(28.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.notifications_outlined,
-              size: 60, color: theme.colorScheme.primary),
-          const SizedBox(height: 20),
-          Text(l10n.stayUpdated, style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 24),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: SwitchListTile(
-              title: Text(l10n.enableNotifications),
-              subtitle: Text(l10n.notifyOnComplete),
-              value: _enableNotifications,
-              onChanged: (val) async {
-                setState(() {
-                  _enableNotifications = val;
-                });
-                if (val) {
-                  await Permission.notification.request();
-                }
-              },
+    final scheme = theme.colorScheme;
+    final einkMode = ref.watch(einkModeProvider);
+    final cardRadius = BorderRadius.circular(einkMode ? 8 : 12);
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.notifications_outlined,
+              size: 56,
+              color: einkMode ? Colors.black : scheme.primary,
             ),
-          ),
-        ],
+            const SizedBox(height: 18),
+            Text(
+              l10n.stayUpdated,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: einkMode ? Colors.black : null,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            Card(
+              margin: EdgeInsets.zero,
+              elevation: 0,
+              color: einkMode ? Colors.white : scheme.surfaceContainerLow,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: cardRadius,
+                side: BorderSide(
+                  color: einkMode ? Colors.black : scheme.outlineVariant,
+                  width: einkMode ? 1.2 : 1,
+                ),
+              ),
+              child: SwitchListTile(
+                title: Text(
+                  l10n.enableNotifications,
+                  style: TextStyle(color: einkMode ? Colors.black : null),
+                ),
+                subtitle: Text(
+                  l10n.notifyOnComplete,
+                  style: TextStyle(
+                    color: einkMode ? Colors.black : scheme.onSurfaceVariant,
+                  ),
+                ),
+                value: _enableNotifications,
+                onChanged: (val) async {
+                  setState(() {
+                    _enableNotifications = val;
+                  });
+                  if (val) {
+                    await Permission.notification.request();
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _setDisplayMode({required bool eink}) async {
+    final themeNotifier = ref.read(themeModeProvider.notifier);
     ref.read(einkModeProvider.notifier).state = eink;
     DownloadManager().einkThrottleEnabled = eink;
-    final db = MyLibraryDb.instance;
-    await db.savePreference('einkMode', eink ? 1 : 0);
-
+    final bool nextReduceAnimations;
     if (eink) {
+      nextReduceAnimations = true;
       ref.read(reduceAnimationsProvider.notifier).state = true;
-      await db.savePreference('reduceAnimations', 1);
-      await ref.read(themeModeProvider.notifier).setTheme(ThemeMode.light);
     } else {
       final totalRam = ref.read(deviceTotalRamBytesProvider);
-      final autoReduce = shouldAutoReduceAnimations(
+      nextReduceAnimations = shouldAutoReduceAnimations(
         totalRamBytes: totalRam,
         userOverride: null,
       );
-      ref.read(reduceAnimationsProvider.notifier).state = autoReduce;
-      await db.savePreference('reduceAnimations', autoReduce ? 1 : 0);
+      ref.read(reduceAnimationsProvider.notifier).state = nextReduceAnimations;
+    }
+
+    final db = MyLibraryDb.instance;
+    await db.savePreference('einkMode', eink ? 1 : 0);
+    await db.savePreference(
+      'reduceAnimations',
+      nextReduceAnimations ? 1 : 0,
+    );
+    if (eink && mounted) {
+      await themeNotifier.setTheme(ThemeMode.light);
     }
   }
 
@@ -369,6 +502,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               l10n.displayModeSetupTitle,
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
+                color: einkMode ? Colors.black : null,
               ),
               textAlign: TextAlign.center,
             ),
@@ -379,6 +513,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 children: [
                   Expanded(
                     child: _ThemeCard(
+                      key: const Key('onboarding-mode-color'),
                       title: l10n.displayModeColorOption,
                       icon: Icons.phone_android,
                       selected: !einkMode,
@@ -389,6 +524,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _ThemeCard(
+                      key: const Key('onboarding-mode-eink'),
                       title: l10n.displayModeEinkOption,
                       icon: Icons.chrome_reader_mode_outlined,
                       selected: einkMode,
@@ -477,6 +613,7 @@ class _ThemeCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _ThemeCard({
+    super.key,
     required this.title,
     required this.icon,
     required this.selected,

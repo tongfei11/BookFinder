@@ -1185,8 +1185,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get useDefaultFolderFallback => 'Use app default folder';
 
   @override
+  String get createDownloadsFolderButton =>
+      'Grant access & create Download/BookFinder';
+
+  @override
+  String get pickOtherFolderButton => 'Choose another folder';
+
+  @override
+  String get storagePermissionRequired =>
+      'Please grant storage permission, or choose another folder below.';
+
+  @override
+  String get previousStep => 'Back';
+
+  @override
   String get storageFolderRequiredHint =>
-      'Pick a visible folder (e.g. Books or Download/BookFinder) so other reader apps can open downloaded books.';
+      'BookFinder will create a BookFinder folder inside your public Download directory so external readers can open downloaded books easily.';
 
   @override
   String get storageSelectedSafHint =>

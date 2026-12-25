@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -186,6 +187,12 @@ class MainActivity : FlutterActivity() {
                                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
                                     Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
                             )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                putExtra(
+                                    DocumentsContract.EXTRA_INITIAL_URI,
+                                    Uri.parse("content://com.android.externalstorage.documents/document/primary:Download")
+                                )
+                            }
                         }
                         try {
                             startActivityForResult(intent, REQUEST_CODE_SAF_TREE)
@@ -193,6 +200,49 @@ class MainActivity : FlutterActivity() {
                             pendingSafResult = null
                             result.error("saf_unavailable", e.message, null)
                         }
+                    }
+
+                    "ensureDownloadsFolder" -> {
+                        val rawName = (call.argument<String>("folderName") ?: "BookFinder").trim()
+                        val safeName = if (
+                            rawName.isEmpty() ||
+                            rawName.contains("/") ||
+                            rawName.contains("\\") ||
+                            rawName.contains("..")
+                        ) {
+                            "BookFinder"
+                        } else {
+                            rawName
+                        }
+                        Thread {
+                            val resolvedPath = try {
+                                @Suppress("DEPRECATION")
+                                val downloadsDir = Environment.getExternalStoragePublicDirectory(
+                                    Environment.DIRECTORY_DOWNLOADS
+                                )
+                                val targetDir = File(downloadsDir, safeName)
+                                if (!targetDir.exists()) {
+                                    targetDir.mkdirs()
+                                }
+                                if (targetDir.exists() && targetDir.isDirectory) {
+                                    val probe = File(targetDir, ".bookfinder_write_probe")
+                                    val writable = try {
+                                        if (probe.exists()) probe.delete()
+                                        val created = probe.createNewFile()
+                                        if (created) probe.delete()
+                                        created
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                    if (writable) targetDir.absolutePath else null
+                                } else {
+                                    null
+                                }
+                            } catch (_: Exception) {
+                                null
+                            }
+                            mainHandler.post { result.success(resolvedPath) }
+                        }.start()
                     }
 
                     "copyFileToSaf" -> {

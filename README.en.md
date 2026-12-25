@@ -4,14 +4,14 @@
 
 A multi-source e-book search and download client built for Chinese readers and E-Ink devices, shipping in two editions:
 
-- **Android Edition (`v0.1.0`, build `0017`)**: Flutter client derived from OpenlibExtended (AGPL-3.0), supporting both color phones/tablets and monochrome/color E-Ink readers with a focused "search -> download -> open in external reader" workflow.
+- **Android Edition (`v0.1.0`, build `0018`)**: Flutter client derived from OpenlibExtended (AGPL-3.0), supporting both color phones/tablets and monochrome/color E-Ink readers with a focused "search -> download -> open in external reader" workflow.
 - **Xteink X4 Pro Edition (XTApp build `0031`)**: Standalone Lua implementation (MIT) tailored for the Xteink X4 Pro with touch and hardware-key navigation.
 
 This is not an official Z-Library or catalog app. It does not host books or distribute shared accounts. Only access material you are entitled to use.
 
 ---
 
-## Android Edition (`v0.1.0` · build `0017`)
+## Android Edition (`v0.1.0` · build `0018`)
 
 ### Highlights
 

@@ -1152,8 +1152,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get useDefaultFolderFallback => '暂用应用默认目录';
 
   @override
+  String get createDownloadsFolderButton => '授权并在 Download 下创建目录';
+
+  @override
+  String get pickOtherFolderButton => '选择其他文件夹';
+
+  @override
+  String get storagePermissionRequired => '请先授予存储权限，或点击下方选择其他文件夹';
+
+  @override
+  String get previousStep => '上一步';
+
+  @override
   String get storageFolderRequiredHint =>
-      '请选择便于查找的公共目录（如 Download/BookFinder 或 Books），方便其他阅读器直接访问已下载电子书。';
+      '将在公共 Download 目录下创建 BookFinder 文件夹保存电子书，层级简单且方便外部阅读器直接访问。';
 
   @override
   String get storageSelectedSafHint => '已授权公共目录持久化写入权限，下载后可直接交由外置阅读器打开。';

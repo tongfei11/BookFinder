@@ -1192,6 +1192,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get useDefaultFolderFallback => 'Использовать папку приложения';
 
   @override
+  String get createDownloadsFolderButton =>
+      'Разрешить и создать Download/BookFinder';
+
+  @override
+  String get pickOtherFolderButton => 'Выбрать другую папку';
+
+  @override
+  String get storagePermissionRequired =>
+      'Предоставьте доступ к памяти или выберите другую папку ниже.';
+
+  @override
+  String get previousStep => 'Назад';
+
+  @override
   String get storageFolderRequiredHint =>
       'Выберите удобную папку для сохранения книг.';
 

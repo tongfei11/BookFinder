@@ -1601,7 +1601,23 @@
   "@useDefaultFolderFallback": {
     "description": "Fallback storage button on first-launch folder step"
   },
-  "storageFolderRequiredHint": "Pick a visible folder (e.g. Books or Download/BookFinder) so other reader apps can open downloaded books.",
+  "createDownloadsFolderButton": "Grant access & create Download/BookFinder",
+  "@createDownloadsFolderButton": {
+    "description": "Primary onboarding button to request storage permission and create Download/BookFinder"
+  },
+  "pickOtherFolderButton": "Choose another folder",
+  "@pickOtherFolderButton": {
+    "description": "Secondary onboarding button to pick a custom folder via Android SAF"
+  },
+  "storagePermissionRequired": "Please grant storage permission, or choose another folder below.",
+  "@storagePermissionRequired": {
+    "description": "Snackbar message shown when creating Download/BookFinder fails due to missing storage permission"
+  },
+  "previousStep": "Back",
+  "@previousStep": {
+    "description": "Button to return to the previous onboarding step"
+  },
+  "storageFolderRequiredHint": "BookFinder will create a BookFinder folder inside your public Download directory so external readers can open downloaded books easily.",
   "@storageFolderRequiredHint": {
     "description": "Explanation on first-launch storage step"
   },

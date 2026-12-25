@@ -94,16 +94,23 @@ Future<void> scanAndImportBooks(
   } catch (_) {}
 }
 
-Future<void> requestStoragePermission() async {
-  if (PlatformUtils.isDesktop || !Platform.isAndroid) return;
+Future<bool> requestStoragePermission({bool allowManageExternal = false}) async {
+  if (PlatformUtils.isDesktop || !Platform.isAndroid) return true;
 
   final sdkInt = await AndroidPlatformBridge.getAndroidSdkInt();
-  if (sdkInt != null && sdkInt <= 29) {
-    final result = await Permission.storage.request();
-    if (result.isPermanentlyDenied) {
-      await openAppSettings();
-    }
+  if (sdkInt != null && sdkInt >= 30) {
+    if (!allowManageExternal) return true;
+    if (await Permission.manageExternalStorage.isGranted) return true;
+    final result = await Permission.manageExternalStorage.request();
+    return result.isGranted;
   }
+
+  if (await Permission.storage.isGranted) return true;
+  final result = await Permission.storage.request();
+  if (result.isPermanentlyDenied) {
+    await openAppSettings();
+  }
+  return result.isGranted;
 }
 
 class _SettingsGroupCard extends StatelessWidget {

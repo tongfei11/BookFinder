@@ -2236,10 +2236,34 @@ abstract class AppLocalizations {
   /// **'Use app default folder'**
   String get useDefaultFolderFallback;
 
+  /// Primary onboarding button to request storage permission and create Download/BookFinder
+  ///
+  /// In en, this message translates to:
+  /// **'Grant access & create Download/BookFinder'**
+  String get createDownloadsFolderButton;
+
+  /// Secondary onboarding button to pick a custom folder via Android SAF
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another folder'**
+  String get pickOtherFolderButton;
+
+  /// Snackbar message shown when creating Download/BookFinder fails due to missing storage permission
+  ///
+  /// In en, this message translates to:
+  /// **'Please grant storage permission, or choose another folder below.'**
+  String get storagePermissionRequired;
+
+  /// Button to return to the previous onboarding step
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get previousStep;
+
   /// Explanation on first-launch storage step
   ///
   /// In en, this message translates to:
-  /// **'Pick a visible folder (e.g. Books or Download/BookFinder) so other reader apps can open downloaded books.'**
+  /// **'BookFinder will create a BookFinder folder inside your public Download directory so external readers can open downloaded books easily.'**
   String get storageFolderRequiredHint;
 
   /// Helper note when SAF tree URI is chosen

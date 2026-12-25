@@ -1199,6 +1199,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get useDefaultFolderFallback => 'Utiliser le dossier par défaut';
 
   @override
+  String get createDownloadsFolderButton =>
+      'Autoriser et créer Download/BookFinder';
+
+  @override
+  String get pickOtherFolderButton => 'Choisir un autre dossier';
+
+  @override
+  String get storagePermissionRequired =>
+      'Veuillez accorder l\'accès au stockage ou choisir un autre dossier ci-dessous.';
+
+  @override
+  String get previousStep => 'Précédent';
+
+  @override
   String get storageFolderRequiredHint =>
       'Choisissez un dossier visible pour vos livres.';
 
