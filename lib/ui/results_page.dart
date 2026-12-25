@@ -659,7 +659,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
               fillColor: einkMode ? Colors.white : scheme.surfaceContainerHigh,
               suffixIcon: IconButton(
                 icon: const Icon(Icons.search_rounded, size: 20),
-                tooltip: l10n.searchTitle,
+                tooltip: '搜索',
                 onPressed: _submitEditedQuery,
               ),
             ),
