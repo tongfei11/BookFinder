@@ -138,7 +138,9 @@ class InstanceManager {
       _inFlightServiceProbes = {};
   final Map<String, Future<ProbeResult>> _inFlightDirectProbes = {};
   final Map<String, List<String>> _cachedLastWorking = {};
+  final Map<String, String> _directSiteOverrides = {};
   bool _lastWorkingLoaded = false;
+  bool _directOverridesLoaded = false;
 
   /// Incremented whenever probing starts/stops or any mirror result updates.
   final ValueNotifier<int> statusRevision = ValueNotifier<int>(0);
@@ -154,6 +156,7 @@ class InstanceManager {
   static const String _orderKey = 'instance_manual_order';
   static const String _disabledKey = 'instance_disabled_hosts';
   static const String _customMirrorsKey = 'instance_custom_mirrors';
+  static const String _directOverridesKey = 'instance_direct_site_overrides';
   static const String _lastWorkingHostsKey = 'instance_last_working_hosts';
   static const int _maxLastWorkingHosts = 5;
 
@@ -415,14 +418,77 @@ class InstanceManager {
     await _writeHostMap(_lastWorkingHostsKey, _cachedLastWorking);
   }
 
-  /// Probes a single built-in direct Chinese ebook source (`haodoo` or `kgbook`)
-  /// and caches its latest local probe result. Coalesces concurrent calls.
+  /// Loads persisted custom base URL overrides for built-in direct sites.
+  Future<Map<String, String>> loadDirectSiteOverrides() async {
+    try {
+      final raw = await _store?.read(_directOverridesKey);
+      _directSiteOverrides.clear();
+      if (raw is String && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          for (final entry in decoded.entries) {
+            final normalized =
+                normalizeCustomMirrorUrl(entry.value?.toString() ?? '');
+            if (normalized != null && directSiteUrls.containsKey(entry.key)) {
+              _directSiteOverrides[entry.key] = normalized;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Fall back to default URLs on corrupt preference.
+    }
+    _directOverridesLoaded = true;
+    return Map<String, String>.unmodifiable(_directSiteOverrides);
+  }
+
+  /// Active base URL for a built-in direct site, respecting user overrides.
+  String effectiveDirectSiteUrl(String siteKey) {
+    return _directSiteOverrides[siteKey] ?? directSiteUrls[siteKey] ?? '';
+  }
+
+  /// Active host name for display in Settings / Mirror Nodes UI.
+  String effectiveDirectSiteHost(String siteKey) {
+    final url = effectiveDirectSiteUrl(siteKey);
+    return Uri.tryParse(url)?.host ?? url;
+  }
+
+  /// True when the user configured a custom domain override for [siteKey].
+  bool hasDirectSiteOverride(String siteKey) =>
+      _directSiteOverrides.containsKey(siteKey);
+
+  /// Saves or clears (when [rawUrl] is null/empty) a custom domain override for
+  /// a built-in direct site (`haodoo`, `kgbook`, `ixdzs8`, `yabook`).
+  Future<String?> setDirectSiteOverride(String siteKey, String? rawUrl) async {
+    if (!directSiteUrls.containsKey(siteKey)) return null;
+    if (!_directOverridesLoaded) {
+      await loadDirectSiteOverrides();
+    }
+    final trimmed = rawUrl?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      _directSiteOverrides.remove(siteKey);
+      _directProbeResults.remove(siteKey);
+      await _store?.write(_directOverridesKey, jsonEncode(_directSiteOverrides));
+      _notifyStatusChanged();
+      return directSiteUrls[siteKey];
+    }
+    final normalized = normalizeCustomMirrorUrl(trimmed);
+    if (normalized == null) return null;
+    _directSiteOverrides[siteKey] = normalized;
+    _directProbeResults.remove(siteKey);
+    await _store?.write(_directOverridesKey, jsonEncode(_directSiteOverrides));
+    _notifyStatusChanged();
+    return normalized;
+  }
+
+  /// Probes a single built-in direct Chinese ebook source (`haodoo`, `kgbook`,
+  /// `ixdzs8`, `yabook`) using its effective URL and caches its probe result.
   Future<ProbeResult> probeDirectSite(String siteKey) {
     final inFlight = _inFlightDirectProbes[siteKey];
     if (inFlight != null) return inFlight;
 
-    final url = directSiteUrls[siteKey];
-    if (url == null) {
+    final url = effectiveDirectSiteUrl(siteKey);
+    if (url.isEmpty) {
       return Future.value(ProbeResult(
         url: '',
         host: siteKey,

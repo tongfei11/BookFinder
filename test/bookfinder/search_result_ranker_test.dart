@@ -1,0 +1,68 @@
+// Package imports:
+import 'package:flutter_test/flutter_test.dart';
+
+// Project imports:
+import 'package:openlib/bookfinder/search/search_result_ranker.dart';
+import 'package:openlib/core/book_models.dart';
+
+void main() {
+  group('SearchResultRanker', () {
+    test('deduplicates Simplified and Traditional matches keeping richer record',
+        () {
+      final books = [
+        BookData(
+          title: '三體',
+          author: '劉慈欣',
+          link: 'https://haodoo.net/1',
+          md5: '',
+          info: 'EPUB',
+        ),
+        BookData(
+          title: '三体',
+          author: '刘慈欣',
+          link: 'https://zlib.test/2',
+          md5: 'abc123',
+          thumbnail: 'https://img.test/cover.jpg',
+          info: 'Chinese, EPUB, 1.2 MB',
+        ),
+        BookData(
+          title: '三体',
+          author: '刘慈欣',
+          link: 'https://libgen.test/3',
+          md5: 'def456',
+          info: 'Chinese, PDF, 5 MB',
+        ),
+      ];
+
+      final result = SearchResultRanker.dedupeAndRank(
+        books,
+        queryText: '三体',
+        convertToSimplified: true,
+      );
+      expect(result.length, 2);
+      expect(result.first.thumbnail, 'https://img.test/cover.jpg');
+      expect(result.first.title, '三体');
+      expect(result[1].info, contains('PDF'));
+    });
+
+    test('ranks exact title ahead of prefix and substring matches', () {
+      final books = [
+        BookData(title: '深入理解三体世界', author: '甲', link: 'https://a/1', md5: '1'),
+        BookData(title: '三体前传', author: '乙', link: 'https://a/2', md5: '2'),
+        BookData(title: '三体', author: '刘慈欣', link: 'https://a/3', md5: '3'),
+      ];
+
+      final ranked = SearchResultRanker.dedupeAndRank(books, queryText: '三体');
+      expect(ranked.map((b) => b.title).toList(), ['三体', '三体前传', '深入理解三体世界']);
+    });
+
+    test('preserves distinct links when md5 and author are empty', () {
+      final books = [
+        BookData(title: 'Z1', link: 'https://z/1', md5: ''),
+        BookData(title: 'Z1', link: 'https://z/2', md5: ''),
+      ];
+      final result = SearchResultRanker.dedupeAndRank(books);
+      expect(result.length, 2);
+    });
+  });
+}

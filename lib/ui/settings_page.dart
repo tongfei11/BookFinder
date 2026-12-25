@@ -12,6 +12,8 @@ import 'package:permission_handler/permission_handler.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/zlib_login_page.dart';
 import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
+import 'package:openlib/bookfinder/network/network_config.dart';
+import 'package:openlib/bookfinder/network/network_settings_page.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
@@ -499,6 +501,45 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         );
                       },
                     ),
+                    ValueListenableBuilder<NetworkConfig>(
+                      valueListenable: NetworkConfigService.instance.notifier,
+                      builder: (context, netCfg, _) {
+                        final parts = <String>[
+                          if (netCfg.preferIpv4) 'IPv4 优先',
+                          if (netCfg.hasDoh) 'DoH',
+                          if (netCfg.hasProxy)
+                            '${netCfg.proxyType.name.toUpperCase()} 代理',
+                        ];
+                        final summary =
+                            parts.isEmpty ? '系统默认' : parts.join(' · ');
+                        return ListTile(
+                          key: const Key('settings-nav-network'),
+                          leading: Icon(
+                            Icons.vpn_lock_outlined,
+                            color: einkMode ? Colors.black : scheme.primary,
+                          ),
+                          title: const Text(
+                            '网络与代理',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            summary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const NetworkSettingsPage(),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
                     FutureBuilder<PackageInfo>(
                       future: PackageInfo.fromPlatform(),
                       builder: (context, snapshot) {
@@ -683,14 +724,13 @@ class _SourceSquareCard extends ConsumerWidget {
         ),
       );
     } else if (isDirect) {
-      final host = summary.host ??
-          switch (providerId) {
-            SearchProviderId.haodoo => 'www.haodoo.net',
-            SearchProviderId.kgbook => 'kgbook.com',
-            SearchProviderId.ixdzs8 => 'ixdzs8.com',
-            SearchProviderId.yabook => 'yabook.blog',
-            _ => '',
-          };
+      final host = switch (providerId) {
+        SearchProviderId.haodoo => manager.effectiveDirectSiteHost('haodoo'),
+        SearchProviderId.kgbook => manager.effectiveDirectSiteHost('kgbook'),
+        SearchProviderId.ixdzs8 => manager.effectiveDirectSiteHost('ixdzs8'),
+        SearchProviderId.yabook => manager.effectiveDirectSiteHost('yabook'),
+        _ => summary.host ?? '',
+      };
       footer = Row(
         children: [
           Expanded(

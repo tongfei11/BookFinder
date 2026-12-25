@@ -16,6 +16,7 @@ import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
 import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
+import 'package:openlib/bookfinder/search/search_result_ranker.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
 import 'package:openlib/bookfinder/sources/haodoo_provider.dart';
 import 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
@@ -2465,11 +2466,19 @@ class SearchManager {
             [
               ZlibraryProvider(),
               LibgenProvider(),
-              HaodooProvider(),
-              KgbookProvider(),
-              Ixdzs8Provider(),
+              HaodooProvider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('haodoo'),
+              ),
+              KgbookProvider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('kgbook'),
+              ),
+              Ixdzs8Provider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('ixdzs8'),
+              ),
               WelibProvider(),
-              YabookProvider(),
+              YabookProvider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('yabook'),
+              ),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -2589,7 +2598,10 @@ class SearchManager {
 
       void emit({bool isComplete = false}) {
         if (controller.isClosed) return;
-        final deduped = _dedupe(rawBooks);
+        final deduped = _dedupe(
+          rawBooks,
+          queryText: query.text,
+        );
         final sourceLabel =
             resultSources.length == 1 ? resultSources.first : '';
         controller.add(SearchStreamUpdate(
@@ -2799,19 +2811,18 @@ class SearchManager {
     }
   }
 
-  /// Deduplicates by non-empty lowercase MD5, falling back to [BookData.link]
-  /// so Z-Library entries without MD5 hashes are preserved distinctly.
-  List<BookData> _dedupe(List<BookData> books) {
-    final seen = <String>{};
-    final result = <BookData>[];
-    for (final book in books) {
-      final md5Key = book.md5.trim().toLowerCase();
-      final key = md5Key.isNotEmpty ? 'md5:$md5Key' : 'link:${book.link}';
-      if (seen.add(key)) {
-        result.add(book);
-      }
-    }
-    return result;
+  /// Deduplicates by MD5, normalized (title, author, format) across sources,
+  /// and link fallback; stably sorts by relevance when [queryText] is non-empty.
+  List<BookData> _dedupe(
+    List<BookData> books, {
+    String queryText = '',
+    bool convertToSimplified = false,
+  }) {
+    return SearchResultRanker.dedupeAndRank(
+      books,
+      queryText: queryText,
+      convertToSimplified: convertToSimplified,
+    );
   }
 }
 

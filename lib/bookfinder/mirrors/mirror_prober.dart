@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/mirrors/custom_mirror.dart';
+import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/core/slum.dart';
 import 'package:openlib/services/diamwall_solver.dart';
 
@@ -82,16 +83,20 @@ class MirrorProber {
     this.timeout = defaultTimeout,
     DateTime Function()? clock,
   })  : _dio = dio ??
-            Dio(BaseOptions(
-              connectTimeout: timeout,
-              receiveTimeout: timeout,
-              sendTimeout: timeout,
-              headers: const {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                    'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 '
-                    'Safari/537.36',
-              },
-            )),
+            (() {
+              final d = Dio(BaseOptions(
+                connectTimeout: timeout,
+                receiveTimeout: timeout,
+                sendTimeout: timeout,
+                headers: const {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                      'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 '
+                      'Safari/537.36',
+                },
+              ));
+              NetworkConfigService.instance.configureDio(d);
+              return d;
+            })(),
         _clock = clock ?? DateTime.now;
 
   static const int defaultMaxConcurrency = 4;

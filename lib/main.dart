@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/l10n/locale_resolution.dart';
@@ -57,6 +58,8 @@ void main(List<String> args) async {
 
   MyLibraryDb dataBase = MyLibraryDb.instance;
 
+  await NetworkConfigService.instance.load();
+  await InstanceManager().loadDirectSiteOverrides();
   await DownloadManager().initialize();
 
   ThemeMode startThemeMode = await ThemeModeNotifier.getInitialTheme();

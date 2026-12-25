@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/downloads/zip_txt_extractor.dart';
+import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb, MyBook;
 import 'package:openlib/services/download_notification.dart';
@@ -898,6 +899,7 @@ class DownloadManager {
     required CancelToken cancelToken,
   }) async {
     Dio dio = Dio();
+    NetworkConfigService.instance.configureDio(dio);
     // Increase timeout for large files
     dio.options.connectTimeout = const Duration(seconds: 30);
     dio.options.receiveTimeout = const Duration(minutes: 60);

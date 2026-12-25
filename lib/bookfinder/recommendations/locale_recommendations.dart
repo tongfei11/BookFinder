@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/goodreads.dart';
 import 'package:openlib/services/logger.dart';
@@ -125,6 +126,12 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '番茄小说已完结高人气作品，更易检索完整版',
     tag: 'fanqie:finished_hot',
     icon: Icons.task_alt_rounded,
+  ),
+  ChineseGenreItem(
+    title: '番茄小说 · 轻小说/衍生',
+    subtitle: '二次元、轻小说与动漫衍生热门作品榜单',
+    tag: 'fanqie:light_novel',
+    icon: Icons.auto_awesome_rounded,
   ),
 ];
 
@@ -248,7 +255,7 @@ List<TrendingBookData> parseOpenLibraryTrendingJson(dynamic jsonPayload) {
 }
 
 Dio _defaultRecommendationsDio() {
-  return Dio(
+  final dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 5),
       receiveTimeout: const Duration(seconds: 6),
@@ -256,6 +263,8 @@ Dio _defaultRecommendationsDio() {
       headers: _browserHeaders,
     ),
   );
+  NetworkConfigService.instance.configureDio(dio);
+  return dio;
 }
 
 Future<List<TrendingBookData>> fetchWeReadCategory(
@@ -487,6 +496,8 @@ const Map<String, String> _fanqieSlugQueries = {
       'gender=0&category_id=-1&creation_status=-1&word_count=-1&book_type=-1&sort=0',
   'finished_hot':
       'gender=-1&category_id=-1&creation_status=0&word_count=-1&book_type=-1&sort=0',
+  'light_novel':
+      'gender=1&category_id=718&creation_status=-1&word_count=-1&book_type=-1&sort=0',
 };
 
 String _decodeBasicHtmlEntities(String text) {

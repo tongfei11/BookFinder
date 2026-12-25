@@ -11,6 +11,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 
 /// Log entry class to store individual log messages
@@ -371,9 +372,10 @@ class LoggingInterceptor extends Interceptor {
   }
 }
 
-/// Helper to create a Dio instance with logging enabled
+/// Helper to create a Dio instance with logging and network settings enabled
 Dio createDioWithLogging({BaseOptions? options}) {
   final dio = Dio(options);
+  NetworkConfigService.instance.configureDio(dio);
   dio.interceptors.add(LoggingInterceptor());
 
   // Add request time tracking

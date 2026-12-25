@@ -328,28 +328,28 @@ final providerMirrorSummaryProvider = FutureProvider.family<
       final views = await manager.cachedInstances(MirrorService.welib);
       return ProviderMirrorSummary.fromInstances(id, views);
     case SearchProviderId.haodoo:
-      const host = 'www.haodoo.net';
+      final host = manager.effectiveDirectSiteHost('haodoo');
       return ProviderMirrorSummary.fromDirectProbe(
         id,
         host,
         manager.directProbeResultFor('haodoo'),
       );
     case SearchProviderId.kgbook:
-      const host = 'kgbook.com';
+      final host = manager.effectiveDirectSiteHost('kgbook');
       return ProviderMirrorSummary.fromDirectProbe(
         id,
         host,
         manager.directProbeResultFor('kgbook'),
       );
     case SearchProviderId.ixdzs8:
-      const host = 'ixdzs8.com';
+      final host = manager.effectiveDirectSiteHost('ixdzs8');
       return ProviderMirrorSummary.fromDirectProbe(
         id,
         host,
         manager.directProbeResultFor('ixdzs8'),
       );
     case SearchProviderId.yabook:
-      const host = 'yabook.blog';
+      final host = manager.effectiveDirectSiteHost('yabook');
       return ProviderMirrorSummary.fromDirectProbe(
         id,
         host,
@@ -556,13 +556,17 @@ final bookInfoProvider =
             blockedUrl: url,
           );
     case BookDetailRoute.haodoo:
-      final data = await HaodooProvider().bookInfo(url);
+      final data = await HaodooProvider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('haodoo'),
+      ).bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this Haodoo book page');
       }
       return data;
     case BookDetailRoute.kgbook:
-      final data = await KgbookProvider().bookInfo(url);
+      final data = await KgbookProvider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('kgbook'),
+      ).bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this KGbook book page');
       }
@@ -574,13 +578,17 @@ final bookInfoProvider =
       }
       return data;
     case BookDetailRoute.ixdzs8:
-      final data = await Ixdzs8Provider().bookInfo(url);
+      final data = await Ixdzs8Provider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('ixdzs8'),
+      ).bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this Ixdzs8 book page');
       }
       return data;
     case BookDetailRoute.yabook:
-      final data = await YabookProvider().bookInfo(url);
+      final data = await YabookProvider(
+        baseUrl: InstanceManager().effectiveDirectSiteUrl('yabook'),
+      ).bookInfo(url);
       if (data == null) {
         throw Exception('Could not read this Yabook book page');
       }

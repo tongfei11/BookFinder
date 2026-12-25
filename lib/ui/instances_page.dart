@@ -615,6 +615,75 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     );
   }
 
+  Future<void> _editDirectSiteDomain(String siteKey, String siteName) async {
+    final manager = ref.read(instanceManagerProvider);
+    final defaultUrl = InstanceManager.directSiteUrls[siteKey] ?? '';
+    final controller = TextEditingController(
+      text: manager.effectiveDirectSiteUrl(siteKey),
+    );
+    final saved = await showDialog<String?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('配置 $siteName 域名'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: Key('direct-domain-input-$siteKey'),
+              controller: controller,
+              decoration: InputDecoration(
+                labelText: '站点域名 / URL',
+                hintText: defaultUrl,
+                isDense: true,
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '默认：$defaultUrl',
+              style: Theme.of(dialogContext).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          if (manager.hasDirectSiteOverride(siteKey))
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(''),
+              child: const Text('恢复默认'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(null),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (saved == null) return;
+    final result = await manager.setDirectSiteOverride(siteKey, saved);
+    if (!mounted) return;
+    if (result == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('域名格式无效，请输入有效的 http/https 地址')),
+      );
+      return;
+    }
+    _bumpRevision();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved.isEmpty ? '已恢复 $siteName 默认域名' : '$siteName 域名已更新为 $result',
+        ),
+      ),
+    );
+  }
+
   Widget _directSourcesCard(
     BuildContext context,
     AppLocalizations l10n, {
@@ -638,6 +707,10 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
               ),
             Builder(builder: (context) {
               final site = _directSites[i];
+              final activeHost = manager.effectiveDirectSiteHost(site.key);
+              final isOverridden = manager.hasDirectSiteOverride(site.key);
+              final hostLabel =
+                  isOverridden ? '$activeHost (自定义)' : activeHost;
               final probe = manager.directProbeResultFor(site.key);
               final probing = _probingDirect.contains(site.key) ||
                   _probingAll ||
@@ -650,20 +723,20 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                   color: Colors.grey,
                 );
                 subtitle = probing
-                    ? '${l10n.mirrorStatusProbing} · ${site.host}'
-                    : l10n.directSiteUntested(site.host);
+                    ? '${l10n.mirrorStatusProbing} · $hostLabel'
+                    : l10n.directSiteUntested(hostLabel);
               } else if (probe.reachable) {
                 icon = const Icon(Icons.check_circle, color: Colors.green);
                 subtitle = probe.latencyMs != null && probe.latencyMs! > 0
-                    ? l10n.directSiteReachable(site.host, probe.latencyMs!)
-                    : '${l10n.probeLocalReachable} · ${site.host}';
+                    ? l10n.directSiteReachable(hostLabel, probe.latencyMs!)
+                    : '${l10n.probeLocalReachable} · $hostLabel';
               } else if (probe.needsChallenge) {
                 icon = const Icon(Icons.verified_user_outlined,
                     color: Colors.blue);
-                subtitle = '${l10n.probeChallengeSolvable} · ${site.host}';
+                subtitle = '${l10n.probeChallengeSolvable} · $hostLabel';
               } else {
                 icon = const Icon(Icons.error_outline, color: Colors.redAccent);
-                subtitle = l10n.directSiteUnreachable(site.host);
+                subtitle = l10n.directSiteUnreachable(hostLabel);
               }
 
               return ListTile(
@@ -671,21 +744,36 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                 leading: icon,
                 title: Text(site.name),
                 subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-                trailing: IconButton(
-                  key: Key('instances-probe-${site.key}'),
-                  icon: probing
-                      ? (noMotion
-                          ? const Icon(Icons.hourglass_empty, size: 18)
-                          : const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ))
-                      : const Icon(Icons.speed_rounded, size: 20),
-                  tooltip: l10n.probeSingleSourceTooltip(site.name),
-                  onPressed: probing
-                      ? null
-                      : () => _probeSingleDirect(site.key, site.name),
+                onTap: () => _editDirectSiteDomain(site.key, site.name),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: Key('instances-edit-domain-${site.key}'),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      tooltip: '修改域名',
+                      onPressed: () =>
+                          _editDirectSiteDomain(site.key, site.name),
+                    ),
+                    IconButton(
+                      key: Key('instances-probe-${site.key}'),
+                      icon: probing
+                          ? (noMotion
+                              ? const Icon(Icons.hourglass_empty, size: 18)
+                              : const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ))
+                          : const Icon(Icons.speed_rounded, size: 20),
+                      tooltip: l10n.probeSingleSourceTooltip(site.name),
+                      onPressed: probing
+                          ? null
+                          : () => _probeSingleDirect(site.key, site.name),
+                    ),
+                  ],
                 ),
               );
             }),
