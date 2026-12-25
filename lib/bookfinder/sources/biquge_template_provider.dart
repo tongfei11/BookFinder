@@ -81,6 +81,35 @@ class WebNovelHtmlProvider implements SearchProvider {
     final seen = <String>{};
     final out = <BookData>[];
 
+    // Primary layout: .box.hot dl (d8zw / fsshu / xbiquge.info)
+    final dlItems = doc.querySelectorAll('.box.hot dl');
+    for (final dl in dlItems) {
+      final a = dl.querySelector('dd > h3 > a');
+      if (a == null) continue;
+      final href = a.attributes['href']?.trim() ?? '';
+      final rawTitle = a.text.trim();
+      final title = rawTitle.replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '').trim();
+      if (href.isEmpty || title.isEmpty || href.startsWith('javascript:')) {
+        continue;
+      }
+      final fullUrl = href.startsWith('http')
+          ? href
+          : (href.startsWith('//')
+              ? 'https:$href'
+              : '$baseUrl${href.startsWith('/') ? '' : '/'}$href');
+      if (!seen.add(fullUrl)) continue;
+      final author = dl.querySelector('dd.book_other > span')?.text.trim();
+      out.add(BookData(
+        title: title,
+        author: (author != null && author.isNotEmpty) ? author : 'Unknown',
+        link: fullUrl,
+        md5: '${id.name}:${fullUrl.hashCode.toRadixString(16)}',
+        info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',
+        source: displayName,
+      ));
+      if (out.length >= 25) return out;
+    }
+
     final anchors = doc.querySelectorAll(
       'table.grid td a, .result-item-title a, .book-info h4 a, .list2 h3 a, .novelslist2 a, .s2 a, h4.bookname a',
     );
