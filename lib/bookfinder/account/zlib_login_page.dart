@@ -32,7 +32,9 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
   final _userKeyController = TextEditingController();
 
   bool _busy = false;
+  bool _obscurePassword = true;
   String? _webUrl;
+  List<String> _availableUrls = const [];
   InAppWebViewController? _webController;
 
   @override
@@ -45,8 +47,15 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
     final urls = await InstanceManager().enabledUrls(MirrorService.zlibrary);
     if (!mounted || urls.isEmpty) return;
     setState(() {
+      _availableUrls = urls;
       _webUrl = urls.first;
     });
+  }
+
+  void _selectMirror(String url) {
+    if (url == _webUrl) return;
+    setState(() => _webUrl = url);
+    _webController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
   }
 
   @override
@@ -73,6 +82,7 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
       final res = await service.loginWithPassword(
         email: email,
         password: password,
+        origin: _webUrl,
       );
       if (!mounted) return;
       ref.invalidate(zlibCredentialsProvider);
@@ -102,6 +112,7 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
       final res = await service.loginWithToken(
         userId: userId,
         userKey: userKey,
+        origin: _webUrl,
       );
       if (!mounted) return;
       ref.invalidate(zlibCredentialsProvider);
@@ -243,8 +254,9 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                         icon: const Icon(Icons.refresh),
                         onPressed: _busy
                             ? null
-                            : () =>
-                                ref.read(zlibQuotaProvider.notifier).refresh(),
+                            : () => ref
+                                .read(zlibQuotaProvider.notifier)
+                                .refresh(origin: _webUrl),
                       ),
                       TextButton(
                         onPressed: _busy ? null : _signOut,
@@ -252,6 +264,37 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                       ),
                     ],
                   ),
+                ),
+              ),
+            if (_availableUrls.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: DropdownButtonFormField<String>(
+                  key: const Key('zlib-login-mirror-dropdown'),
+                  initialValue: _availableUrls.contains(_webUrl)
+                      ? _webUrl
+                      : _availableUrls.first,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: '当前登录站点',
+                    prefixIcon: Icon(Icons.public, size: 18),
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  items: [
+                    for (final url in _availableUrls)
+                      DropdownMenuItem(
+                        value: url,
+                        child: Text(
+                          Uri.tryParse(url)?.host ?? url,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) _selectMirror(val);
+                  },
                 ),
               ),
             Expanded(
@@ -272,9 +315,21 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _passwordController,
-                          obscureText: true,
+                          obscureText: _obscurePassword,
                           decoration: InputDecoration(
                             labelText: l10n.zlibPasswordLabel,
+                            suffixIcon: IconButton(
+                              key: const Key('zlib-password-visibility-toggle'),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                              onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),

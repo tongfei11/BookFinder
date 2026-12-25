@@ -332,6 +332,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final enabledSources = _allSourceEntries
         .where((e) => enabledIds.contains(e.id))
         .toList(growable: false);
+    // Exclude ixdzs8 from the top latency cards (automated probes hit 403);
+    // it remains toggleable inside SourceManagementPage.
+    final cardSources = enabledSources
+        .where((e) => e.id != SearchProviderId.ixdzs8)
+        .toList(growable: false);
 
     Widget buildCard(({SearchProviderId id, String title, String group, List<String> tags}) item) {
       return _SourceSquareCard(
@@ -381,11 +386,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
 
     final gridRows = <Widget>[];
-    for (var i = 0; i < enabledSources.length; i += 2) {
+    for (var i = 0; i < cardSources.length; i += 2) {
       if (i > 0) gridRows.add(const SizedBox(height: 8));
-      final left = enabledSources[i];
+      final left = cardSources[i];
       final right =
-          i + 1 < enabledSources.length ? enabledSources[i + 1] : null;
+          i + 1 < cardSources.length ? cardSources[i + 1] : null;
       gridRows.add(Row(
         children: [
           Expanded(child: buildCard(left)),
