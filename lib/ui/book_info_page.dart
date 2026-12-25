@@ -1,5 +1,6 @@
 // Dart imports:
 import 'dart:convert';
+import 'dart:io';
 
 // Flutter imports:
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 // Package imports:
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
@@ -233,9 +235,21 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         md5: widget.data.md5,
         format: ext,
       );
-      final savePath = await getFilePath(fileName);
+      final rawDir = await MyLibraryDb.instance
+          .getPreference('bookStorageDirectory')
+          .catchError((_) => null);
+      final storageDir = rawDir is String ? rawDir.trim() : '';
+      final isSaf = storageDir.startsWith('content://');
+      final String targetPath;
+      if (isSaf || storageDir.isEmpty) {
+        final tmp = await getTemporaryDirectory();
+        targetPath = '${tmp.path}/$fileName';
+      } else {
+        targetPath = '$storageDir/$fileName';
+      }
+
       final downloader = ChapterBookDownloader(maxConcurrency: 4, maxRetries: 2);
-      await downloader.downloadAndExport(
+      final writtenFile = await downloader.downloadAndExport(
         metadata: ChapterBookMetadata(
           title: widget.data.title,
           author: widget.data.author ?? 'Unknown',
@@ -244,13 +258,37 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         ),
         toc: toc,
         fetchChapterText: resolved.fetcher,
-        outputPath: savePath,
+        outputPath: targetPath,
         format: format,
         onProgress: (p) {
           if (mounted) setState(() => _chapterProgress = p);
         },
         isCancelled: () => _cancelChapterDownload,
       );
+
+      String storedFileName = fileName;
+      if (isSaf) {
+        final safUri = await AndroidPlatformBridge.copyFileToSaf(
+          treeUri: storageDir,
+          fileName: fileName,
+          mimeType: mimeTypeForFormat(ext),
+          sourcePath: writtenFile.path,
+        );
+        if (safUri == null || safUri.isEmpty) {
+          throw Exception('写入所选存储目录失败');
+        }
+        storedFileName = safUri;
+        try {
+          await writtenFile.delete();
+        } catch (_) {}
+      } else if (storageDir.isEmpty) {
+        final appDir = await getApplicationDocumentsDirectory();
+        final dest = File('${appDir.path}/$fileName');
+        await writtenFile.copy(dest.path);
+        await MyLibraryDb.instance
+            .savePreference('bookStorageDirectory', appDir.path);
+      }
+
       final lastTitle = toc.last.title;
       final progressInfo = '已下载至：$lastTitle（共 ${toc.length} 章）';
       final baseInfo = (widget.data.info ?? '').trim();
@@ -266,7 +304,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
         info: mergedInfo,
         description: widget.data.description ?? '',
         format: ext,
-        fileName: fileName,
+        fileName: storedFileName,
       ));
       await MyLibraryDb.instance.savePreference(
         'chapter_sync_${widget.data.md5}',
