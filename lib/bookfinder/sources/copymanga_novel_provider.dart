@@ -21,7 +21,9 @@ class CopyMangaNovelProvider implements SearchProvider {
                 receiveTimeout: const Duration(seconds: 15),
                 headers: const {
                   'User-Agent': 'COPY/3.1.1',
-                  'platform': '1',
+                  'platform': '3',
+                  'version': '3.1.1',
+                  'source': 'copyApp',
                   'Accept': 'application/json',
                 },
               ),
@@ -60,7 +62,7 @@ class CopyMangaNovelProvider implements SearchProvider {
     for (final host in candidates) {
       try {
         final resp = await _dio.get<dynamic>(
-          '$host/api/v3/search/book',
+          '$host/api/v3/search/books',
           queryParameters: {'q': q, 'limit': 20, 'offset': offset},
           options: Options(validateStatus: (_) => true),
         );

@@ -128,10 +128,28 @@ const List<ChineseGenreItem> chineseCategories = [
     icon: Icons.task_alt_rounded,
   ),
   ChineseGenreItem(
+    title: '豆瓣读书 · Top250',
+    subtitle: '豆瓣高分经典出版图书总榜（250 本口碑佳作）',
+    tag: 'douban:book_top250',
+    icon: Icons.workspace_premium_rounded,
+  ),
+  ChineseGenreItem(
+    title: 'SF轻小说 · 热门榜',
+    subtitle: 'SF轻小说全站实时人气排行榜，直连可用',
+    tag: 'sfacg:rank',
+    icon: Icons.auto_awesome_rounded,
+  ),
+  ChineseGenreItem(
+    title: 'CopyManga · 轻小说热门',
+    subtitle: 'CopyManga 轻小说高人气排行（含日轻与繁中）',
+    tag: 'copymanga:popular',
+    icon: Icons.menu_book_rounded,
+  ),
+  ChineseGenreItem(
     title: '番茄小说 · 轻小说/衍生',
     subtitle: '二次元、轻小说与动漫衍生热门作品榜单',
     tag: 'fanqie:light_novel',
-    icon: Icons.auto_awesome_rounded,
+    icon: Icons.auto_awesome_outlined,
   ),
 ];
 
@@ -724,5 +742,118 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     final slug = tag.substring('fanqie:'.length);
     return _toCategoryBooks(await fetchFanqieRanking(slug, dio: dio));
   }
+  if (tag == 'sfacg:rank') {
+    return _toCategoryBooks(await fetchSfacgRanking(dio: dio));
+  }
+  if (tag == 'copymanga:popular') {
+    return _toCategoryBooks(await fetchCopyMangaNovelRanking(dio: dio));
+  }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Fetches SF Light Novel (`book.sfacg.com/rank/`) popular rankings.
+Future<List<TrendingBookData>> fetchSfacgRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://book.sfacg.com/rank/',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final html = resp.data.toString();
+    final matches = RegExp(
+      r'href="https?://book\.sfacg\.com/Novel/\d+/">([^<]+)</a>',
+    ).allMatches(html);
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+    for (final m in matches) {
+      final rawTitle = _decodeBasicHtmlEntities(m.group(1)?.trim() ?? '');
+      if (rawTitle.isEmpty || !seen.add(rawTitle)) continue;
+      out.add(TrendingBookData(
+        title: rawTitle,
+        author: 'SF轻小说',
+        thumbnail: '',
+        searchQuery: cleanBookSearchTitle(rawTitle),
+      ));
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      'SFACG ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'error': '$e'},
+    );
+    return const [];
+  }
+}
+
+/// Fetches CopyManga light-novel popular ranking (`api.mangacopy.com`).
+Future<List<TrendingBookData>> fetchCopyMangaNovelRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  for (final host in const [
+    'https://api.mangacopy.com',
+    'https://api.copy202601.com',
+    'https://api.2026copy.com',
+  ]) {
+    try {
+      final resp = await client.get<dynamic>(
+        '$host/api/v3/books',
+        queryParameters: {
+          'limit': limit,
+          'offset': 0,
+          'ordering': '-popular',
+        },
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          headers: const {
+            'User-Agent': 'COPY/3.1.1',
+            'platform': '3',
+            'version': '3.1.1',
+            'source': 'copyApp',
+            'Accept': 'application/json',
+          },
+        ),
+      );
+      if (resp.statusCode != 200 || resp.data == null) continue;
+      final decoded = _decodeJsonObject(resp.data);
+      final results = _decodeJsonObject(decoded?['results']);
+      final list = results?['list'];
+      if (list is! List) continue;
+      final out = <TrendingBookData>[];
+      for (final raw in list) {
+        if (raw is! Map) continue;
+        final title = raw['name']?.toString().trim() ?? '';
+        if (title.isEmpty) continue;
+        final authors = raw['author'];
+        final author = authors is List && authors.isNotEmpty
+            ? authors
+                .map((a) => a is Map ? a['name']?.toString() ?? '' : '')
+                .where((s) => s.isNotEmpty)
+                .join(' / ')
+            : 'CopyManga 轻小说';
+        final cover = raw['cover']?.toString().trim() ?? '';
+        out.add(TrendingBookData(
+          title: title,
+          author: author,
+          thumbnail: cover,
+          searchQuery: cleanBookSearchTitle(title),
+        ));
+      }
+      if (out.isNotEmpty) return out;
+    } catch (_) {
+      // Try next CopyManga API node.
+    }
+  }
+  return const [];
 }
