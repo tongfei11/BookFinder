@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openlib/bookfinder/downloads/zip_txt_extractor.dart';
 import 'package:openlib/services/book_detail_routing.dart';
+import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/search_manager.dart';
-import 'package:openlib/services/webview_challenge_solver.dart';
 
 /// Builds a minimal valid ZIP archive with raw Deflate (method 8) entries.
 Uint8List _buildDeflateZip(
@@ -218,65 +218,47 @@ void main() {
       );
     });
 
-    test('solves challenge token redirect and marks 403 as blocked', () async {
-      final prevOverride = WebviewChallengeSolver.overrideIsMobile;
-      addTearDown(() => WebviewChallengeSolver.overrideIsMobile = prevOverride);
-      WebviewChallengeSolver.overrideIsMobile = false;
+    test('skips network search and reports challengeRequired until cached',
+        () async {
+      ChallengeHtmlCache.clear();
+      addTearDown(ChallengeHtmlCache.clear);
 
-      var solved = false;
-      String? firstRequestCookie;
-      String? postChallengeCookie;
+      var requestCount = 0;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(server.close);
       server.listen((req) async {
-        if (req.uri.queryParameters['challenge'] == 'abc123') {
-          solved = true;
-          req.response
-            ..statusCode = 200
-            ..headers.set('set-cookie', '__verified=dyn_tok; Path=/')
-            ..write('ok');
-        } else if (!solved) {
-          firstRequestCookie = req.headers.value('cookie');
-          req.response
-            ..statusCode = 200
-            ..write(
-              '<html><script>let token = "abc123"; location.href="?challenge="+token;</script>正在进行安全验证</html>',
-            );
-        } else {
-          postChallengeCookie = req.headers.value('cookie');
-          req.response
-            ..statusCode = 200
-            ..write('''
+        requestCount++;
+        req.response.statusCode = 200;
+        await req.response.close();
+      });
+
+      final baseUrl = 'http://127.0.0.1:${server.port}';
+      final provider = Ixdzs8Provider(baseUrl: baseUrl);
+      final empty = await provider.search(const SearchQuery(text: '斗破苍穹'));
+      expect(empty, isEmpty);
+      expect(requestCount, 0);
+      expect(provider.lastSearchBlocked, isTrue);
+      expect(
+        provider.lastBlockedUrl,
+        '$baseUrl/bsearch?q=${Uri.encodeQueryComponent('斗破苍穹')}',
+      );
+
+      // Once ChallengeSolverPage caches the verified HTML, search parses it
+      // directly without issuing a network request.
+      ChallengeHtmlCache.store(
+        provider.lastBlockedUrl!,
+        '''
 <li class="burl">
   <h3 class="bname"><a href="/read/38804/">斗破苍穹</a></h3>
   <span class="bauthor">天蚕土豆</span>
 </li>
-''');
-        }
-        await req.response.close();
-      });
-
-      final provider = Ixdzs8Provider(baseUrl: 'http://127.0.0.1:${server.port}');
+''',
+      );
       final results = await provider.search(const SearchQuery(text: '斗破苍穹'));
       expect(results, hasLength(1));
       expect(results.single.title, '斗破苍穹');
-      // Must NOT send any hardcoded static visitor cookie on initial request.
-      expect(firstRequestCookie, isNull);
-      expect(postChallengeCookie, contains('__verified=dyn_tok'));
-
-      final blockedServer =
-          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(blockedServer.close);
-      blockedServer.listen((req) async {
-        req.response.statusCode = 403;
-        await req.response.close();
-      });
-      final blockedProvider =
-          Ixdzs8Provider(baseUrl: 'http://127.0.0.1:${blockedServer.port}');
-      final empty =
-          await blockedProvider.search(const SearchQuery(text: '斗破苍穹'));
-      expect(empty, isEmpty);
-      expect(blockedProvider.lastSearchBlocked, isTrue);
+      expect(provider.lastSearchBlocked, isFalse);
+      expect(requestCount, 0);
     });
   });
 
@@ -340,8 +322,19 @@ void main() {
       );
       expect(isYabookUrl('https://yabook.blog/post/19945.html'), isTrue);
       expect(
+        SearchManager.defaultEnabledProviders,
+        equals({
+          SearchProviderId.zlibrary,
+          SearchProviderId.libgen,
+          SearchProviderId.copymanga,
+          SearchProviderId.sfacg,
+          SearchProviderId.xbiqugeInfo,
+          SearchProviderId.quanben,
+        }),
+      );
+      expect(
         SearchManager.defaultEnabledProviders.contains(SearchProviderId.ixdzs8),
-        isTrue,
+        isFalse,
       );
       expect(
         SearchManager.defaultEnabledProviders.contains(SearchProviderId.yabook),

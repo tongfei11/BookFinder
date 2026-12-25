@@ -19,6 +19,7 @@ import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb, MyBook;
 import 'package:openlib/services/download_notification.dart';
+import 'package:openlib/services/library_history_manifest.dart';
 import 'package:openlib/services/files.dart'
     show
         generateBookFileName,
@@ -47,11 +48,24 @@ enum DownloadStatus {
 /// and the active-downloads list so users always see where a file is
 /// coming from.
 String mirrorSourceLabel(String url) {
-  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-  if (host.isEmpty) return url;
-  if (host.contains('libgen') ||
-      host.contains('lgli') ||
-      host.contains('libgen')) {
+  final trimmed = url.trim();
+  if (trimmed.startsWith('chapter://')) {
+    final rest = trimmed.substring('chapter://'.length);
+    final slash = rest.indexOf('/');
+    final schemeKind =
+        (slash == -1 ? rest : rest.substring(0, slash)).toLowerCase();
+    final payload = slash == -1 ? '' : rest.substring(slash + 1);
+    if (schemeKind == 'sfacg') return 'SF轻小说';
+    if (schemeKind == 'novelia') return '轻小说机翻机器人';
+    if (schemeKind == 'copymanga') return 'CopyManga';
+    if (schemeKind == 'webnovel' && payload.isNotEmpty) {
+      final decoded = Uri.decodeComponent(payload);
+      return mirrorSourceLabel(decoded);
+    }
+  }
+  final host = Uri.tryParse(trimmed)?.host.toLowerCase() ?? '';
+  if (host.isEmpty) return trimmed;
+  if (host.contains('libgen') || host.contains('lgli')) {
     return 'LibGen';
   }
   if (host.contains('z-lib') ||
@@ -66,6 +80,22 @@ String mirrorSourceLabel(String url) {
   if (host.contains('ixdzs8')) return '爱下电子书';
   if (host.contains('yabook')) return '雅书';
   if (host.contains('welib')) return 'WeLib';
+  if (host.contains('sfacg')) return 'SF轻小说';
+  if (host.contains('novelia')) return '轻小说机翻机器人';
+  if (host.contains('mangacopy') || host.contains('copymanga')) {
+    return 'CopyManga';
+  }
+  if (host.contains('wenku8')) return '轻小说文库';
+  if (host.contains('linovelib')) return '哔哩轻小说';
+  if (host.contains('quanben')) return '全本小说网';
+  if (host.contains('dingdian888')) return '顶点小说';
+  if (host.contains('xbiquge') ||
+      host.contains('d8zw') ||
+      host.contains('fsshu')) {
+    return '笔趣阁';
+  }
+  if (host.contains('sudugu')) return '速读谷';
+  if (host.contains('shuhaige')) return '书海阁';
   return host;
 }
 
@@ -119,6 +149,7 @@ class DownloadTask {
     this.downloadedBytes = 0,
     this.totalBytes = 0,
     this.errorMessage,
+    this.statusLabel,
     this.waitingSeconds,
     this.cancelToken,
   });
@@ -129,6 +160,7 @@ class DownloadTask {
     int? downloadedBytes,
     int? totalBytes,
     String? errorMessage,
+    String? statusLabel,
     int? waitingSeconds,
     CancelToken? cancelToken,
     List<String>? mirrors,
@@ -156,6 +188,7 @@ class DownloadTask {
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
       errorMessage: errorMessage ?? this.errorMessage,
+      statusLabel: statusLabel ?? this.statusLabel,
       waitingSeconds: waitingSeconds ?? this.waitingSeconds,
       cancelToken: cancelToken ?? this.cancelToken,
     );
@@ -211,21 +244,157 @@ class DownloadManager {
   }
 
   // Constants for download completion timing
-  // Tasks are removed 30 seconds after completion: 3s for notification clear, then 27s additional delay
-  static const Duration _notificationClearDelay = Duration(seconds: 3);
-  static const Duration _totalCompletionTime = Duration(seconds: 30);
+  // Completed tasks briefly show in the queue (3s total) then clear automatically.
+  static const Duration _notificationClearDelay = Duration(seconds: 2);
+  static const Duration _totalCompletionTime = Duration(seconds: 4);
   static final Duration _taskRemovalDelay =
       _totalCompletionTime - _notificationClearDelay;
+
+  static const String _pendingQueuePrefKey = 'pending_download_queue_v1';
+
+  final Map<String, ({ChapterExportFormat format, bool convertToSimplified})>
+      _chapterTaskOptions = {};
+
+  /// Optional resolver wired at app startup so persisted chapter downloads can
+  /// automatically resume after a crash, force-stop, or overwrite-install.
+  Future<
+      ({
+        List<ChapterRef> toc,
+        Future<String> Function(ChapterRef) fetcher,
+      })> Function({
+    required String id,
+    required String link,
+    String? mirror,
+  })? chapterSourceResolver;
+
+  /// Monotonically incremented whenever a download finishes inserting into
+  /// MyLibraryDb (or library contents change), so cached Riverpod providers
+  /// refresh immediately even when MyLibraryPage is not mounted.
+  final ValueNotifier<int> libraryRevision = ValueNotifier<int>(0);
+
+  void notifyLibraryChanged() {
+    libraryRevision.value++;
+  }
+
+  Future<void> _persistPendingQueue() async {
+    try {
+      final entries = <Map<String, dynamic>>[];
+      for (final task in _activeDownloads.values) {
+        if (task.status == DownloadStatus.completed ||
+            task.status == DownloadStatus.cancelled) {
+          continue;
+        }
+        final chapterOpts = _chapterTaskOptions[task.id];
+        entries.add({
+          'id': task.id,
+          'md5': task.md5,
+          'title': task.title,
+          'author': task.author,
+          'thumbnail': task.thumbnail,
+          'publisher': task.publisher,
+          'info': task.info,
+          'format': task.format,
+          'description': task.description,
+          'link': task.link,
+          'mirrors': task.mirrors,
+          'mirrorUrl': task.mirrorUrl,
+          'isDirectLink': task.isDirectLink,
+          'isChapter': chapterOpts != null,
+          if (chapterOpts != null)
+            'chapterFormat':
+                chapterOpts.format == ChapterExportFormat.txt ? 'txt' : 'epub',
+          if (chapterOpts != null)
+            'convertToSimplified': chapterOpts.convertToSimplified,
+        });
+      }
+      await _database.savePreference(_pendingQueuePrefKey, jsonEncode(entries));
+    } catch (_) {}
+  }
+
+  Future<void> _restorePendingQueue() async {
+    try {
+      final raw = await _database
+          .getPreference(_pendingQueuePrefKey)
+          .catchError((_) => null);
+      if (raw is! String || raw.trim().isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List || decoded.isEmpty) return;
+
+      _logger.info('Restoring ${decoded.length} unfinished download(s)',
+          tag: 'DownloadManager');
+
+      for (final entry in decoded) {
+        if (entry is! Map) continue;
+        final id = entry['id']?.toString() ?? '';
+        final md5 = entry['md5']?.toString() ?? '';
+        final title = entry['title']?.toString() ?? '';
+        final link = entry['link']?.toString() ?? '';
+        if (id.isEmpty || md5.isEmpty || title.isEmpty) continue;
+
+        final mirrorsRaw = entry['mirrors'];
+        final mirrors = mirrorsRaw is List
+            ? mirrorsRaw.map((e) => e.toString()).toList()
+            : <String>[];
+        final mirrorUrl = entry['mirrorUrl']?.toString();
+        final task = DownloadTask(
+          id: id,
+          md5: md5,
+          title: title,
+          author: entry['author']?.toString(),
+          thumbnail: entry['thumbnail']?.toString(),
+          publisher: entry['publisher']?.toString(),
+          info: entry['info']?.toString(),
+          format: entry['format']?.toString() ?? 'epub',
+          description: entry['description']?.toString(),
+          link: link,
+          mirrors: mirrors,
+          mirrorUrl: mirrorUrl,
+          isDirectLink: entry['isDirectLink'] == true,
+        );
+
+        final isChapter = entry['isChapter'] == true;
+        if (isChapter) {
+          final resolver = chapterSourceResolver;
+          if (resolver == null) continue;
+          final fmt = entry['chapterFormat']?.toString() == 'txt'
+              ? ChapterExportFormat.txt
+              : ChapterExportFormat.epub;
+          final convert = entry['convertToSimplified'] == true;
+          await startChapterDownload(
+            task: task,
+            format: fmt,
+            convertToSimplified: convert,
+            resolveSource: () => resolver(
+              id: task.md5,
+              link: task.link,
+              mirror: task.mirrorUrl,
+            ),
+          );
+        } else if (mirrors.isNotEmpty) {
+          await addDownload(task);
+        } else if (mirrorUrl != null && mirrorUrl.isNotEmpty) {
+          await addDownloadWithMirrorUrl(task, mirrorUrl);
+        }
+      }
+    } catch (e) {
+      _logger.warning('Failed to restore pending download queue',
+          tag: 'DownloadManager', metadata: {'error': '$e'});
+    }
+  }
 
   Stream<Map<String, DownloadTask>> get downloadsStream =>
       _downloadsController.stream;
 
-  Map<String, DownloadTask> get activeDownloads => Map.from(_activeDownloads);
+  Map<String, DownloadTask> get activeDownloads => {
+        for (final entry in _activeDownloads.entries)
+          entry.key: entry.value.copyWith(),
+      };
 
   Future<void> initialize() async {
     await _notificationService.initialize();
     await _notificationService.cancelAllNotifications();
     _logger.info('DownloadManager initialized', tag: 'DownloadManager');
+    await _restorePendingQueue();
   }
 
   Future<String> _getFilePath(String fileName, {String? taskId}) async {
@@ -345,6 +514,7 @@ class DownloadManager {
         tag: 'DownloadManager');
     _activeDownloads[task.id] = task;
     _notifyListeners();
+    unawaited(_persistPendingQueue());
 
     await _notificationService.showDownloadNotification(
       id: task.id.hashCode,
@@ -369,6 +539,7 @@ class DownloadManager {
     final taskWithMirrorUrl = task.copyWith(mirrorUrl: mirrorUrl);
     _activeDownloads[task.id] = taskWithMirrorUrl;
     _notifyListeners();
+    unawaited(_persistPendingQueue());
 
     await _notificationService.showDownloadNotification(
       id: task.id.hashCode,
@@ -1191,6 +1362,8 @@ class DownloadManager {
         description: task.description,
         fileName: savedFileRef,
       ));
+      notifyLibraryChanged();
+      unawaited(exportLibraryHistoryManifest());
     } catch (e, st) {
       // A database failure must never strand the task in 'verifying'.
       _logger.error('Failed to save book to library',
@@ -1200,6 +1373,7 @@ class DownloadManager {
     }
 
     _updateTaskStatus(task.id, DownloadStatus.completed);
+    unawaited(_persistPendingQueue());
 
     await _notificationService.showDownloadNotification(
       id: task.id.hashCode,
@@ -1285,8 +1459,13 @@ class DownloadManager {
     task.progress = 0.0;
     task.statusLabel = '正在解析目录…';
     task.cancelToken = CancelToken();
+    _chapterTaskOptions[task.id] = (
+      format: format,
+      convertToSimplified: convertToSimplified,
+    );
     _activeDownloads[task.id] = task;
     _notifyListeners();
+    unawaited(_persistPendingQueue());
 
     unawaited(_runChapterDownload(
       task,
@@ -1372,7 +1551,13 @@ class DownloadManager {
           ? await _fetchCoverBytes(task.thumbnail)
           : null;
       final safeKey = task.md5.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-      final cacheDir = '${tmp.path}/bf_chapter_cache/$safeKey';
+      Directory cacheBaseDir;
+      try {
+        cacheBaseDir = await getApplicationSupportDirectory();
+      } catch (_) {
+        cacheBaseDir = tmp;
+      }
+      final cacheDir = '${cacheBaseDir.path}/bf_chapter_cache/$safeKey';
 
       final downloader = ChapterBookDownloader(
         maxConcurrency: 4,
@@ -1399,12 +1584,16 @@ class DownloadManager {
         onProgress: (p) {
           if (isCancelled()) return;
           task.progress = p.fraction;
-          task.statusLabel = '第 ${p.completed}/${p.total} 章 · ${p.currentTitle}';
+          task.statusLabel = p.restoringCache
+              ? '正在读取本地进度（${p.completed}/${p.total} 章）…'
+              : '第 ${p.completed}/${p.total} 章 · ${p.currentTitle}';
           _notifyListeners();
           _notificationService.showDownloadNotification(
             id: task.id.hashCode,
             title: task.title,
-            body: '第 ${p.completed}/${p.total} 章',
+            body: p.restoringCache
+                ? '正在读取本地进度（${p.completed}/${p.total} 章）…'
+                : '第 ${p.completed}/${p.total} 章',
             progress: (p.fraction * 100).round().clamp(0, 99),
           );
         },
@@ -1412,6 +1601,9 @@ class DownloadManager {
       );
 
       if (isCancelled()) return;
+
+      task.statusLabel = '正在写入存储目录…';
+      _notifyListeners();
 
       String storedFileName = fileName;
       if (isSaf) {
@@ -1458,21 +1650,26 @@ class DownloadManager {
           'chapterCount': toc.length,
           'lastChapterTitle': lastTitle,
           'format': ext,
+          'mirror': task.mirrorUrl ?? '',
           'updatedAt': DateTime.now().toIso8601String(),
         }),
       );
+      notifyLibraryChanged();
+      unawaited(exportLibraryHistoryManifest());
 
       task.status = DownloadStatus.completed;
       task.progress = 1.0;
       task.statusLabel = '已完成（共 ${toc.length} 章）';
+      _chapterTaskOptions.remove(task.id);
       _notifyListeners();
+      unawaited(_persistPendingQueue());
       _notificationService.showDownloadNotification(
         id: task.id.hashCode,
         title: task.title,
         body: '已完成（共 ${toc.length} 章）',
         progress: 100,
       );
-      Future.delayed(_taskRemovalDelay, () {
+      Future.delayed(_totalCompletionTime, () {
         if (_activeDownloads[task.id]?.status == DownloadStatus.completed) {
           removeDownload(task.id);
         }
@@ -1502,14 +1699,19 @@ class DownloadManager {
   void removeDownload(String taskId) {
     _lastUiProgressEmitAt.remove(taskId);
     _lastUiProgressPercent.remove(taskId);
+    _chapterTaskOptions.remove(taskId);
     _notificationService.cancelNotification(taskId.hashCode);
     _activeDownloads.remove(taskId);
     _notifyListeners();
+    unawaited(_persistPendingQueue());
   }
 
   void _notifyListeners() {
     if (!_downloadsController.isClosed) {
-      _downloadsController.add(Map.from(_activeDownloads));
+      _downloadsController.add({
+        for (final entry in _activeDownloads.entries)
+          entry.key: entry.value.copyWith(),
+      });
     }
   }
 

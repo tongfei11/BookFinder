@@ -24,7 +24,6 @@ import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/open_library.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/search_manager.dart';
-import 'package:openlib/services/webview_challenge_solver.dart';
 
 const String _browserUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -56,6 +55,7 @@ class ChineseGenreItem {
     required this.subtitle,
     required this.tag,
     required this.icon,
+    this.iconAsset,
     this.providerId,
   });
 
@@ -63,6 +63,7 @@ class ChineseGenreItem {
   final String subtitle;
   final String tag;
   final IconData icon;
+  final String? iconAsset;
 
   /// When non-null, this recommendation entry is tied to a specific search
   /// provider and automatically hidden when that provider is disabled.
@@ -147,13 +148,15 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '轻小说文库热门日轻排行（免登录直下插图 EPUB）',
     tag: 'wenku8:heat',
     icon: Icons.auto_stories_rounded,
+    iconAsset: 'assets/icons/sources/wenku8.png',
     providerId: SearchProviderId.wenku8,
   ),
   ChineseGenreItem(
-    title: 'SF轻小说 · 热门榜',
-    subtitle: 'SF轻小说全站实时人气排行榜，直连可用',
-    tag: 'sfacg:rank',
+    title: 'SF轻小说 · 排行榜',
+    subtitle: 'SF轻小说月票榜 / 打赏榜 / 热销榜，直连可用',
+    tag: 'sfacg:month',
     icon: Icons.auto_awesome_rounded,
+    iconAsset: 'assets/icons/sources/sfacg.png',
     providerId: SearchProviderId.sfacg,
   ),
   ChineseGenreItem(
@@ -161,27 +164,23 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: 'CopyManga 轻小说高人气排行（含日轻与繁中）',
     tag: 'copymanga:popular',
     icon: Icons.menu_book_rounded,
+    iconAsset: 'assets/icons/sources/copymanga.png',
     providerId: SearchProviderId.copymanga,
   ),
   ChineseGenreItem(
-    title: '轻小说机翻机器人 · 文库榜',
-    subtitle: 'Novelia 文库轻小说热门更新（免登录直下 EPUB）',
-    tag: 'novelia:wenku',
+    title: '轻小说机翻机器人 · 热门榜',
+    subtitle: 'Novelia 网络轻小说热门点击排行（支持切换更新与文库）',
+    tag: 'novelia:hot',
     icon: Icons.translate_rounded,
+    iconAsset: 'assets/icons/sources/novelia.png',
     providerId: SearchProviderId.novelia,
-  ),
-  ChineseGenreItem(
-    title: '好读网 · 首页推荐',
-    subtitle: '好读网繁体经典与华文电子书首页精选',
-    tag: 'home:haodoo',
-    icon: Icons.menu_book_outlined,
-    providerId: SearchProviderId.haodoo,
   ),
   ChineseGenreItem(
     title: '苦瓜书盘 · 首页推荐',
     subtitle: '苦瓜书盘近期精选中文电子书推荐',
     tag: 'home:kgbook',
     icon: Icons.library_books_outlined,
+    iconAsset: 'assets/icons/sources/kgbook.png',
     providerId: SearchProviderId.kgbook,
   ),
   ChineseGenreItem(
@@ -189,6 +188,7 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '笔趣阁多镜像首页精选热门网文',
     tag: 'home:xbiqugeInfo',
     icon: Icons.auto_stories_outlined,
+    iconAsset: 'assets/icons/sources/xbiqugeInfo.png',
     providerId: SearchProviderId.xbiqugeInfo,
   ),
   ChineseGenreItem(
@@ -196,6 +196,7 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '全本小说网完结精品首页推荐',
     tag: 'home:quanben',
     icon: Icons.task_alt_outlined,
+    iconAsset: 'assets/icons/sources/quanben.png',
     providerId: SearchProviderId.quanben,
   ),
   ChineseGenreItem(
@@ -203,6 +204,7 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '顶点小说首页强推热门网文',
     tag: 'home:dingdian888',
     icon: Icons.star_outline_rounded,
+    iconAsset: 'assets/icons/sources/dingdian888.png',
     providerId: SearchProviderId.dingdian888,
   ),
   ChineseGenreItem(
@@ -210,6 +212,7 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '速读谷首页精选连载与完结网文',
     tag: 'home:sudugu',
     icon: Icons.flash_on_outlined,
+    iconAsset: 'assets/icons/sources/sudugu.png',
     providerId: SearchProviderId.sudugu,
   ),
   ChineseGenreItem(
@@ -217,31 +220,29 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '书海阁小说网首页热门与强推作品',
     tag: 'home:shuhaige',
     icon: Icons.import_contacts_outlined,
+    iconAsset: 'assets/icons/sources/shuhaige.png',
     providerId: SearchProviderId.shuhaige,
-  ),
-  ChineseGenreItem(
-    title: '番茄小说 · 轻小说/衍生',
-    subtitle: '二次元、轻小说与动漫衍生热门作品榜单',
-    tag: 'fanqie:light_novel',
-    icon: Icons.auto_awesome_outlined,
   ),
   ChineseGenreItem(
     title: '17K小说网 · 热门榜',
     subtitle: '老牌男频都市、玄幻与仙侠网文榜单',
     tag: 'n17k:rank',
     icon: Icons.local_fire_department_outlined,
+    iconAsset: 'assets/icons/sources/n17k.png',
   ),
   ChineseGenreItem(
     title: '七猫中文网 · 热门榜',
     subtitle: '免费网文高频阅读人气榜单',
     tag: 'qimao:rank',
     icon: Icons.bolt_rounded,
+    iconAsset: 'assets/icons/sources/qimao.png',
   ),
   ChineseGenreItem(
     title: '纵横中文网 · 热门榜',
     subtitle: '玄幻、仙侠与历史网文热门排行',
     tag: 'zongheng:rank',
     icon: Icons.emoji_events_rounded,
+    iconAsset: 'assets/icons/sources/zongheng.png',
   ),
 ];
 
@@ -317,10 +318,21 @@ List<TrendingBookData> parseDoubanCollection(dynamic jsonPayload) {
     final title = item['title']?.toString().trim() ?? '';
     if (title.isEmpty) continue;
     final coverMap = item['cover'];
-    final coverUrl = coverMap is Map
+    final picMap = item['pic'];
+    var coverUrl = coverMap is Map
         ? _normalizeCoverUrl(coverMap['url']?.toString())
         : '';
-    final infoStr = item['info']?.toString().trim() ?? '';
+    if (coverUrl.isEmpty) {
+      coverUrl = _normalizeCoverUrl(item['cover_url']?.toString());
+    }
+    if (coverUrl.isEmpty && picMap is Map) {
+      coverUrl = _normalizeCoverUrl(
+        (picMap['large'] ?? picMap['normal'])?.toString(),
+      );
+    }
+    final infoStr = (item['info']?.toString().trim().isNotEmpty ?? false)
+        ? item['info'].toString().trim()
+        : (item['card_subtitle']?.toString().trim() ?? '');
     final author = infoStr.isNotEmpty
         ? infoStr.split('/').first.trim()
         : null;
@@ -379,14 +391,16 @@ Dio _defaultRecommendationsDio() {
 
 Future<List<TrendingBookData>> fetchWeReadCategory(
   String slug, {
+  int maxIndex = 0,
   Dio? dio,
 }) async {
   final client = dio ?? _defaultRecommendationsDio();
   final cleanSlug = slug.trim();
   if (cleanSlug.isEmpty) return const [];
   try {
+    final suffix = maxIndex > 0 ? '&maxIndex=$maxIndex' : '';
     final response = await client.get<dynamic>(
-      'https://weread.qq.com/web/bookListInCategory/$cleanSlug?rank=1',
+      'https://weread.qq.com/web/bookListInCategory/$cleanSlug?rank=1$suffix',
       options: Options(
         responseType: ResponseType.plain,
         validateStatus: (_) => true,
@@ -408,6 +422,7 @@ Future<List<TrendingBookData>> fetchWeReadCategory(
 
 Future<List<TrendingBookData>> fetchDoubanCollection(
   String slug, {
+  int start = 0,
   int count = 24,
   Dio? dio,
 }) async {
@@ -416,7 +431,7 @@ Future<List<TrendingBookData>> fetchDoubanCollection(
   if (cleanSlug.isEmpty) return const [];
   try {
     final response = await client.get<dynamic>(
-      'https://m.douban.com/rexxar/api/v2/subject_collection/$cleanSlug/items?start=0&count=$count',
+      'https://m.douban.com/rexxar/api/v2/subject_collection/$cleanSlug/items?start=$start&count=$count',
       options: Options(
         responseType: ResponseType.plain,
         validateStatus: (_) => true,
@@ -722,7 +737,8 @@ Future<({String title, String? author})?> _fetchFanqieBookMeta(
 /// resolving plaintext metadata from `/page/<bookId>` in bounded concurrency.
 Future<List<TrendingBookData>> fetchFanqieRanking(
   String slug, {
-  int count = 18,
+  int pageIndex = 0,
+  int count = 20,
   Dio? dio,
   bool bypassCache = false,
 }) async {
@@ -730,9 +746,10 @@ Future<List<TrendingBookData>> fetchFanqieRanking(
   final query = _fanqieSlugQueries[cleanSlug];
   if (query == null) return const [];
 
+  final cacheKey = '$cleanSlug:$pageIndex';
   final useCache = dio == null && !bypassCache;
   if (useCache) {
-    final cached = _fanqieCategoryCache[cleanSlug];
+    final cached = _fanqieCategoryCache[cacheKey];
     if (cached != null &&
         DateTime.now().difference(cached.fetchedAt) < _fanqieCacheTtl) {
       return cached.items;
@@ -742,7 +759,7 @@ Future<List<TrendingBookData>> fetchFanqieRanking(
   final client = dio ?? _defaultRecommendationsDio();
   try {
     final listResp = await client.get<dynamic>(
-      'https://fanqienovel.com/api/author/library/book_list/v0/?page_count=$count&page_index=0&$query',
+      'https://fanqienovel.com/api/author/library/book_list/v0/?page_count=$count&page_index=$pageIndex&$query',
       options: Options(
         responseType: ResponseType.plain,
         validateStatus: (_) => true,
@@ -788,7 +805,7 @@ Future<List<TrendingBookData>> fetchFanqieRanking(
     }
 
     if (useCache && results.isNotEmpty) {
-      _fanqieCategoryCache[cleanSlug] =
+      _fanqieCategoryCache[cacheKey] =
           (fetchedAt: DateTime.now(), items: results);
     }
     return results;
@@ -816,6 +833,149 @@ List<CategoryBookData> _toCategoryBooks(List<TrendingBookData> items) {
   ];
 }
 
+/// Maximum number of entries to load for a ranking/category tag.
+/// Douban Top 250 loads the full 250; other rankings default to 100.
+int maxItemsForCategoryTag(String tag) {
+  if (tag == 'douban:book_top250') return 250;
+  return 100;
+}
+
+/// Paginated fetch for any ranking/category tag (20 items per page by default).
+Future<({List<CategoryBookData> items, bool hasMore})> fetchCategoryPageForTag(
+  String tag, {
+  int page = 0,
+  int pageSize = 20,
+  Dio? dio,
+}) async {
+  final maxItems = maxItemsForCategoryTag(tag);
+  final offset = page * pageSize;
+  if (offset >= maxItems) {
+    return (items: const <CategoryBookData>[], hasMore: false);
+  }
+  final remaining = maxItems - offset;
+  final requestCount = remaining < pageSize ? remaining : pageSize;
+
+  if (tag.startsWith('weread:')) {
+    final slug = tag.substring('weread:'.length);
+    final raw = await fetchWeReadCategory(slug, maxIndex: offset, dio: dio);
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= 15 && offset + items.length < maxItems,
+    );
+  }
+  if (tag.startsWith('douban:')) {
+    final slug = tag.substring('douban:'.length);
+    final raw = await fetchDoubanCollection(
+      slug,
+      start: offset,
+      count: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= requestCount && offset + items.length < maxItems,
+    );
+  }
+  if (tag.startsWith('fanqie:')) {
+    final slug = tag.substring('fanqie:'.length);
+    final raw = await fetchFanqieRanking(
+      slug,
+      pageIndex: page,
+      count: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= 12 && offset + items.length < maxItems,
+    );
+  }
+  if (tag == 'wenku8:heat') {
+    final raw = await fetchWenku8HeatRanking(
+      page: page + 1,
+      limit: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= requestCount && offset + items.length < maxItems,
+    );
+  }
+  if (tag == 'sfacg:rank' ||
+      tag == 'sfacg:month' ||
+      tag == 'sfacg:reward' ||
+      tag == 'sfacg:sales') {
+    if (page > 0) {
+      return (items: const <CategoryBookData>[], hasMore: false);
+    }
+    final board = tag == 'sfacg:reward'
+        ? 'reward'
+        : (tag == 'sfacg:sales' ? 'sales' : 'month');
+    final raw = await fetchSfacgRankBoard(board: board, dio: dio);
+    return (items: _toCategoryBooks(raw), hasMore: false);
+  }
+  if (tag == 'copymanga:popular') {
+    final raw = await fetchCopyMangaNovelRanking(
+      offset: offset,
+      limit: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= requestCount && offset + items.length < maxItems,
+    );
+  }
+  if (tag == 'novelia:hot') {
+    final raw = await fetchNoveliaWebRanking(
+      sort: 1,
+      page: page,
+      limit: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= requestCount && offset + items.length < maxItems,
+    );
+  }
+  if (tag == 'novelia:recent') {
+    final raw = await fetchNoveliaWebRanking(
+      sort: 0,
+      page: page,
+      limit: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= requestCount && offset + items.length < maxItems,
+    );
+  }
+  if (tag == 'novelia:wenku') {
+    final raw = await fetchNoveliaWenkuRanking(
+      page: page,
+      limit: requestCount,
+      dio: dio,
+    );
+    final items = _toCategoryBooks(raw);
+    return (
+      items: items,
+      hasMore: items.length >= requestCount && offset + items.length < maxItems,
+    );
+  }
+
+  // Single-page HTML / JSON sources: fetch up to 100 items on page 0.
+  if (page > 0) {
+    return (items: const <CategoryBookData>[], hasMore: false);
+  }
+  final all = await fetchCategoryForTag(tag, dio: dio);
+  return (items: all, hasMore: false);
+}
+
 Future<List<CategoryBookData>> fetchCategoryForTag(
   String tag, {
   Dio? dio,
@@ -827,7 +987,7 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
   if (tag.startsWith('douban:')) {
     final slug = tag.substring('douban:'.length);
     return _toCategoryBooks(
-      await fetchDoubanCollection(slug, count: 30, dio: dio),
+      await fetchDoubanCollection(slug, count: 20, dio: dio),
     );
   }
   if (tag.startsWith('fanqie:')) {
@@ -837,11 +997,23 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
   if (tag == 'wenku8:heat') {
     return _toCategoryBooks(await fetchWenku8HeatRanking(dio: dio));
   }
-  if (tag == 'sfacg:rank') {
-    return _toCategoryBooks(await fetchSfacgRanking(dio: dio));
+  if (tag == 'sfacg:rank' ||
+      tag == 'sfacg:month' ||
+      tag == 'sfacg:reward' ||
+      tag == 'sfacg:sales') {
+    final board = tag == 'sfacg:reward'
+        ? 'reward'
+        : (tag == 'sfacg:sales' ? 'sales' : 'month');
+    return _toCategoryBooks(await fetchSfacgRankBoard(board: board, dio: dio));
   }
   if (tag == 'copymanga:popular') {
     return _toCategoryBooks(await fetchCopyMangaNovelRanking(dio: dio));
+  }
+  if (tag == 'novelia:hot') {
+    return _toCategoryBooks(await fetchNoveliaWebRanking(sort: 1, dio: dio));
+  }
+  if (tag == 'novelia:recent') {
+    return _toCategoryBooks(await fetchNoveliaWebRanking(sort: 0, dio: dio));
   }
   if (tag == 'novelia:wenku') {
     return _toCategoryBooks(await fetchNoveliaWenkuRanking(dio: dio));
@@ -849,7 +1021,7 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
   if (tag.startsWith('home:')) {
     final siteKey = tag.substring('home:'.length);
     return _toCategoryBooks(
-      await fetchSourceHomeRecommendations(siteKey, dio: dio),
+      await fetchSourceHomeRecommendations(siteKey, limit: 100, dio: dio),
     );
   }
   if (tag == 'ciweimao:rank') {
@@ -857,20 +1029,21 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
       url: 'https://www.ciweimao.com/rank-index',
       pattern: RegExp(r'href="https?://www\.ciweimao\.com/book/\d+"[^>]*>([^<]{1,40})</a>'),
       authorLabel: '刺猬猫',
+      limit: 100,
       dio: dio,
     ));
   }
   if (tag == 'jjwxc:rank') {
-    return _toCategoryBooks(await fetchJjwxcRanking(dio: dio));
+    return _toCategoryBooks(await fetchJjwxcRanking(limit: 100, dio: dio));
   }
   if (tag == 'n17k:rank') {
-    return _toCategoryBooks(await fetch17kRanking(dio: dio));
+    return _toCategoryBooks(await fetch17kRanking(limit: 100, dio: dio));
   }
   if (tag == 'qimao:rank') {
-    return _toCategoryBooks(await fetchQimaoRanking(dio: dio));
+    return _toCategoryBooks(await fetchQimaoRanking(limit: 100, dio: dio));
   }
   if (tag == 'zongheng:rank') {
-    return _toCategoryBooks(await fetchZonghengRanking(dio: dio));
+    return _toCategoryBooks(await fetchZonghengRanking(limit: 100, dio: dio));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
 }
@@ -927,7 +1100,7 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
     void addItem(String title, {String author = '', String? cover}) {
       final clean = title
           .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '')
-          .replaceFirst(RegExp(r'(?:章节|文章)列表$'), '')
+          .replaceFirst(RegExp(r'(?:最新章节|章节列表|文章列表)$'), '')
           .replaceAll(RegExp(r'[《》]'), '')
           .trim();
       if (clean.length < 2 || clean.length > 42) return;
@@ -1104,14 +1277,15 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
 
 /// Fetches Wenku8 Library (`wenku8.ywy.moe`) heat-sorted light novels.
 Future<List<TrendingBookData>> fetchWenku8HeatRanking({
-  int limit = 24,
+  int page = 1,
+  int limit = 20,
   Dio? dio,
 }) async {
   final client = dio ?? _defaultRecommendationsDio();
   try {
     final resp = await client.get<dynamic>(
       'https://wenku8.ywy.moe/api/books',
-      queryParameters: {'sort': 'heat', 'page': 1, 'limit': limit},
+      queryParameters: {'sort': 'heat', 'page': page, 'limit': limit},
       options: Options(
         headers: const {'Referer': 'https://wenku8.ywy.moe/'},
         responseType: ResponseType.plain,
@@ -1148,48 +1322,72 @@ Future<List<TrendingBookData>> fetchWenku8HeatRanking({
   }
 }
 
-/// Fetches Novelia public wenku light-novel listing (`n.novelia.cc/api/wenku`).
-Future<List<TrendingBookData>> fetchNoveliaWenkuRanking({
-  int limit = 24,
+/// Fetches Novelia public web-novel ranking (`n.novelia.cc/api/novel`).
+/// [sort] = 1 for hot/clicks (`点击`), 0 for recently updated (`更新`).
+Future<List<TrendingBookData>> fetchNoveliaWebRanking({
+  int sort = 1,
+  int page = 0,
+  int limit = 20,
   Dio? dio,
 }) async {
-  final client = dio ?? _defaultRecommendationsDio();
   final baseUrl = InstanceManager()
       .effectiveDirectSiteUrl('novelia')
       .replaceAll(RegExp(r'/+$'), '');
   final origin = baseUrl.isEmpty ? 'https://n.novelia.cc' : baseUrl;
-  final apiUrl = '$origin/api/wenku';
-  dynamic rawPayload;
-  try {
-    final resp = await client.get<dynamic>(
-      apiUrl,
-      queryParameters: {'page': 0, 'pageSize': limit, 'level': 0},
-      options: Options(
-        responseType: ResponseType.plain,
-        sendTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 12),
-        validateStatus: (_) => true,
-      ),
-    );
-    if (resp.statusCode == 200 && resp.data != null) {
-      rawPayload = resp.data;
-    }
-  } catch (e) {
-    AppLogger().warning(
-      'Novelia wenku ranking Dio fetch failed; trying headless WebView',
-      tag: 'Recommendations',
-      metadata: {'error': '$e'},
-    );
+  final decoded = await NoveliaProvider.getJsonShared(
+    '$origin/api/novel',
+    queryParameters: {
+      'page': page,
+      'pageSize': limit,
+      'query': '',
+      'provider': NoveliaProvider.defaultWebProviders,
+      'type': 0,
+      'level': 1,
+      'translate': 0,
+      'sort': sort,
+    },
+    dio: dio,
+  );
+  final items = decoded is Map ? decoded['items'] : null;
+  if (items is! List) return const [];
+  final out = <TrendingBookData>[];
+  for (final raw in items) {
+    if (raw is! Map) continue;
+    final title = (raw['titleZh'] ?? raw['titleJp'] ?? '').toString().trim();
+    if (title.isEmpty) continue;
+    final providerId = raw['providerId']?.toString().trim() ?? '';
+    final novelId = raw['novelId']?.toString().trim() ?? '';
+    final total = raw['total'];
+    final sub = [
+      if (providerId.isNotEmpty && novelId.isNotEmpty) '$providerId.$novelId',
+      if (total is num && total > 0) '$total 章',
+    ].join(' · ');
+    out.add(TrendingBookData(
+      title: title,
+      author: sub.isNotEmpty ? sub : '轻小说机翻机器人',
+      thumbnail: '',
+      searchQuery: cleanBookSearchTitle(title),
+    ));
   }
+  return out;
+}
 
-  if (rawPayload == null && dio == null) {
-    final fullUrl = '$apiUrl?page=0&pageSize=$limit&level=0';
-    rawPayload = await WebviewChallengeSolver.fetchTextHeadless(fullUrl);
-  }
-  if (rawPayload == null) return const [];
-
-  final decoded = _decodeJsonObject(rawPayload);
-  final items = decoded?['items'];
+/// Fetches Novelia public wenku light-novel listing (`n.novelia.cc/api/wenku`).
+Future<List<TrendingBookData>> fetchNoveliaWenkuRanking({
+  int page = 0,
+  int limit = 20,
+  Dio? dio,
+}) async {
+  final baseUrl = InstanceManager()
+      .effectiveDirectSiteUrl('novelia')
+      .replaceAll(RegExp(r'/+$'), '');
+  final origin = baseUrl.isEmpty ? 'https://n.novelia.cc' : baseUrl;
+  final decoded = await NoveliaProvider.getJsonShared(
+    '$origin/api/wenku',
+    queryParameters: {'page': page, 'pageSize': limit, 'level': 0},
+    dio: dio,
+  );
+  final items = decoded is Map ? decoded['items'] : null;
   if (items is! List) return const [];
   final out = <TrendingBookData>[];
   for (final raw in items) {
@@ -1493,15 +1691,134 @@ Future<List<TrendingBookData>> fetchHtmlRanking({
   }
 }
 
-/// Fetches SF Light Novel popular rankings with covers (`book.sfacg.com/List/?ud=7`).
-Future<List<TrendingBookData>> fetchSfacgRanking({
-  int limit = 24,
+final Map<String, String> _sfacgCoverCache = {};
+
+/// Fetches SF Light Novel official rank boards (`https://book.sfacg.com/rank/`):
+/// `month` (月票榜), `reward` (打赏榜), `sales` (热销榜), resolving each novel's
+/// cover from `/Novel/<id>/` in bounded concurrency with in-memory caching.
+Future<List<TrendingBookData>> fetchSfacgRankBoard({
+  String board = 'month',
   Dio? dio,
 }) async {
   final client = dio ?? _defaultRecommendationsDio();
   try {
     final resp = await client.get<dynamic>(
-      'https://book.sfacg.com/List/?ud=7',
+      'https://book.sfacg.com/rank/',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final doc = html_parser.parse(resp.data.toString());
+    final keyword = switch (board) {
+      'reward' => '打赏',
+      'sales' => '热销',
+      _ => '月票',
+    };
+    final unit = switch (board) {
+      'reward' => '打赏',
+      'sales' => '热销',
+      _ => '月票',
+    };
+
+    for (final ul in doc.querySelectorAll('ul.bd_PHB')) {
+      final header = ul.querySelector('li.bd_PHB_li1')?.text.trim() ?? '';
+      if (!header.contains(keyword)) continue;
+      final entries = <({String id, String title, String subtitle})>[];
+      final seen = <String>{};
+      for (final li in ul.querySelectorAll('li.bd_PHB_list')) {
+        final a = li.querySelector('a[href*="/Novel/"]');
+        if (a == null) continue;
+        final title = a.text.trim();
+        if (title.isEmpty || !seen.add(title)) continue;
+        final href = a.attributes['href'] ?? '';
+        final id = RegExp(r'/Novel/(\d+)').firstMatch(href)?.group(1) ?? '';
+        // Extract trailing metric text outside <span> elements (e.g. "1389")
+        final spansText =
+            li.querySelectorAll('span').map((s) => s.text).join('');
+        final fullText = li.text.trim();
+        final metric = fullText.replaceFirst(spansText, '').trim();
+        final subtitle = metric.isNotEmpty
+            ? 'SF轻小说 · $unit $metric'
+            : 'SF轻小说 · $unit榜';
+        entries.add((id: id, title: title, subtitle: subtitle));
+      }
+      if (entries.isEmpty) return const [];
+
+      // Fetch covers in bounded concurrent batches (skipping cached IDs).
+      const batchSize = 6;
+      final missingIds = [
+        for (final e in entries)
+          if (e.id.isNotEmpty && !_sfacgCoverCache.containsKey(e.id)) e.id,
+      ];
+      for (var i = 0; i < missingIds.length; i += batchSize) {
+        final batch = missingIds.sublist(
+          i,
+          (i + batchSize > missingIds.length)
+              ? missingIds.length
+              : i + batchSize,
+        );
+        await Future.wait(
+          batch.map((nid) async {
+            try {
+              final r = await client.get<dynamic>(
+                'https://book.sfacg.com/Novel/$nid/',
+                options: Options(
+                  responseType: ResponseType.plain,
+                  sendTimeout: const Duration(seconds: 6),
+                  receiveTimeout: const Duration(seconds: 6),
+                  validateStatus: (_) => true,
+                ),
+              );
+              if (r.statusCode == 200 && r.data != null) {
+                final m = RegExp(
+                  r'https?://[^"\s]+NovelCover[^"\s]+',
+                  caseSensitive: false,
+                ).firstMatch(r.data.toString());
+                if (m != null) {
+                  _sfacgCoverCache[nid] =
+                      m.group(0)!.replaceFirst('http://', 'https://');
+                }
+              }
+            } catch (_) {}
+          }),
+        );
+      }
+
+      return [
+        for (final e in entries)
+          TrendingBookData(
+            title: e.title,
+            author: e.subtitle,
+            thumbnail: _sfacgCoverCache[e.id] ?? '',
+            searchQuery: cleanBookSearchTitle(e.title),
+          ),
+      ];
+    }
+    return const [];
+  } catch (e) {
+    AppLogger().warning(
+      'SFACG rank board fetch failed',
+      tag: 'Recommendations',
+      metadata: {'board': board, 'error': '$e'},
+    );
+    return const [];
+  }
+}
+
+/// Fetches SF Light Novel popular rankings with covers (`book.sfacg.com/List/?ud=7`).
+Future<List<TrendingBookData>> fetchSfacgRanking({
+  int page = 1,
+  int limit = 20,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      page <= 1
+          ? 'https://book.sfacg.com/List/?ud=7'
+          : 'https://book.sfacg.com/List/?ud=7&PageIndex=$page',
       options: Options(
         responseType: ResponseType.plain,
         validateStatus: (_) => true,
@@ -1543,7 +1860,8 @@ Future<List<TrendingBookData>> fetchSfacgRanking({
 
 /// Fetches CopyManga light-novel popular ranking (`api.mangacopy.com`).
 Future<List<TrendingBookData>> fetchCopyMangaNovelRanking({
-  int limit = 24,
+  int offset = 0,
+  int limit = 20,
   Dio? dio,
 }) async {
   final client = dio ?? _defaultRecommendationsDio();
@@ -1557,7 +1875,7 @@ Future<List<TrendingBookData>> fetchCopyMangaNovelRanking({
         '$host/api/v3/books',
         queryParameters: {
           'limit': limit,
-          'offset': 0,
+          'offset': offset,
           'ordering': '-popular',
         },
         options: Options(

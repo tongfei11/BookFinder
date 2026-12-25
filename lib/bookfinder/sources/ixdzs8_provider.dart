@@ -94,21 +94,16 @@ class Ixdzs8Provider implements SearchProvider {
 
     final term = ChineseScriptConverter.toSimplified(rawTerm);
     final searchUrl = '$_baseUrl/bsearch?q=${Uri.encodeQueryComponent(term)}';
-    final fetched = await _fetchPage(
-      searchUrl,
-      allowVisibleFallback: query.allowVisibleFallback,
-    );
-    if (fetched.blocked) {
-      lastSearchBlocked = true;
-      lastBlockedUrl = searchUrl;
-      return const [];
+    final cached = ChallengeHtmlCache.get(searchUrl);
+    if (cached != null && cached.isNotEmpty) {
+      return parseSearchResults(cached);
     }
-    final html = fetched.html;
-    if (html == null || html.isEmpty) {
-      lastSearchFailed = true;
-      return const [];
-    }
-    return parseSearchResults(html);
+    // Skip automatic network/WebView search for ixdzs8 and surface the
+    // manual verification chip immediately; once the user completes
+    // ChallengeSolverPage, ChallengeHtmlCache serves the captured HTML above.
+    lastSearchBlocked = true;
+    lastBlockedUrl = searchUrl;
+    return const [];
   }
 
   Future<({String? html, bool blocked})> _fetchPage(

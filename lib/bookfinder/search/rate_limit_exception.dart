@@ -7,16 +7,18 @@ import 'package:openlib/core/slum.dart';
 /// instead of brute-force rotating through mirrors.
 class ProviderRateLimitException implements Exception {
   const ProviderRateLimitException({
-    required this.service,
+    this.service,
+    this.sourceName,
     required this.retryAfter,
     this.mirrorUrl,
   });
 
-  final MirrorService service;
+  final MirrorService? service;
+  final String? sourceName;
   final Duration retryAfter;
   final String? mirrorUrl;
 
   @override
   String toString() =>
-      'HTTP 429 from ${service.name}; retry after ${retryAfter.inSeconds}s';
+      'HTTP 429 from ${service?.name ?? sourceName ?? 'provider'}; retry after ${retryAfter.inSeconds}s';
 }

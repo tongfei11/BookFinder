@@ -1,4 +1,5 @@
 // Dart imports:
+import 'dart:async';
 import 'dart:math' as math;
 
 // Flutter imports:
@@ -19,6 +20,8 @@ import 'package:openlib/ui/book_info_page.dart';
 import 'package:openlib/ui/challenge_solver_page.dart';
 import 'package:openlib/ui/components/book_card_widget.dart';
 import 'package:openlib/ui/components/error_widget.dart';
+import 'package:openlib/ui/components/md3_search_bar.dart';
+import 'package:openlib/ui/components/md3_transitions.dart';
 
 extension StringExtension on String {
   String get capitalizeFirst {
@@ -173,6 +176,10 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   final List<BookData> _extraPageBooks = [];
   SearchStreamUpdate? _latestStreamUpdate;
   ProviderSubscription<AsyncValue<SearchStreamUpdate>>? _streamSub;
+  final Map<SearchProviderId, DateTime> _rateLimitDeadlines = {};
+  final Map<SearchProviderId, ProviderSearchStatus> _statusOverrides = {};
+  final Set<SearchProviderId> _autoRetriedRateLimited = {};
+  Timer? _rateLimitTimer;
 
   List<BookData> get _allBooks => [..._pageOneBooks, ..._extraPageBooks];
 
@@ -225,15 +232,107 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                 _reachedEnd = true;
               }
             }
+            for (final id in _canonicalSources) {
+              final st = update.providerStatuses[id.name];
+              if (st?.phase == ProviderSearchPhase.rateLimited &&
+                  !_rateLimitDeadlines.containsKey(id) &&
+                  !_autoRetriedRateLimited.contains(id) &&
+                  !_statusOverrides.containsKey(id)) {
+                final delay = st?.retryAfter ?? const Duration(seconds: 15);
+                _rateLimitDeadlines[id] = DateTime.now().add(delay);
+              }
+            }
           });
+          _ensureRateLimitTimer();
         }
       },
       fireImmediately: true,
     );
   }
 
+  void _ensureRateLimitTimer() {
+    if (_rateLimitDeadlines.isEmpty) {
+      _rateLimitTimer?.cancel();
+      _rateLimitTimer = null;
+      return;
+    }
+    _rateLimitTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) {
+        _rateLimitTimer?.cancel();
+        _rateLimitTimer = null;
+        return;
+      }
+      final now = DateTime.now();
+      final ready = <SearchProviderId>[];
+      for (final entry in _rateLimitDeadlines.entries) {
+        if (!now.isBefore(entry.value)) {
+          ready.add(entry.key);
+        }
+      }
+      for (final id in ready) {
+        _rateLimitDeadlines.remove(id);
+        unawaited(_retryRateLimitedProvider(id));
+      }
+      if (_rateLimitDeadlines.isEmpty) {
+        _rateLimitTimer?.cancel();
+        _rateLimitTimer = null;
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _retryRateLimitedProvider(SearchProviderId id) async {
+    if (!mounted || !_autoRetriedRateLimited.add(id)) return;
+    setState(() {
+      _statusOverrides[id] = ProviderSearchStatus(
+        providerId: id.name,
+        displayName: _shortSourceLabel(id),
+        phase: ProviderSearchPhase.searching,
+      );
+    });
+
+    final singleKey =
+        app_state.SearchPageKey(widget.searchQuery, 1, source: id);
+    ref.invalidate(app_state.searchProvider(singleKey));
+    try {
+      final books = await ref.read(app_state.searchProvider(singleKey).future);
+      if (!mounted) return;
+      setState(() {
+        final seenKeys = <String>{
+          for (final b in _allBooks)
+            b.md5.trim().isNotEmpty ? b.md5.trim().toLowerCase() : b.link,
+        };
+        for (final book in books) {
+          final key = book.md5.trim().isNotEmpty
+              ? book.md5.trim().toLowerCase()
+              : book.link;
+          if (seenKeys.add(key)) {
+            _pageOneBooks.add(book);
+          }
+        }
+        _statusOverrides[id] = ProviderSearchStatus(
+          providerId: id.name,
+          displayName: _shortSourceLabel(id),
+          phase: ProviderSearchPhase.completed,
+          resultCount: books.length,
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusOverrides[id] = ProviderSearchStatus(
+          providerId: id.name,
+          displayName: _shortSourceLabel(id),
+          phase: ProviderSearchPhase.failed,
+          error: e,
+        );
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _rateLimitTimer?.cancel();
     _streamSub?.close();
     _queryController.dispose();
     _scrollController.dispose();
@@ -443,10 +542,15 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   }
 
   void _resetSearchResults() {
+    _rateLimitTimer?.cancel();
+    _rateLimitTimer = null;
     setState(() {
       _pageOneBooks.clear();
       _extraPageBooks.clear();
       _latestStreamUpdate = null;
+      _rateLimitDeadlines.clear();
+      _statusOverrides.clear();
+      _autoRetriedRateLimited.clear();
       _loadedPages = 0;
       _einkPageIndex = 0;
       _reachedEnd = false;
@@ -552,7 +656,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         ),
     ];
 
-    if (einkMode || _tabsExpanded) {
+    if (_tabsExpanded) {
       return Padding(
         key: const Key('result-source-tabs'),
         padding: const EdgeInsets.fromLTRB(12, 4, 8, 6),
@@ -566,7 +670,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                 children: chips,
               ),
             ),
-            if (!einkMode && chips.length > 4)
+            if (chips.length > 4)
               IconButton(
                 key: const Key('source-tabs-expand-toggle'),
                 visualDensity: VisualDensity.compact,
@@ -610,10 +714,11 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     BuildContext context,
     AppLocalizations l10n,
     SearchProviderId id,
-    ProviderSearchStatus? status, {
+    ProviderSearchStatus? rawStatus, {
     required ColorScheme scheme,
     required bool einkMode,
   }) {
+    final status = _statusOverrides[id] ?? rawStatus;
     final baseName = _shortSourceLabel(id);
     final localCount = _filteredBooks(id).length;
     final isSelected = _selectedTab == id;
@@ -639,7 +744,10 @@ class _ResultPageState extends ConsumerState<ResultPage> {
           );
           break;
         case ProviderSearchPhase.rateLimited:
-          final sec = status.retryAfter?.inSeconds ?? 60;
+          final deadline = _rateLimitDeadlines[id];
+          final sec = deadline != null
+              ? deadline.difference(DateTime.now()).inSeconds.clamp(1, 999)
+              : (status.retryAfter?.inSeconds ?? 15);
           label = '$baseName · ${sec}s';
           avatar = Icon(
             Icons.hourglass_bottom,
@@ -752,27 +860,21 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         titleSpacing: 0,
         title: Padding(
           padding: const EdgeInsets.only(right: 12),
-          child: TextField(
-            key: const Key('results-editable-search-input'),
+          child: Md3eSearchBar(
+            textFieldKey: const Key('results-editable-search-input'),
             controller: _queryController,
-            textInputAction: TextInputAction.search,
+            hintText: l10n.searchHint,
+            einkMode: einkMode,
+            height: 44,
             onSubmitted: (_) => _submitEditedQuery(),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: l10n.searchHint,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(einkMode ? 4 : 20),
-                borderSide: BorderSide.none,
+            trailing: IconButton(
+              icon: Icon(
+                Icons.arrow_forward_rounded,
+                size: 20,
+                color: einkMode ? Colors.black : scheme.primary,
               ),
-              filled: true,
-              fillColor: einkMode ? Colors.white : scheme.surfaceContainerHigh,
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.search_rounded, size: 20),
-                tooltip: '搜索',
-                onPressed: _submitEditedQuery,
-              ),
+              tooltip: '搜索',
+              onPressed: _submitEditedQuery,
             ),
           ),
         ),
@@ -807,48 +909,59 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                       fontScale: fontScale,
                     );
                   }
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: CustomScrollView(
-                      controller: _scrollController,
-                      slivers: <Widget>[
-                        if (!isComplete && !reduceAnimations)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: LinearProgressIndicator(
-                                minHeight: 2,
-                                color: scheme.primary,
+                  return Md3ListSwitcher(
+                    switchKey: _selectedTab?.name ?? 'all',
+                    noMotion: einkMode || reduceAnimations,
+                    horizontal: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        slivers: <Widget>[
+                          if (!isComplete && !reduceAnimations)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: LinearProgressIndicator(
+                                  minHeight: 2,
+                                  color: scheme.primary,
+                                ),
                               ),
                             ),
+                          SliverList.builder(
+                            itemCount: visibleBooks.length,
+                            itemBuilder: (context, index) {
+                              final i = visibleBooks[index];
+                              final heroKey = '${i.link}#$index';
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 10.0),
+                                child: BookInfoCard(
+                                  title: i.title,
+                                  author: i.author ?? 'unknown',
+                                  publisher: i.publisher ?? 'unknown',
+                                  thumbnail: i.thumbnail ?? '',
+                                  info: i.info ?? '',
+                                  link: i.link,
+                                  md5: i.md5,
+                                  source: i.source,
+                                  heroKey: heroKey,
+                                  onClick: () {
+                                    Navigator.push(
+                                      context,
+                                      md3DetailPageRoute(
+                                        noMotion: einkMode || reduceAnimations,
+                                        builder: (_) => BookInfoPage(
+                                          url: i.link,
+                                          preview: i,
+                                          heroKey: heroKey,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              );
+                            },
                           ),
-                        SliverList.builder(
-                          itemCount: visibleBooks.length,
-                          itemBuilder: (context, index) {
-                            final i = visibleBooks[index];
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 10.0),
-                              child: BookInfoCard(
-                                title: i.title,
-                                author: i.author ?? 'unknown',
-                                publisher: i.publisher ?? 'unknown',
-                                thumbnail: i.thumbnail ?? '',
-                                info: i.info ?? '',
-                                link: i.link,
-                                md5: i.md5,
-                                source: i.source,
-                                onClick: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => BookInfoPage(url: i.link),
-                                    ),
-                                  );
-                                },
-                              ),
-                            );
-                          },
-                        ),
                         if (_paginationError != null)
                           SliverToBoxAdapter(
                             child: Padding(
@@ -924,6 +1037,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                             _paginationError == null)
                           const SliverToBoxAdapter(child: SizedBox(height: 54)),
                       ],
+                    ),
                     ),
                   );
                 }
@@ -1038,9 +1152,10 @@ class _ResultPageState extends ConsumerState<ResultPage> {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const footerReserve = 76.0;
-        final approxItemHeight =
-            (hideCovers ? 114.0 : 152.0) * fontScale.clamp(0.85, 1.5);
+        const footerReserve = 64.0;
+        final approxItemHeight = hideCovers
+            ? 84.0 * fontScale.clamp(0.9, 1.35)
+            : 96.0;
         final usableHeight =
             (constraints.maxHeight - footerReserve).clamp(130.0, 2400.0);
         final itemsPerPage =
@@ -1060,34 +1175,57 @@ class _ResultPageState extends ConsumerState<ResultPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final i in pageBooks)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: BookInfoCard(
-                            title: i.title,
-                            author: i.author ?? 'unknown',
-                            publisher: i.publisher ?? 'unknown',
-                            thumbnail: i.thumbnail ?? '',
-                            info: i.info ?? '',
-                            link: i.link,
-                            md5: i.md5,
-                            source: i.source,
-                            onClick: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => BookInfoPage(url: i.link),
-                                ),
-                              );
-                            },
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragEnd: (details) {
+                    final v = details.primaryVelocity ?? 0;
+                    if (v < -150 && canGoNext) {
+                      _goEinkNextPage(totalPages, visibleBooks);
+                    } else if (v > 150 && safePage > 0) {
+                      _goEinkPrevPage();
+                    }
+                  },
+                  onVerticalDragEnd: (details) {
+                    final v = details.primaryVelocity ?? 0;
+                    if (v < -150 && canGoNext) {
+                      _goEinkNextPage(totalPages, visibleBooks);
+                    } else if (v > 150 && safePage > 0) {
+                      _goEinkPrevPage();
+                    }
+                  },
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final i in pageBooks)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: BookInfoCard(
+                              title: i.title,
+                              author: i.author ?? 'unknown',
+                              publisher: i.publisher ?? 'unknown',
+                              thumbnail: i.thumbnail ?? '',
+                              info: i.info ?? '',
+                              link: i.link,
+                              md5: i.md5,
+                              source: i.source,
+                              onClick: () {
+                                Navigator.push(
+                                  context,
+                                  md3DetailPageRoute(
+                                    noMotion: true,
+                                    builder: (_) => BookInfoPage(
+                                      url: i.link,
+                                      preview: i,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
@@ -47,6 +48,7 @@ import 'package:openlib/state/state.dart'
         zlibQuotaProvider;
 import 'package:openlib/ui/challenge_solver_page.dart';
 import 'package:openlib/ui/components/app_navigation_bar.dart';
+import 'package:openlib/ui/components/md3_transitions.dart';
 import 'package:openlib/ui/home_page.dart';
 import 'package:openlib/ui/onboarding/onboarding_page.dart';
 import 'package:openlib/ui/rankings_page.dart';
@@ -60,6 +62,7 @@ void main(List<String> args) async {
 
   await NetworkConfigService.instance.load();
   await InstanceManager().loadDirectSiteOverrides();
+  DownloadManager().chapterSourceResolver = resolveChapterSource;
   await DownloadManager().initialize();
 
   ThemeMode startThemeMode = await ThemeModeNotifier.getInitialTheme();
@@ -71,11 +74,7 @@ void main(List<String> args) async {
       ? false
       : true;
 
-  final syncS2TRaw = await dataBase
-      .getPreference('syncTraditionalSimplified')
-      .catchError((e) => null);
-  final bool syncTraditionalSimplified =
-      syncS2TRaw == 1 || syncS2TRaw == true;
+  const bool syncTraditionalSimplified = true;
 
   final totalRamBytes = await AndroidPlatformBridge.getTotalRamBytes();
   final einkPrefRaw =
@@ -428,19 +427,25 @@ class _MainScreenState extends ConsumerState<MainScreen>
   Widget build(BuildContext context) {
     final selectedIndex =
         ref.watch(selectedIndexProvider).clamp(0, _widgetOptions.length - 1);
+    final noMotion =
+        ref.watch(einkModeProvider) || ref.watch(reduceAnimationsProvider);
     _visitedTabs.add(selectedIndex);
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ClipRect(
-          child: IndexedStack(
-            index: selectedIndex,
-            children: [
-              for (var i = 0; i < _widgetOptions.length; i++)
-                _visitedTabs.contains(i)
-                    ? _widgetOptions[i]
-                    : const SizedBox.shrink(),
-            ],
+          child: Md3TabFadeThrough(
+            activeIndex: selectedIndex,
+            noMotion: noMotion,
+            child: IndexedStack(
+              index: selectedIndex,
+              children: [
+                for (var i = 0; i < _widgetOptions.length; i++)
+                  _visitedTabs.contains(i)
+                      ? _widgetOptions[i]
+                      : const SizedBox.shrink(),
+              ],
+            ),
           ),
         ),
       ),

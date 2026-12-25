@@ -111,6 +111,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final db = MyLibraryDb.instance;
     await db.savePreference('onboardingCompleted', 1);
     await db.savePreference('bookStorageDirectory', _storagePath);
+    if (_storagePath.isNotEmpty) {
+      await syncLibraryWithDisk();
+    }
 
     if (mounted) {
       Navigator.of(context).pushReplacement(

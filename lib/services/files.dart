@@ -1,4 +1,5 @@
 // Dart imports:
+import 'dart:async' show unawaited;
 import 'dart:convert' show latin1, utf8;
 import 'dart:io';
 
@@ -12,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 // Project imports:
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart';
+import 'package:openlib/services/library_history_manifest.dart';
 import 'package:openlib/state/state.dart'
     show libraryBooksProvider, libraryTagsProvider, myLibraryProvider;
 
@@ -48,6 +50,7 @@ const Set<String> _kLibraryFileExtensions = {
   'djvu',
   'cbr',
   'cbz',
+  'txt',
 };
 
 /// Normalizes a book format string into a clean lowercase extension without a
@@ -558,6 +561,7 @@ Future<void> deleteFileWithDbData(Ref ref, String md5, String format,
     }
     await dataBase.delete(md5);
     await dataBase.deleteBookState(actualFileName);
+    unawaited(exportLibraryHistoryManifest());
     // ignore: unused_result
     ref.refresh(myLibraryProvider);
     // ignore: unused_result
@@ -583,6 +587,10 @@ Future<int> syncLibraryWithDisk() async {
     if (storageStr.startsWith('content://')) {
       final entries = await AndroidPlatformBridge.listSafBooks(storageStr);
       if (entries == null) return 0;
+      changes += await importLibraryHistoryManifest(
+        storageDir: storageStr,
+        safEntries: entries,
+      );
       final booksInDb = await dataBase.getAll();
       final byUri = {for (final e in entries) e.uri: e.name};
       final byName = {for (final e in entries) e.name: e.uri};
@@ -595,6 +603,37 @@ Future<int> syncLibraryWithDisk() async {
           changes++;
         }
       }
+
+      // Import any existing SAF book files not yet recorded in DB or manifest.
+      final refreshed = await dataBase.getAll();
+      final knownRefs = <String>{
+        for (final b in refreshed) ...[
+          b.getFileName(),
+          formatStorageDirectoryLabel(b.getFileName()).split('/').last,
+        ],
+      };
+      for (final e in entries) {
+        if (knownRefs.contains(e.uri) || knownRefs.contains(e.name)) continue;
+        final dot = e.name.lastIndexOf('.');
+        final ext = dot > 0 ? e.name.substring(dot + 1).toLowerCase() : '';
+        final title = dot > 0 ? e.name.substring(0, dot) : e.name;
+        if (title.isEmpty) continue;
+        await dataBase.insert(MyBook(
+          id: 'saf_${e.name.hashCode.toUnsigned(32).toRadixString(16)}',
+          title: title,
+          author: 'Unknown',
+          thumbnail: '',
+          link: '',
+          publisher: '',
+          info: '',
+          description: '',
+          format: ext,
+          fileName: e.uri,
+        ));
+        changes++;
+      }
+
+      await exportLibraryHistoryManifest(storageDir: storageStr);
       return changes;
     }
 
@@ -604,6 +643,8 @@ Future<int> syncLibraryWithDisk() async {
       return 0;
     }
 
+    changes += await importLibraryHistoryManifest(storageDir: storageStr);
+
     // Get all books from database
     final booksInDb = await dataBase.getAll();
 
@@ -612,7 +653,8 @@ Future<int> syncLibraryWithDisk() async {
     final files = directory.listSync(recursive: false);
     for (var entity in files) {
       if (entity is File) {
-        final fileName = entity.path.split('/').last;
+        final fileName = entity.path.split(Platform.pathSeparator).last;
+        if (fileName.startsWith('.')) continue;
         final extension = fileName.split('.').last.toLowerCase();
         if (_kLibraryFileExtensions.contains(extension)) {
           filesOnDisk.add(fileName);
@@ -669,6 +711,7 @@ Future<int> syncLibraryWithDisk() async {
         }
       }
     }
+    await exportLibraryHistoryManifest(storageDir: storageStr);
   } catch (e) {
     // Silently fail
   }

@@ -8,12 +8,20 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
+import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/library_book_details.dart';
 import 'package:openlib/state/state.dart'
-    show einkModeProvider, reduceAnimationsProvider;
-import 'package:openlib/ui/book_info_page.dart';
+    show
+        activeDownloadsProvider,
+        chapterUpdateResultsProvider,
+        downloadManagerProvider,
+        einkModeProvider,
+        libraryBooksProvider,
+        myLibraryProvider,
+        reduceAnimationsProvider;
 import 'package:openlib/ui/components/book_info_widget.dart';
 import 'package:openlib/ui/components/file_buttons_widget.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
@@ -30,8 +38,10 @@ class BookPage extends ConsumerStatefulWidget {
 }
 
 class _BookPageState extends ConsumerState<BookPage> {
-  late final Future<MyBook?> bookInfo;
+  late Future<MyBook?> bookInfo;
   MyBook? _refreshedBook;
+  bool _isCheckingUpdate = false;
+  final Set<String> _handledCompletedTaskIds = {};
 
   @override
   void initState() {
@@ -46,6 +56,16 @@ class _BookPageState extends ConsumerState<BookPage> {
     return book;
   }
 
+  Future<void> _reloadLocalBook() async {
+    final details = ref.read(libraryBookDetailsProvider);
+    final updated = await details.load(widget.id);
+    if (updated != null && mounted) {
+      setState(() {
+        _refreshedBook = updated;
+      });
+    }
+  }
+
   Future<void> _refreshDescription(
       LibraryBookDetails details, MyBook book) async {
     final updated = await details.refreshDescription(book);
@@ -56,11 +76,92 @@ class _BookPageState extends ConsumerState<BookPage> {
     }
   }
 
+  DownloadTask? _findActiveTask(
+    Map<String, DownloadTask>? downloads,
+    String bookId,
+  ) {
+    if (downloads == null) return null;
+    for (final task in downloads.values) {
+      if (task.md5 == bookId &&
+          task.status != DownloadStatus.completed &&
+          task.status != DownloadStatus.failed &&
+          task.status != DownloadStatus.cancelled) {
+        return task;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _checkUpdatesInPlace(MyBook book) async {
+    if (_isCheckingUpdate) return;
+    setState(() => _isCheckingUpdate = true);
+    try {
+      final result = await checkChapterBookUpdate(
+        id: book.id,
+        link: book.link,
+      );
+      if (!mounted) return;
+      if (result.hasError) {
+        showSnackBar(context: context, message: result.summaryText);
+      } else {
+        ref.read(chapterUpdateResultsProvider.notifier).state = {
+          ...ref.read(chapterUpdateResultsProvider),
+          book.id: result,
+        };
+      }
+    } finally {
+      if (mounted) setState(() => _isCheckingUpdate = false);
+    }
+  }
+
+  Future<void> _startUpdateDownload(MyBook book) async {
+    final l10n = AppLocalizations.of(context);
+    final started = await startChapterUpdateDownload(
+      book: book,
+      downloadManager: ref.read(downloadManagerProvider),
+    );
+    if (!mounted) return;
+    showSnackBar(
+      context: context,
+      message: started
+          ? '已加入后台分章下载（可在下载记录查看进度）'
+          : l10n.downloadAlreadyInProgress,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final einkMode = ref.watch(einkModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final activeDownloads = ref.watch(activeDownloadsProvider).valueOrNull;
+    final updateResult = ref.watch(chapterUpdateResultsProvider)[widget.id];
+
+    ref.listen<AsyncValue<Map<String, DownloadTask>>>(
+      activeDownloadsProvider,
+      (prev, next) {
+        final nextMap = next.valueOrNull;
+        if (nextMap == null) return;
+        for (final task in nextMap.values) {
+          if (task.md5 == widget.id &&
+              task.status == DownloadStatus.completed &&
+              _handledCompletedTaskIds.add(task.id)) {
+            final currentUpdates = ref.read(chapterUpdateResultsProvider);
+            if (currentUpdates.containsKey(widget.id)) {
+              final nextUpdates = Map<String, ChapterUpdateCheckResult>.from(
+                  currentUpdates)
+                ..remove(widget.id);
+              ref.read(chapterUpdateResultsProvider.notifier).state =
+                  nextUpdates;
+            }
+            ref.invalidate(myLibraryProvider);
+            ref.invalidate(libraryBooksProvider);
+            unawaited(_reloadLocalBook());
+            break;
+          }
+        }
+      },
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -100,12 +201,9 @@ class _BookPageState extends ConsumerState<BookPage> {
         builder: (BuildContext context, AsyncSnapshot<MyBook?> snapshot) {
           if (snapshot.hasData) {
             final book = _refreshedBook ?? snapshot.data!;
-            final isChapterBook = (book.info ?? '').contains('已下载至：') ||
-                (book.info ?? '').contains('分章') ||
-                book.id.startsWith('copymanga:') ||
-                book.id.startsWith('sfacg:') ||
-                book.id.startsWith('novelia:') ||
-                book.id.startsWith('webnovel:');
+            final isChapterBook = isChapterDownloadedBook(book);
+            final activeTask = _findActiveTask(activeDownloads, book.id);
+            final savedInfo = book.info ?? '';
             return BookInfoWidget(
               data: book,
               child: SelectionContainer.disabled(
@@ -120,21 +218,94 @@ class _BookPageState extends ConsumerState<BookPage> {
                         Navigator.of(context).pop();
                       },
                     ),
-                    if (isChapterBook && book.link.startsWith('http')) ...[
+                    if (isChapterBook) ...[
+                      if (savedInfo.contains('已下载至：'))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            savedInfo.substring(savedInfo.indexOf('已下载至：')),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        key: const Key('mybook-check-update-button'),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => BookInfoPage(url: book.link),
+                      if (activeTask != null) ...[
+                        LinearProgressIndicator(
+                          value: activeTask.progress > 0
+                              ? activeTask.progress
+                              : ((einkMode || reduceAnimations) ? 0.0 : null),
+                          backgroundColor: einkMode ? Colors.white : null,
+                          color: einkMode ? Colors.black : null,
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${(activeTask.progress * 100).round()}% · ${activeTask.statusLabel ?? '正在后台下载…'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.update_rounded, size: 18),
-                        label: const Text('前往源站详情 · 检测更新'),
-                      ),
+                            TextButton(
+                              onPressed: () => ref
+                                  .read(downloadManagerProvider)
+                                  .cancelDownload(activeTask.id),
+                              child: const Text('取消'),
+                            ),
+                          ],
+                        ),
+                      ] else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                key: const Key('mybook-check-update-button'),
+                                onPressed: _isCheckingUpdate
+                                    ? null
+                                    : () => _checkUpdatesInPlace(book),
+                                child: _isCheckingUpdate
+                                    ? const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2),
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text('检测更新'),
+                                        ],
+                                      )
+                                    : const Text('检测更新'),
+                              ),
+                            ),
+                            if (updateResult != null &&
+                                updateResult.hasUpdate) ...[
+                              const SizedBox(width: 8),
+                              FilledButton.tonal(
+                                key: const Key('mybook-download-update-button'),
+                                onPressed: () => _startUpdateDownload(book),
+                                child: const Text('更新下载'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      if (updateResult != null && !updateResult.hasError)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            updateResult.summaryText,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: einkMode
+                                          ? Colors.black
+                                          : scheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                          ),
+                        ),
                     ],
                   ],
                 ),

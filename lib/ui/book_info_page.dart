@@ -1,6 +1,3 @@
-// Dart imports:
-import 'dart:convert';
-
 // Flutter imports:
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -11,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/refusal_action_sheet.dart';
 import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
+import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/bookfinder/l10n/localized_errors.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
@@ -19,13 +17,13 @@ import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
-import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/search_manager.dart';
 import 'package:openlib/state/state.dart'
     show
         activeDownloadsProvider,
         bookInfoProvider,
+        chapterUpdateResultsProvider,
         checkIdExists,
         downloadManagerProvider,
         einkModeProvider,
@@ -42,9 +40,16 @@ import 'package:openlib/ui/components/snack_bar_widget.dart';
 import 'package:openlib/ui/webview_page.dart';
 
 class BookInfoPage extends ConsumerWidget {
-  const BookInfoPage({super.key, required this.url});
+  const BookInfoPage({
+    super.key,
+    required this.url,
+    this.preview,
+    this.heroKey,
+  });
 
   final String url;
+  final BookData? preview;
+  final String? heroKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,6 +94,7 @@ class BookInfoPage extends ConsumerWidget {
         data: (data) {
           return BookInfoWidget(
             data: data,
+            heroKey: heroKey,
             child: SelectionContainer.disabled(
               child: ActionButtonWidget(data: data),
             ),
@@ -104,6 +110,46 @@ class BookInfoPage extends ConsumerWidget {
           );
         },
         loading: () {
+          if (preview != null) {
+            final previewData = BookInfoData(
+              title: preview!.title,
+              author: preview!.author,
+              thumbnail: preview!.thumbnail,
+              publisher: preview!.publisher,
+              info: preview!.info,
+              link: preview!.link,
+              md5: preview!.md5,
+              format: '',
+              description: null,
+              mirror: null,
+            );
+            return BookInfoWidget(
+              data: previewData,
+              heroKey: heroKey,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Center(
+                  child: (einkMode || reduceAnimations)
+                      ? Text(
+                          AppLocalizations.of(context).loading,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: einkMode ? Colors.black : null,
+                          ),
+                        )
+                      : SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: scheme.primary,
+                            strokeCap: StrokeCap.round,
+                          ),
+                        ),
+                ),
+              ),
+            );
+          }
           return Center(
             child: (einkMode || reduceAnimations)
                 ? Text(
@@ -142,11 +188,14 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   bool _isCheckingUpdate = false;
   bool _convertToSimplified = false;
   String? _updateNotice;
+  final Set<String> _handledCompletedTaskIds = {};
 
   @override
   void initState() {
     super.initState();
-    _loadChapterPrefs();
+    if ((widget.data.mirror ?? '').startsWith('chapter://')) {
+      _loadChapterPrefs();
+    }
   }
 
   Future<void> _loadChapterPrefs() async {
@@ -167,33 +216,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
     } catch (_) {}
   }
 
-  Future<({List<ChapterRef> toc, Future<String> Function(ChapterRef) fetcher})>
-      _resolveChapterSource() async {
-    final mirror = widget.data.mirror ?? '';
-    final dio = createDioWithLogging();
-    if (mirror.startsWith('chapter://copymanga/')) {
-      final provider = CopyMangaNovelProvider();
-      final toc = await provider.fetchVolumes(widget.data.link);
-      return (toc: toc, fetcher: (ref) => provider.fetchVolumeText(ref.url));
-    }
-    if (mirror.startsWith('chapter://novelia/')) {
-      final webId = mirror.substring('chapter://novelia/'.length);
-      final provider = NoveliaProvider();
-      final toc = await provider.fetchWebToc(webId);
-      return (toc: toc, fetcher: (ref) => provider.fetchWebChapterText(ref.url));
-    }
-    if (mirror.startsWith('chapter://sfacg/')) {
-      final provider = SfacgProvider();
-      final toc = await provider.fetchToc(widget.data.link);
-      return (toc: toc, fetcher: (ref) => provider.fetchChapterText(ref.url));
-    }
-    final toc = await WebNovelHtmlProvider.fetchFullToc(
-      widget.data.link,
-      dio: dio,
-    );
-    return (
-      toc: toc,
-      fetcher: (ref) => WebNovelHtmlProvider.fetchChapterText(ref.url, dio: dio),
+  Future<ResolvedChapterSource> _resolveChapterSource() {
+    return resolveChapterSource(
+      id: widget.data.md5,
+      link: widget.data.link,
+      mirror: widget.data.mirror,
     );
   }
 
@@ -204,37 +231,22 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       _updateNotice = null;
     });
     try {
-      final resolved = await _resolveChapterSource();
-      final latestCount = resolved.toc.length;
-      final latestTitle =
-          resolved.toc.isNotEmpty ? resolved.toc.last.title : '';
-      final savedRaw = await MyLibraryDb.instance
-          .getPreference('chapter_sync_${widget.data.md5}');
-      int prevCount = 0;
-      String prevTitle = '';
-      if (savedRaw is String && savedRaw.isNotEmpty) {
-        final map = jsonDecode(savedRaw);
-        if (map is Map) {
-          prevCount = (map['chapterCount'] as num?)?.toInt() ?? 0;
-          prevTitle = map['lastChapterTitle']?.toString() ?? '';
-        }
-      }
+      final result = await checkChapterBookUpdate(
+        id: widget.data.md5,
+        link: widget.data.link,
+        mirror: widget.data.mirror,
+      );
       if (!mounted) return;
-      if (latestCount > prevCount) {
-        final diff = latestCount - prevCount;
-        setState(() {
-          _updateNotice = '发现 $diff 个新章节（最新：$latestTitle）';
-        });
+      if (result.hasError) {
+        showSnackBar(context: context, message: result.summaryText);
       } else {
+        ref.read(chapterUpdateResultsProvider.notifier).state = {
+          ...ref.read(chapterUpdateResultsProvider),
+          widget.data.md5: result,
+        };
         setState(() {
-          _updateNotice = prevTitle.isNotEmpty
-              ? '已是最新（已下载至：$prevTitle）'
-              : '已是最新（共 $latestCount 章）';
+          _updateNotice = result.summaryText;
         });
-      }
-    } catch (e) {
-      if (mounted) {
-        showSnackBar(context: context, message: '检测更新失败：$e');
       }
     } finally {
       if (mounted) setState(() => _isCheckingUpdate = false);
@@ -565,11 +577,18 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       (prev, next) {
         final nextMap = next.valueOrNull;
         if (nextMap == null) return;
-        final prevMap = prev?.valueOrNull;
         for (final task in nextMap.values) {
           if (task.md5 == widget.data.md5 &&
               task.status == DownloadStatus.completed &&
-              prevMap?[task.id]?.status != DownloadStatus.completed) {
+              _handledCompletedTaskIds.add(task.id)) {
+            final currentUpdates = ref.read(chapterUpdateResultsProvider);
+            if (currentUpdates.containsKey(widget.data.md5)) {
+              final nextUpdates = Map<String, ChapterUpdateCheckResult>.from(
+                  currentUpdates)
+                ..remove(widget.data.md5);
+              ref.read(chapterUpdateResultsProvider.notifier).state =
+                  nextUpdates;
+            }
             ref.invalidate(checkIdExists(widget.data.md5));
             ref.invalidate(getBookByIdProvider(widget.data.md5));
             ref.invalidate(myLibraryProvider);
@@ -584,15 +603,25 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       data: (isExists) {
         if (isExists) {
           final fileName = bookData.whenOrNull(data: (book) => book?.fileName);
+          final savedFormat =
+              bookData.whenOrNull(data: (book) => book?.format) ??
+                  widget.data.format ??
+                  '';
           final savedInfo = bookData.whenOrNull(data: (book) => book?.info) ?? '';
           final isChapterBook =
               (widget.data.mirror ?? '').startsWith('chapter://');
+          final sharedUpdate =
+              ref.watch(chapterUpdateResultsProvider)[widget.data.md5];
+          final effectiveNotice = _updateNotice ??
+              (sharedUpdate != null && !sharedUpdate.hasError
+                  ? sharedUpdate.summaryText
+                  : null);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FileOpenAndDeleteButtons(
                 id: widget.data.md5,
-                format: widget.data.format ?? '',
+                format: savedFormat,
                 fileName: fileName,
                 onDelete: () async {
                   await Future.delayed(const Duration(seconds: 1));
@@ -615,29 +644,35 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: OutlinedButton(
                         key: const Key('chapter-check-update-button'),
                         onPressed:
                             _isCheckingUpdate ? null : _checkChapterUpdates,
-                        icon: _isCheckingUpdate
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
+                        child: _isCheckingUpdate
+                            ? const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text('检测更新'),
+                                ],
                               )
-                            : const Icon(Icons.update_rounded, size: 18),
-                        label: const Text('检测更新'),
+                            : const Text('检测更新'),
                       ),
                     ),
-                    if (_updateNotice != null &&
-                        _updateNotice!.startsWith('发现')) ...[
+                    if (effectiveNotice != null &&
+                        effectiveNotice.startsWith('发现')) ...[
                       const SizedBox(width: 8),
                       FilledButton.tonal(
                         onPressed: _findActiveTask(activeDownloads) != null
                             ? null
                             : () => _downloadChapterBook(
-                                (widget.data.format ?? '').toLowerCase() == 'txt'
+                                savedFormat.toLowerCase() == 'txt'
                                     ? ChapterExportFormat.txt
                                     : ChapterExportFormat.epub,
                               ),
@@ -646,11 +681,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                     ],
                   ],
                 ),
-                if (_updateNotice != null)
+                if (effectiveNotice != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      _updateNotice!,
+                      effectiveNotice,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: scheme.primary,
                             fontWeight: FontWeight.w600,
@@ -669,7 +704,11 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LinearProgressIndicator(
-                  value: activeTask.progress > 0 ? activeTask.progress : null,
+                  value: activeTask.progress > 0
+                      ? activeTask.progress
+                      : ((einkMode || reduceAnimations) ? 0.0 : null),
+                  backgroundColor: einkMode ? Colors.white : null,
+                  color: einkMode ? Colors.black : null,
                 ),
                 const SizedBox(height: 8),
                 Row(

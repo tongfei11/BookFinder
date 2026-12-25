@@ -11,7 +11,9 @@ import 'package:openlib/core/book_language.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/files.dart'
     show inferFormatFromFilenameOrUrl, normalizeBookFormat;
-import 'package:openlib/state/state.dart' show einkModeProvider;
+import 'package:openlib/state/state.dart'
+    show einkModeProvider, reduceAnimationsProvider;
+import 'package:openlib/ui/components/md3_transitions.dart';
 
 /// The canonical URL for a book page (copied via the detail AppBar action).
 String? openInSiteUrl({required String link}) {
@@ -22,8 +24,14 @@ String? openInSiteUrl({required String link}) {
 class BookInfoWidget extends ConsumerStatefulWidget {
   final Widget child;
   final dynamic data;
+  final String? heroKey;
 
-  const BookInfoWidget({super.key, required this.child, required this.data});
+  const BookInfoWidget({
+    super.key,
+    required this.child,
+    required this.data,
+    this.heroKey,
+  });
 
   @override
   ConsumerState<BookInfoWidget> createState() => _BookInfoWidgetState();
@@ -103,6 +111,7 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
     final scheme = theme.colorScheme;
     final data = widget.data;
     final einkMode = ref.watch(einkModeProvider);
+    final noMotion = einkMode || ref.watch(reduceAnimationsProvider);
 
     final title = (data.title ?? '').toString();
     final rawAuthor = (data.author ?? '').toString().trim();
@@ -225,22 +234,34 @@ class _BookInfoWidgetState extends ConsumerState<BookInfoWidget> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    coverWidget,
+                    maybeBookHero(
+                      tag: widget.heroKey != null
+                          ? bookCoverHeroTag(widget.heroKey!)
+                          : null,
+                      noMotion: noMotion,
+                      child: coverWidget,
+                    ),
                     const SizedBox(width: 18),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            title,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontSize: 22,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: primaryTextColor,
+                          maybeBookHero(
+                            tag: widget.heroKey != null
+                                ? bookTitleHeroTag(widget.heroKey!)
+                                : null,
+                            noMotion: noMotion,
+                            child: Text(
+                              title,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontSize: 22,
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                                color: primaryTextColor,
+                              ),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
                           ),
                           if (hasAuthor) ...[
                             const SizedBox(height: 8),

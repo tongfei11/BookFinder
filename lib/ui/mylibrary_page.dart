@@ -5,12 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
-import 'package:openlib/bookfinder/account/quota_status_capsule.dart';
+import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/files.dart'
     show
-        formatStorageDirectoryLabel,
         inferFormatFromFilenameOrUrl,
         normalizeBookFormat,
         syncLibraryWithDisk;
@@ -22,8 +21,78 @@ import 'package:openlib/ui/components/delete_dialog_widget.dart';
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/components/file_buttons_widget.dart'
     show openBookExternally;
+import 'package:openlib/ui/components/md3_search_bar.dart';
+import 'package:openlib/ui/components/md3_transitions.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
+import 'package:openlib/ui/components/snack_bar_widget.dart';
 import 'package:openlib/ui/mybook_page.dart';
+
+/// Canonical source display order matching the search results filter strip.
+const List<String> _canonicalSourceLabels = [
+  'Z-Library',
+  'LibGen',
+  '好读网',
+  '苦瓜书盘',
+  '爱下电子书',
+  'WeLib',
+  '雅书',
+  '轻小说文库',
+  'CopyManga',
+  'SF轻小说',
+  'Novelia',
+  '哔哩轻小说',
+  '笔趣阁',
+  '全本小说网',
+  '顶点小说',
+  '速读谷',
+  '书海阁',
+];
+
+/// Resolves the canonical source label for a downloaded [LibraryBook].
+String libraryBookSourceLabel(LibraryBook item) {
+  final link = item.book.link.toLowerCase();
+  final id = item.id.toLowerCase();
+  if (id.startsWith('wenku8:') || link.contains('wenku8.ywy.moe')) {
+    return '轻小说文库';
+  }
+  if (id.startsWith('sfacg:') || link.contains('sfacg.com')) return 'SF轻小说';
+  if (id.startsWith('copymanga:') ||
+      link.contains('mangacopy.com') ||
+      link.contains('copy202601.com') ||
+      link.contains('2026copy.com')) {
+    return 'CopyManga';
+  }
+  if (id.startsWith('novelia:') || link.contains('novelia.cc')) {
+    return 'Novelia';
+  }
+  if (id.startsWith('linovelib:') || link.contains('linovelib.com')) {
+    return '哔哩轻小说';
+  }
+  if (id.startsWith('xbiqugeinfo:') ||
+      id.startsWith('d8zw:') ||
+      id.startsWith('fsshu:') ||
+      link.contains('xbiquge.info') ||
+      link.contains('d8zw.com') ||
+      link.contains('fsshu.com')) {
+    return '笔趣阁';
+  }
+  if (id.startsWith('quanben:') || link.contains('quanben.io')) return '全本小说网';
+  if (id.startsWith('dingdian888:') || link.contains('dingdian888.com')) {
+    return '顶点小说';
+  }
+  if (id.startsWith('sudugu:') || link.contains('sudugu.cc')) return '速读谷';
+  if (id.startsWith('shuhaige:') || link.contains('shuhaige.net')) return '书海阁';
+  if (link.contains('haodoo.net')) return '好读网';
+  if (link.contains('kgbook.com')) return '苦瓜书盘';
+  if (link.contains('ixdzs8.com')) return '爱下电子书';
+  if (link.contains('yabook.blog') || link.contains('yabook.org')) return '雅书';
+  if (link.contains('welib') || link.contains('/md5/')) return 'WeLib';
+  if (link.contains('ads.php?md5=')) return 'LibGen';
+  if (link.contains('/book/')) return 'Z-Library';
+  final pub = (item.book.publisher ?? '').trim();
+  if (pub.isNotEmpty && pub.length <= 16) return pub;
+  return '';
+}
 
 class MyLibraryPage extends ConsumerStatefulWidget {
   const MyLibraryPage({super.key, this.showTitle = true, this.asRoute = false});
@@ -37,49 +106,22 @@ class MyLibraryPage extends ConsumerStatefulWidget {
 
 class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
   bool _isRefreshing = false;
+  bool _isCheckingAllChapters = false;
+  int _checkedChapterCount = 0;
+  int _totalChapterCount = 0;
+  String? _selectedSource;
+  bool _tabsExpanded = false;
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
+  final Set<String> _handledCompletedTaskIds = {};
   bool _hasTriggeredRefresh = false;
-
-  static const _sortPrefKey = 'librarySortMode';
-
-  static const List<LibrarySortMode> _historySortModes = [
-    LibrarySortMode.dateAddedDesc,
-    LibrarySortMode.dateAddedAsc,
-    LibrarySortMode.titleAsc,
-    LibrarySortMode.titleDesc,
-    LibrarySortMode.authorAsc,
-    LibrarySortMode.fileSizeDesc,
-    LibrarySortMode.fileSizeAsc,
-  ];
 
   @override
   void initState() {
     super.initState();
-    _restoreSortMode();
     if (PlatformUtils.isDesktop) {
       _scrollController.addListener(_onScroll);
     }
-  }
-
-  Future<void> _restoreSortMode() async {
-    try {
-      final stored = await dataBase.getPreference(_sortPrefKey);
-      if (stored is String) {
-        final mode = LibrarySortMode.fromKey(stored);
-        ref.read(librarySortModeProvider.notifier).state =
-            mode == LibrarySortMode.readingStatus
-                ? LibrarySortMode.dateAddedDesc
-                : mode;
-      }
-    } catch (_) {
-      // Not saved yet: default is already in place.
-    }
-  }
-
-  Future<void> _persistSortMode(LibrarySortMode mode) async {
-    ref.read(librarySortModeProvider.notifier).state = mode;
-    await dataBase.savePreference(_sortPrefKey, mode.key);
   }
 
   @override
@@ -122,31 +164,93 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     }
   }
 
-  String _localizedSortLabel(AppLocalizations l10n, LibrarySortMode mode) {
-    switch (mode) {
-      case LibrarySortMode.dateAddedDesc:
-        return l10n.sortDateNewest;
-      case LibrarySortMode.dateAddedAsc:
-        return l10n.sortDateOldest;
-      case LibrarySortMode.titleAsc:
-        return l10n.sortTitleAZ;
-      case LibrarySortMode.titleDesc:
-        return l10n.sortTitleZA;
-      case LibrarySortMode.authorAsc:
-        return l10n.sortAuthorAZ;
-      case LibrarySortMode.fileSizeDesc:
-        return l10n.sortSizeLargest;
-      case LibrarySortMode.fileSizeAsc:
-        return l10n.sortSizeSmallest;
-      case LibrarySortMode.authorDesc:
-      case LibrarySortMode.readingStatus:
-        return mode.label;
+  Future<void> _checkAllChapterUpdates(List<LibraryBook> chapterBooks) async {
+    if (_isCheckingAllChapters || chapterBooks.isEmpty) return;
+    setState(() {
+      _isCheckingAllChapters = true;
+      _checkedChapterCount = 0;
+      _totalChapterCount = chapterBooks.length;
+    });
+
+    var updatedBooks = 0;
+    var failedBooks = 0;
+    final nextResults = Map<String, ChapterUpdateCheckResult>.from(
+      ref.read(chapterUpdateResultsProvider),
+    );
+
+    try {
+      const concurrency = 3;
+      for (var i = 0; i < chapterBooks.length; i += concurrency) {
+        final batch = chapterBooks.skip(i).take(concurrency).toList();
+        final results = await Future.wait(
+          batch.map(
+            (item) => checkChapterBookUpdate(
+              id: item.id,
+              link: item.book.link,
+            ),
+          ),
+        );
+        for (final res in results) {
+          nextResults[res.bookId] = res;
+          if (res.hasError) {
+            failedBooks++;
+          } else if (res.hasUpdate) {
+            updatedBooks++;
+          }
+        }
+        if (mounted) {
+          ref.read(chapterUpdateResultsProvider.notifier).state =
+              Map<String, ChapterUpdateCheckResult>.from(nextResults);
+          setState(() {
+            _checkedChapterCount =
+                (_checkedChapterCount + batch.length).clamp(0, _totalChapterCount);
+          });
+        }
+      }
+
+      if (mounted) {
+        final String message;
+        if (updatedBooks > 0) {
+          message = failedBooks > 0
+              ? '检测完成：发现 $updatedBooks 本有新章节（$failedBooks 本检测失败）'
+              : '检测完成：发现 $updatedBooks 本有新章节';
+        } else if (failedBooks > 0) {
+          message = '检测完成：暂无新章节（$failedBooks 本检测失败）';
+        } else {
+          message = '检测完成：所有分章书籍均为最新';
+        }
+        showSnackBar(context: context, message: message);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCheckingAllChapters = false;
+        });
+      }
     }
   }
 
-  Widget _buildSortAndSyncActions(BuildContext context, bool noMotion) {
+  Future<void> _startRowChapterUpdate(LibraryBook item) async {
     final l10n = AppLocalizations.of(context);
-    final sortMode = ref.watch(librarySortModeProvider);
+    final started = await startChapterUpdateDownload(
+      book: item.book,
+      downloadManager: ref.read(downloadManagerProvider),
+    );
+    if (!mounted) return;
+    showSnackBar(
+      context: context,
+      message: started
+          ? '已加入后台分章下载：${item.title}'
+          : l10n.downloadAlreadyInProgress,
+    );
+  }
+
+  Widget _buildTopRightActions(
+    BuildContext context,
+    bool noMotion,
+    List<LibraryBook> chapterBooks,
+  ) {
+    final l10n = AppLocalizations.of(context);
     final einkMode = ref.watch(einkModeProvider);
     final iconColor =
         einkMode ? Colors.black : Theme.of(context).colorScheme.primary;
@@ -154,28 +258,38 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PopupMenuButton<LibrarySortMode>(
-          tooltip: l10n.sortLibrary,
-          icon: Icon(Icons.sort_rounded, color: iconColor),
-          initialValue: sortMode,
-          onSelected: _persistSortMode,
-          itemBuilder: (BuildContext context) => [
-            for (final mode in _historySortModes)
-              PopupMenuItem(
-                value: mode,
-                child: Row(
-                  children: [
-                    if (mode == sortMode)
-                      Icon(Icons.check, size: 18, color: iconColor)
-                    else
-                      const SizedBox(width: 18),
-                    const SizedBox(width: 8),
-                    Text(_localizedSortLabel(l10n, mode)),
-                  ],
+        if (chapterBooks.isNotEmpty)
+          TextButton(
+            key: const Key('library-update-chapters-button'),
+            onPressed: _isCheckingAllChapters
+                ? null
+                : () => _checkAllChapterUpdates(chapterBooks),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_isCheckingAllChapters && !noMotion) ...[
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: iconColor,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  _isCheckingAllChapters
+                      ? '检测中 $_checkedChapterCount/$_totalChapterCount'
+                      : '更新章节',
+                  style: TextStyle(
+                    color: iconColor,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-          ],
-        ),
+              ],
+            ),
+          ),
         if (PlatformUtils.isDesktop)
           IconButton(
             onPressed: _isRefreshing ? null : _refreshLibrary,
@@ -195,7 +309,11 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     );
   }
 
-  Widget _buildTitleWithSort(BuildContext context, bool noMotion) {
+  Widget _buildTitleWithActions(
+    BuildContext context,
+    bool noMotion,
+    List<LibraryBook> chapterBooks,
+  ) {
     final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.only(left: 5, right: 5),
@@ -203,7 +321,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           TitleText(l10n.navMyLibrary),
-          _buildSortAndSyncActions(context, noMotion),
+          _buildTopRightActions(context, noMotion, chapterBooks),
         ],
       ),
     );
@@ -211,59 +329,146 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
 
   Widget _buildSearchField(BuildContext context, {bool compact = false}) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final einkMode = ref.watch(einkModeProvider);
     final query = ref.watch(librarySearchQueryProvider);
 
     return Padding(
       padding: compact
           ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: TextField(
+          : const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Md3eSearchBar(
         controller: _searchController,
-        showCursor: true,
-        cursorColor: einkMode ? Colors.black : scheme.primary,
-        decoration: InputDecoration(
-          isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          hintText: l10n.searchLibraryHint,
-          hintStyle: TextStyle(
-            color: einkMode ? Colors.black54 : scheme.onSurfaceVariant,
-            fontSize: 12,
-          ),
-          prefixIcon: const Icon(Icons.search, size: 18),
-          suffixIcon: query.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.close, size: 18),
-                  tooltip: l10n.close,
-                  onPressed: () {
-                    _searchController.clear();
-                    ref.read(librarySearchQueryProvider.notifier).state = '';
-                  },
-                )
-              : null,
-          enabledBorder: OutlineInputBorder(
-            borderSide: BorderSide(
-              color: einkMode ? Colors.black : scheme.outlineVariant,
-              width: einkMode ? 1.2 : 1,
-            ),
-            borderRadius: BorderRadius.all(Radius.circular(einkMode ? 4 : 14)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderSide: BorderSide(
-              color: einkMode ? Colors.black : scheme.primary,
-              width: 1.8,
-            ),
-            borderRadius: BorderRadius.all(Radius.circular(einkMode ? 4 : 14)),
-          ),
-        ),
-        style: TextStyle(
-          color: einkMode ? Colors.black : scheme.onSurface,
-          fontSize: 13,
-        ),
+        hintText: l10n.searchLibraryHint,
+        einkMode: einkMode,
+        height: compact ? 44 : 48,
         onChanged: (value) =>
             ref.read(librarySearchQueryProvider.notifier).state = value,
+        trailing: query.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.clear_rounded, size: 20),
+                tooltip: l10n.close,
+                onPressed: () {
+                  _searchController.clear();
+                  ref.read(librarySearchQueryProvider.notifier).state = '';
+                },
+              )
+            : null,
+      ),
+    );
+  }
+
+  List<({String label, int count})> _sourceCounts(List<LibraryBook> books) {
+    final counts = <String, int>{};
+    for (final item in books) {
+      final label = libraryBookSourceLabel(item);
+      if (label.isEmpty) continue;
+      counts[label] = (counts[label] ?? 0) + 1;
+    }
+    final ordered = <({String label, int count})>[];
+    for (final canonical in _canonicalSourceLabels) {
+      final c = counts.remove(canonical);
+      if (c != null && c > 0) {
+        ordered.add((label: canonical, count: c));
+      }
+    }
+    final extras = counts.keys.toList()..sort();
+    for (final extra in extras) {
+      ordered.add((label: extra, count: counts[extra]!));
+    }
+    return ordered;
+  }
+
+  Widget _buildSourceTabsStrip(
+    BuildContext context,
+    AppLocalizations l10n,
+    List<LibraryBook> baseBooks, {
+    required String? effectiveSelectedSource,
+    required bool einkMode,
+  }) {
+    final sources = _sourceCounts(baseBooks);
+    if (sources.isEmpty) return const SizedBox.shrink();
+
+    final totalCount = baseBooks.length;
+    final allLabel = totalCount > 0
+        ? '${l10n.allSourcesTab} · $totalCount'
+        : l10n.allSourcesTab;
+
+    final chips = <Widget>[
+      ChoiceChip(
+        key: const Key('library-source-tab-all'),
+        label: Text(allLabel),
+        selected: effectiveSelectedSource == null,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) {
+          if (_selectedSource != null) {
+            setState(() => _selectedSource = null);
+          }
+        },
+      ),
+      for (final entry in sources)
+        ChoiceChip(
+          key: Key('library-source-tab-${entry.label}'),
+          label: Text('${entry.label} · ${entry.count}'),
+          selected: effectiveSelectedSource == entry.label,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          onSelected: (_) {
+            setState(() => _selectedSource = entry.label);
+          },
+        ),
+    ];
+
+    if (_tabsExpanded) {
+      return Padding(
+        key: const Key('library-source-tabs'),
+        padding: const EdgeInsets.fromLTRB(12, 4, 8, 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: chips,
+              ),
+            ),
+            if (chips.length > 4)
+              IconButton(
+                key: const Key('library-source-tabs-expand-toggle'),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.expand_less_rounded, size: 20),
+                tooltip: '收起书源标签',
+                onPressed: () => setState(() => _tabsExpanded = false),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      key: const Key('library-source-tabs'),
+      height: 46,
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 6),
+              itemCount: chips.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, index) => chips[index],
+            ),
+          ),
+          if (chips.length > 4)
+            IconButton(
+              key: const Key('library-source-tabs-expand-toggle'),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.expand_more_rounded, size: 20),
+              tooltip: '展开全部书源',
+              onPressed: () => setState(() => _tabsExpanded = true),
+            ),
+        ],
       ),
     );
   }
@@ -277,16 +482,31 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final noMotion = einkMode || reduceAnimations;
     final libraryBooks = ref.watch(libraryBooksProvider);
+    final chapterUpdates = ref.watch(chapterUpdateResultsProvider);
+    final activeDownloads = ref.watch(activeDownloadsProvider).valueOrNull;
+
+    final allDownloaded = libraryBooks.valueOrNull ?? const <LibraryBook>[];
+    final chapterBooks = [
+      for (final item in allDownloaded)
+        if (isChapterDownloadedBook(item.book)) item,
+    ];
 
     ref.listen<AsyncValue<Map<String, DownloadTask>>>(
       activeDownloadsProvider,
       (prev, next) {
         final nextMap = next.valueOrNull;
         if (nextMap == null) return;
-        final prevMap = prev?.valueOrNull;
         for (final task in nextMap.values) {
           if (task.status == DownloadStatus.completed &&
-              prevMap?[task.id]?.status != DownloadStatus.completed) {
+              _handledCompletedTaskIds.add(task.id)) {
+            final currentUpdates = ref.read(chapterUpdateResultsProvider);
+            if (currentUpdates.containsKey(task.md5)) {
+              final nextUpdates = Map<String, ChapterUpdateCheckResult>.from(
+                  currentUpdates)
+                ..remove(task.md5);
+              ref.read(chapterUpdateResultsProvider.notifier).state =
+                  nextUpdates;
+            }
             ref.invalidate(myLibraryProvider);
             ref.invalidate(libraryBooksProvider);
             break;
@@ -299,7 +519,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
       children: [
         if (widget.showTitle && !widget.asRoute) ...[
           const SizedBox(height: 8),
-          _buildTitleWithSort(context, noMotion),
+          _buildTitleWithActions(context, noMotion, chapterBooks),
         ],
         Expanded(
           child: libraryBooks.when(
@@ -307,7 +527,27 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
               final organized = ref.watch(organizedLibraryProvider);
               final searchQuery = ref.watch(librarySearchQueryProvider).trim();
               final showSearchInput = data.length > 3 || searchQuery.isNotEmpty;
+
+              final availableSources = {
+                for (final item in organized) libraryBookSourceLabel(item),
+              }..remove('');
+              final effectiveSelectedSource =
+                  (_selectedSource != null &&
+                          availableSources.contains(_selectedSource))
+                      ? _selectedSource
+                      : null;
+
+              final visibleBooks = effectiveSelectedSource == null
+                  ? organized
+                  : [
+                      for (final item in organized)
+                        if (libraryBookSourceLabel(item) ==
+                            effectiveSelectedSource)
+                          item,
+                    ];
+
               final anyFilterActive = searchQuery.isNotEmpty ||
+                  effectiveSelectedSource != null ||
                   ref.watch(libraryTagFilterProvider).isNotEmpty ||
                   ref.watch(libraryStatusFilterProvider) != null;
 
@@ -331,7 +571,8 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                                       : const SizedBox.shrink(),
                                 ),
                                 if (showSearchInput) const SizedBox(width: 8),
-                                _buildSortAndSyncActions(context, noMotion),
+                                _buildTopRightActions(
+                                    context, noMotion, chapterBooks),
                               ],
                             ),
                           ),
@@ -340,9 +581,17 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                         SliverToBoxAdapter(
                           child: _buildSearchField(context),
                         ),
-                      const SliverToBoxAdapter(child: QuotaStatusCapsule()),
+                      SliverToBoxAdapter(
+                        child: _buildSourceTabsStrip(
+                          context,
+                          l10n,
+                          organized,
+                          effectiveSelectedSource: effectiveSelectedSource,
+                          einkMode: einkMode,
+                        ),
+                      ),
                       const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
-                      if (organized.isEmpty && anyFilterActive)
+                      if (visibleBooks.isEmpty && anyFilterActive)
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.all(24),
@@ -363,13 +612,26 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                         SliverList(
                           delegate: SliverChildBuilderDelegate(
                             (context, index) {
-                              final item = organized[index];
+                              final item = visibleBooks[index];
+                              final updateResult = chapterUpdates[item.id];
+                              final isDownloading = activeDownloads?.values.any(
+                                    (t) =>
+                                        t.md5 == item.id &&
+                                        t.status != DownloadStatus.completed &&
+                                        t.status != DownloadStatus.failed &&
+                                        t.status != DownloadStatus.cancelled,
+                                  ) ??
+                                  false;
                               return Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   _DownloadHistoryRow(
                                     item: item,
                                     einkMode: einkMode,
+                                    updateResult: updateResult,
+                                    isDownloading: isDownloading,
+                                    onUpdateDownload: () =>
+                                        _startRowChapterUpdate(item),
                                     onOpen: (fmt) => openBookExternally(
                                       fileName: item.book.getFileName(),
                                       format: fmt,
@@ -379,7 +641,8 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                                     onDetails: () {
                                       Navigator.push(
                                         context,
-                                        MaterialPageRoute(
+                                        md3DetailPageRoute(
+                                          noMotion: noMotion,
                                           builder: (_) =>
                                               BookPage(id: item.id),
                                         ),
@@ -414,7 +677,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                                 ],
                               );
                             },
-                            childCount: organized.length,
+                            childCount: visibleBooks.length,
                           ),
                         ),
                       const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -436,7 +699,6 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                       mainAxisAlignment: MainAxisAlignment.start,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const QuotaStatusCapsule(),
                         const ActiveDownloadsWidget(),
                         const SizedBox(height: 40),
                         Icon(
@@ -500,7 +762,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.navMyLibrary),
-        actions: [_buildSortAndSyncActions(context, noMotion)],
+        actions: [_buildTopRightActions(context, noMotion, chapterBooks)],
       ),
       body: content,
     );
@@ -514,6 +776,9 @@ class _DownloadHistoryRow extends StatelessWidget {
     required this.onOpen,
     required this.onDetails,
     required this.onDelete,
+    this.updateResult,
+    this.isDownloading = false,
+    this.onUpdateDownload,
   });
 
   final LibraryBook item;
@@ -521,6 +786,9 @@ class _DownloadHistoryRow extends StatelessWidget {
   final ValueChanged<String> onOpen;
   final VoidCallback onDetails;
   final ValueChanged<String> onDelete;
+  final ChapterUpdateCheckResult? updateResult;
+  final bool isDownloading;
+  final VoidCallback? onUpdateDownload;
 
   String _resolvedFormat() {
     final direct = normalizeBookFormat(item.book.format);
@@ -545,54 +813,6 @@ class _DownloadHistoryRow extends StatelessWidget {
     return '';
   }
 
-  String _displayFileName() {
-    final raw = item.book.getFileName();
-    if (raw.isEmpty) return '';
-    final formatted = formatStorageDirectoryLabel(raw);
-    if (formatted.contains('/')) {
-      return formatted.split('/').last;
-    }
-    return formatted;
-  }
-
-  String _sourceLabel() {
-    final link = item.book.link.toLowerCase();
-    final id = item.id.toLowerCase();
-    if (id.startsWith('wenku8:') || link.contains('wenku8.ywy.moe')) return '轻小说文库';
-    if (id.startsWith('sfacg:') || link.contains('sfacg.com')) return 'SF轻小说';
-    if (id.startsWith('copymanga:') ||
-        link.contains('mangacopy.com') ||
-        link.contains('copy202601.com') ||
-        link.contains('2026copy.com')) {
-      return 'CopyManga';
-    }
-    if (id.startsWith('novelia:') || link.contains('novelia.cc')) return 'Novelia';
-    if (id.startsWith('xbiqugeinfo:') ||
-        id.startsWith('d8zw:') ||
-        id.startsWith('fsshu:') ||
-        link.contains('xbiquge.info') ||
-        link.contains('d8zw.com') ||
-        link.contains('fsshu.com')) {
-      return '笔趣阁';
-    }
-    if (id.startsWith('quanben:') || link.contains('quanben.io')) return '全本小说网';
-    if (id.startsWith('dingdian888:') || link.contains('dingdian888.com')) {
-      return '顶点小说';
-    }
-    if (id.startsWith('sudugu:') || link.contains('sudugu.cc')) return '速读谷';
-    if (id.startsWith('shuhaige:') || link.contains('shuhaige.net')) return '书海阁';
-    if (link.contains('haodoo.net')) return '好读网';
-    if (link.contains('kgbook.com')) return '苦瓜书盘';
-    if (link.contains('ixdzs8.com')) return '爱下电子书';
-    if (link.contains('yabook.blog') || link.contains('yabook.org')) return '雅书';
-    if (link.contains('welib') || link.contains('/md5/')) return 'WeLib';
-    if (link.contains('ads.php?md5=')) return 'LibGen';
-    if (link.contains('/book/')) return 'Z-Library';
-    final pub = (item.book.publisher ?? '').trim();
-    if (pub.isNotEmpty && pub.length <= 16) return pub;
-    return '';
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -602,13 +822,12 @@ class _DownloadHistoryRow extends StatelessWidget {
     final badge = fmt.isEmpty ? 'FILE' : fmt.toUpperCase();
     final author = (item.book.author ?? '').trim();
     final sizeText = _formatBytes(item.fileSizeBytes, item.book.info);
-    final fileName = _displayFileName();
-    final sourceLabel = _sourceLabel();
+    final sourceLabel = libraryBookSourceLabel(item);
+    final hasUpdate = updateResult != null && updateResult!.hasUpdate;
 
     final metaParts = <String>[
       if (author.isNotEmpty && author.toLowerCase() != 'unknown') author,
       if (sizeText.isNotEmpty) sizeText,
-      if (fileName.isNotEmpty) fileName,
     ];
 
     final primaryColor = einkMode ? Colors.black : scheme.onSurface;
@@ -698,6 +917,37 @@ class _DownloadHistoryRow extends StatelessWidget {
                               ),
                             ),
                           ),
+                      ],
+                    ),
+                  ],
+                  if (hasUpdate) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            updateResult!.summaryText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: einkMode ? Colors.black : scheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 28),
+                          ),
+                          onPressed: isDownloading ? null : onUpdateDownload,
+                          child: Text(
+                            isDownloading ? '下载中' : '更新',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
                       ],
                     ),
                   ],

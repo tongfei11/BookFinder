@@ -32,6 +32,7 @@ import 'package:openlib/state/state.dart'
         instanceManagerProvider,
         localeOverrideProvider,
         mirrorStatusRevisionProvider,
+        libraryBooksProvider,
         myLibraryProvider,
         providerMirrorSummaryProvider,
         reduceAnimationsProvider,
@@ -45,6 +46,7 @@ import 'package:openlib/ui/about_page.dart';
 import 'package:openlib/ui/components/reader_app_setting.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
 import 'package:openlib/ui/instances_page.dart';
+import 'package:openlib/ui/mirror_update_page.dart';
 
 // Scans a directory for book files (epub, pdf) and imports them to the library database
 Future<void> scanAndImportBooks(
@@ -424,14 +426,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
               TextButton.icon(
-                key: const Key('mirror-test-button'),
-                onPressed: _openMirrorTestPage,
-                icon: const Icon(Icons.speed_outlined, size: 18),
-                label: const Text('镜像测速'),
+                key: const Key('mirror-update-button'),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MirrorUpdatePage()),
+                  );
+                },
+                icon: const Icon(Icons.sync_rounded, size: 18),
+                label: const Text('镜像更新'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('mirror-test-button'),
+                onPressed: _openMirrorTestPage,
+                icon: const Icon(Icons.speed_outlined, size: 18),
+                label: const Text('测速'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 ),
               ),
             ],
@@ -1048,12 +1066,13 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                       }
                       await dataBase.savePreference(
                           'bookStorageDirectory', pickedDirectory);
+                      await syncLibraryWithDisk();
                       if (!pickedDirectory.startsWith('content://')) {
                         await scanAndImportBooks(
                             pickedDirectory, dataBase, ref);
                       }
-                      // ignore: unused_result
-                      ref.refresh(myLibraryProvider);
+                      ref.invalidate(myLibraryProvider);
+                      ref.invalidate(libraryBooksProvider);
                       if (mounted) setState(() {});
                     },
                   );
@@ -1335,6 +1354,8 @@ class SourceManagementPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final einkMode = ref.watch(einkModeProvider);
+    final scheme = Theme.of(context).colorScheme;
     final enabledIds = ref.watch(searchProviderToggles).valueOrNull ??
         SearchManager.defaultEnabledProviders;
     final groups = <String, List<({SearchProviderId id, String title, String group, List<String> tags})>>{};
@@ -1355,18 +1376,6 @@ class SourceManagementPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('书源管理'),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const InstancesPage()),
-              );
-            },
-            icon: const Icon(Icons.speed_outlined, size: 18),
-            label: const Text('镜像测速'),
-          ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -1401,17 +1410,29 @@ class SourceManagementPage extends ConsumerWidget {
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer,
-                              borderRadius: BorderRadius.circular(4),
+                              color: einkMode
+                                  ? Colors.white
+                                  : scheme.secondaryContainer,
+                              borderRadius:
+                                  BorderRadius.circular(einkMode ? 3 : 4),
+                              border: einkMode
+                                  ? Border.all(color: Colors.black, width: 1)
+                                  : null,
                             ),
                             child: Text(
                               tag,
                               style: Theme.of(context)
                                   .textTheme
                                   .labelSmall
-                                  ?.copyWith(fontSize: 10),
+                                  ?.copyWith(
+                                    fontSize: 10,
+                                    fontWeight: einkMode
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                    color: einkMode
+                                        ? Colors.black
+                                        : scheme.onSecondaryContainer,
+                                  ),
                             ),
                           ),
                       ],

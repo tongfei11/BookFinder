@@ -64,12 +64,16 @@ class WebNovelHtmlProvider implements SearchProvider {
     final url = '$_baseUrl$searchPath';
     Response<String> resp;
     if (usePost) {
+      final postHeaders = <String, dynamic>{
+        'Referer': '$_baseUrl/',
+        ...extraHeaders,
+      };
       resp = await _dio.post<String>(
         url,
         data: {...extraPostData, queryParam: q},
         options: Options(
           contentType: Headers.formUrlEncodedContentType,
-          headers: extraHeaders.isNotEmpty ? extraHeaders : null,
+          headers: postHeaders,
           followRedirects: false,
           validateStatus: (_) => true,
         ),
@@ -82,7 +86,7 @@ class WebNovelHtmlProvider implements SearchProvider {
           resp = await _dio.get<String>(
             redirectUrl,
             options: Options(
-              headers: extraHeaders.isNotEmpty ? extraHeaders : null,
+              headers: postHeaders,
               validateStatus: (_) => true,
             ),
           );
@@ -99,8 +103,17 @@ class WebNovelHtmlProvider implements SearchProvider {
       );
     }
     if (resp.statusCode != 200 || resp.data == null) return const [];
+    final body = resp.data!;
+    if (body.contains('搜索间隔') || body.contains('搜索太频繁')) {
+      final secMatch = RegExp(r'(\d+)\s*秒').firstMatch(body);
+      final waitSec = int.tryParse(secMatch?.group(1) ?? '') ?? 15;
+      throw ProviderRateLimitException(
+        sourceName: displayName,
+        retryAfter: Duration(seconds: waitSec),
+      );
+    }
     final finalUrl = resp.realUri.toString();
-    return parseSearchHtml(resp.data!, _baseUrl, finalUrl: finalUrl);
+    return parseSearchHtml(body, _baseUrl, finalUrl: finalUrl);
   }
 
   List<BookData> parseSearchHtml(

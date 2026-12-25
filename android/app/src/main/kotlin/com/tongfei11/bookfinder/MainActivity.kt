@@ -338,6 +338,41 @@ class MainActivity : FlutterActivity() {
                         }.start()
                     }
 
+                    "writeSafTextFile" -> {
+                        val treeUri = call.argument<String>("treeUri")
+                        val fileName = call.argument<String>("fileName")
+                        val content = call.argument<String>("content")
+                        if (treeUri.isNullOrEmpty() || fileName.isNullOrEmpty() || content == null) {
+                            result.error("invalid_args", "treeUri, fileName, content required", null)
+                            return@setMethodCallHandler
+                        }
+                        Thread {
+                            try {
+                                val ok = writeSafTreeTextFile(treeUri, fileName, content)
+                                mainHandler.post { result.success(ok) }
+                            } catch (e: Exception) {
+                                mainHandler.post { result.success(false) }
+                            }
+                        }.start()
+                    }
+
+                    "readSafTextFile" -> {
+                        val treeUri = call.argument<String>("treeUri")
+                        val fileName = call.argument<String>("fileName")
+                        if (treeUri.isNullOrEmpty() || fileName.isNullOrEmpty()) {
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
+                        Thread {
+                            try {
+                                val text = readSafTreeTextFile(treeUri, fileName)
+                                mainHandler.post { result.success(text) }
+                            } catch (_: Exception) {
+                                mainHandler.post { result.success(null) }
+                            }
+                        }.start()
+                    }
+
                     "decodeCharset" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val charsetName = call.argument<String>("charset") ?: "GB18030"
@@ -586,6 +621,67 @@ class MainActivity : FlutterActivity() {
         }
 
         return finalUri.toString()
+    }
+
+    private fun findSafChildByName(treeUri: Uri, fileName: String): Uri? {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri,
+            DocumentsContract.getTreeDocumentId(treeUri)
+        )
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        )
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (idCol < 0 || nameCol < 0) continue
+                val name = cursor.getString(nameCol) ?: continue
+                if (name == fileName) {
+                    val docId = cursor.getString(idCol) ?: continue
+                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun writeSafTreeTextFile(
+        treeUriStr: String,
+        fileName: String,
+        content: String
+    ): Boolean {
+        val treeUri = Uri.parse(treeUriStr)
+        var targetUri = findSafChildByName(treeUri, fileName)
+        if (targetUri == null) {
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri,
+                DocumentsContract.getTreeDocumentId(treeUri)
+            )
+            targetUri = DocumentsContract.createDocument(
+                contentResolver,
+                parentDocUri,
+                "application/json",
+                fileName
+            ) ?: return false
+        }
+        val stream = contentResolver.openOutputStream(targetUri, "wt")
+            ?: contentResolver.openOutputStream(targetUri, "w")
+            ?: return false
+        stream.use { output ->
+            output.write(content.toByteArray(Charsets.UTF_8))
+            output.flush()
+        }
+        return true
+    }
+
+    private fun readSafTreeTextFile(treeUriStr: String, fileName: String): String? {
+        val treeUri = Uri.parse(treeUriStr)
+        val targetUri = findSafChildByName(treeUri, fileName) ?: return null
+        return contentResolver.openInputStream(targetUri)?.use { input ->
+            input.readBytes().toString(Charsets.UTF_8)
+        }
     }
 
     private fun listSafTreeBooks(treeUriStr: String): List<Map<String, String>> {

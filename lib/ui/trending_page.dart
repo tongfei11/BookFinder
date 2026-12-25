@@ -67,86 +67,116 @@ class _TrendingPageState extends ConsumerState<TrendingPage> {
               final end = math.min(start + perPage, data.length);
               final pageItems = data.sublist(start, end);
 
+              void goPrevPage() {
+                if (safePage > 0) {
+                  setState(() => _einkPageIndex = safePage - 1);
+                }
+              }
+
+              void goNextPage() {
+                if (safePage + 1 < totalPages) {
+                  setState(() => _einkPageIndex = safePage + 1);
+                }
+              }
+
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                      physics: const ClampingScrollPhysics(),
-                      itemCount: pageItems.length,
-                      separatorBuilder: (_, __) => const Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: Colors.black,
-                      ),
-                      itemBuilder: (context, index) {
-                        final item = pageItems[index];
-                        final query = (item.searchQuery?.isNotEmpty == true)
-                            ? item.searchQuery!
-                            : (item.title ?? '');
-                        final coverUrl = item.thumbnail ?? '';
-                        return InkWell(
-                          onTap: () => _openQuery(context, query),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 8),
-                            child: Row(
-                              children: [
-                                if (!hideCovers) ...[
-                                  Container(
-                                    width: 44,
-                                    height: 62,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(4),
-                                      border: Border.all(
-                                        color: Colors.black,
-                                        width: 1,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragEnd: (details) {
+                        final v = details.primaryVelocity ?? 0;
+                        if (v < -150) {
+                          goNextPage();
+                        } else if (v > 150) {
+                          goPrevPage();
+                        }
+                      },
+                      onVerticalDragEnd: (details) {
+                        final v = details.primaryVelocity ?? 0;
+                        if (v < -150) {
+                          goNextPage();
+                        } else if (v > 150) {
+                          goPrevPage();
+                        }
+                      },
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: pageItems.length,
+                        separatorBuilder: (_, __) => const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: Colors.black,
+                        ),
+                        itemBuilder: (context, index) {
+                          final item = pageItems[index];
+                          final query = (item.searchQuery?.isNotEmpty == true)
+                              ? item.searchQuery!
+                              : (item.title ?? '');
+                          final coverUrl = item.thumbnail ?? '';
+                          return InkWell(
+                            onTap: () => _openQuery(context, query),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 8),
+                              child: Row(
+                                children: [
+                                  if (!hideCovers) ...[
+                                    Container(
+                                      width: 44,
+                                      height: 62,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: Colors.black,
+                                          width: 1,
+                                        ),
                                       ),
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: coverUrl.isNotEmpty
-                                        ? CachedNetworkImage(
-                                            imageUrl: coverUrl,
-                                            httpHeaders: item.coverHeaders,
-                                            fit: BoxFit.cover,
-                                            placeholder: (_, __) =>
-                                                const SizedBox.shrink(),
-                                            errorWidget: (_, __, ___) =>
-                                                const Center(
+                                      clipBehavior: Clip.antiAlias,
+                                      child: coverUrl.isNotEmpty
+                                          ? CachedNetworkImage(
+                                              imageUrl: coverUrl,
+                                              httpHeaders: item.coverHeaders,
+                                              fit: BoxFit.cover,
+                                              placeholder: (_, __) =>
+                                                  const SizedBox.shrink(),
+                                              errorWidget: (_, __, ___) =>
+                                                  const Center(
+                                                child: Icon(
+                                                  Icons.menu_book_outlined,
+                                                  size: 18,
+                                                  color: Colors.black,
+                                                ),
+                                              ),
+                                            )
+                                          : const Center(
                                               child: Icon(
                                                 Icons.menu_book_outlined,
                                                 size: 18,
                                                 color: Colors.black,
                                               ),
                                             ),
-                                          )
-                                        : const Center(
-                                            child: Icon(
-                                              Icons.menu_book_outlined,
-                                              size: 18,
-                                              color: Colors.black,
-                                            ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                  ],
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.title ?? '',
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.black,
                                           ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                ],
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.title ?? '',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black,
+                                          maxLines: hideCovers ? 1 : 2,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                        maxLines: hideCovers ? 1 : 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
                                       if (item.author != null &&
                                           item.author!.isNotEmpty) ...[
                                         const SizedBox(height: 3),
@@ -168,6 +198,7 @@ class _TrendingPageState extends ConsumerState<TrendingPage> {
                           ),
                         );
                       },
+                    ),
                     ),
                   ),
                   Container(

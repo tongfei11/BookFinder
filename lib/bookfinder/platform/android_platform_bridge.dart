@@ -244,4 +244,37 @@ class AndroidPlatformBridge {
       return null;
     }
   }
+
+  static Future<bool> writeSafTextFile({
+    required String treeUri,
+    required String fileName,
+    required String content,
+  }) async {
+    if (!isAndroidSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('writeSafTextFile', {
+        'treeUri': treeUri,
+        'fileName': fileName,
+        'content': content,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String?> readSafTextFile({
+    required String treeUri,
+    required String fileName,
+  }) async {
+    if (!isAndroidSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>('readSafTextFile', {
+        'treeUri': treeUri,
+        'fileName': fileName,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
 }

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/state/state.dart';
-import 'package:openlib/ui/components/active_downloads_widget.dart';
+import 'package:openlib/ui/components/md3_search_bar.dart';
+import 'package:openlib/ui/components/md3_transitions.dart';
 import 'package:openlib/ui/mylibrary_page.dart';
 import 'package:openlib/ui/search_page.dart';
 import 'package:openlib/ui/trending_page.dart';
@@ -16,6 +17,7 @@ class HomePage extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final einkMode = ref.watch(einkModeProvider);
+    final noMotion = einkMode || ref.watch(reduceAnimationsProvider);
     final activeDownloads = ref.watch(activeDownloadsProvider).valueOrNull;
     final activeCount = activeDownloads?.length ?? 0;
 
@@ -24,17 +26,6 @@ class HomePage extends ConsumerWidget {
         ref.watch(selectedFileTypeState) != 'All' ||
         ref.watch(selectedLanguageState) != 'All' ||
         ref.watch(searchAuthorProvider).isNotEmpty;
-
-    final barBg = einkMode ? Colors.white : scheme.surfaceContainerHigh;
-    final barBorder = einkMode
-        ? const BorderSide(color: Colors.black, width: 1.5)
-        : BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.7));
-    final barShape = einkMode
-        ? RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(4),
-            side: barBorder,
-          )
-        : StadiumBorder(side: barBorder);
 
     final historyIcon = Icon(
       Icons.history_rounded,
@@ -49,59 +40,31 @@ class HomePage extends ConsumerWidget {
           child: Row(
             children: [
               Expanded(
-                child: Material(
-                  color: barBg,
-                  shape: barShape,
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: const Key('home-search-bar'),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const SearchPage()),
-                      );
-                    },
-                    child: SizedBox(
-                      height: 48,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.search_rounded,
-                              color: einkMode
-                                  ? Colors.black
-                                  : scheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                l10n.searchHint,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  color: einkMode
-                                      ? Colors.black87
-                                      : scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            if (hasFilters)
-                              Container(
-                                width: 8,
-                                height: 8,
-                                margin: const EdgeInsets.only(left: 6),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color:
-                                      einkMode ? Colors.black : scheme.primary,
-                                ),
-                              ),
-                          ],
-                        ),
+                child: Md3eSearchBar(
+                  tapKey: const Key('home-search-bar'),
+                  hintText: l10n.searchHint,
+                  einkMode: einkMode,
+                  readOnlyTap: true,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      md3DetailPageRoute(
+                        noMotion: noMotion,
+                        builder: (_) => const SearchPage(),
                       ),
-                    ),
-                  ),
+                    );
+                  },
+                  trailing: hasFilters
+                      ? Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(left: 6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: einkMode ? Colors.black : scheme.primary,
+                          ),
+                        )
+                      : null,
                 ),
               ),
               const SizedBox(width: 8),
@@ -125,7 +88,8 @@ class HomePage extends ConsumerWidget {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
+                      md3DetailPageRoute(
+                        noMotion: noMotion,
                         builder: (_) => const MyLibraryPage(asRoute: true),
                       ),
                     );
@@ -135,7 +99,6 @@ class HomePage extends ConsumerWidget {
             ],
           ),
         ),
-        const ActiveDownloadsWidget(),
         const Expanded(child: TrendingPage()),
       ],
     );

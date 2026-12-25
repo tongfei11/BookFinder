@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/account/zlib_account_service.dart';
+import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 // NOTE: These imports are crucial and must exist in your project structure.
@@ -29,6 +30,7 @@ import 'package:openlib/services/files.dart';
 import 'package:openlib/services/open_library.dart';
 import 'package:openlib/services/goodreads.dart';
 import 'package:openlib/services/instance_manager.dart';
+import 'package:openlib/services/library_history_manifest.dart';
 import 'package:openlib/services/library_organization.dart';
 import 'package:openlib/services/download_manager.dart';
 // Assuming OpenLibrary, Goodreads, PenguinRandomHouse, BookDigits, and SubCategoriesTypeList are defined
@@ -184,7 +186,7 @@ final searchAuthorProvider = StateProvider<String>((ref) => "");
 final searchPublisherProvider = StateProvider<String>((ref) => "");
 // Search options
 final enableFiltersState = StateProvider<bool>((ref) => true);
-final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => false);
+final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => true);
 
 // E-Ink & Display adaptation state
 final einkModeProvider = StateProvider<bool>((ref) => false);
@@ -650,7 +652,19 @@ final bookInfoProvider =
 
 // My Library Database Providers
 final myLibraryProvider = FutureProvider((ref) async {
-  return dataBase.getAll();
+  void onLibraryChanged() => ref.invalidateSelf();
+  DownloadManager().libraryRevision.addListener(onLibraryChanged);
+  ref.onDispose(
+    () => DownloadManager().libraryRevision.removeListener(onLibraryChanged),
+  );
+  var books = await dataBase.getAll();
+  if (books.isEmpty) {
+    final restored = await importLibraryHistoryManifest();
+    if (restored > 0) {
+      books = await dataBase.getAll();
+    }
+  }
+  return books;
 });
 
 // ====================================================================
@@ -660,7 +674,18 @@ final myLibraryProvider = FutureProvider((ref) async {
 /// The library enriched with tags, reading status and file sizes -
 /// the data every sort/filter view derives from.
 final libraryBooksProvider = FutureProvider<List<LibraryBook>>((ref) async {
-  final books = await dataBase.getAll();
+  void onLibraryChanged() => ref.invalidateSelf();
+  DownloadManager().libraryRevision.addListener(onLibraryChanged);
+  ref.onDispose(
+    () => DownloadManager().libraryRevision.removeListener(onLibraryChanged),
+  );
+  var books = await dataBase.getAll();
+  if (books.isEmpty) {
+    final restored = await importLibraryHistoryManifest();
+    if (restored > 0) {
+      books = await dataBase.getAll();
+    }
+  }
   if (books.isEmpty) return const [];
   final tags = await dataBase.getTagsForAll();
   final positions = await dataBase.getPositionsForAll();
@@ -769,3 +794,9 @@ final getBookPosition =
     FutureProvider.family.autoDispose<String?, String>((ref, fileName) async {
   return await dataBase.getBookState(fileName);
 });
+
+/// Latest chapter update check results keyed by `book.id`, shared across
+/// Download History ([MyLibraryPage]), local detail ([BookPage]), and online
+/// detail ([BookInfoPage]).
+final chapterUpdateResultsProvider =
+    StateProvider<Map<String, ChapterUpdateCheckResult>>((ref) => const {});

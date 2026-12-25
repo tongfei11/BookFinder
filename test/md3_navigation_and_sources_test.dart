@@ -201,11 +201,11 @@ void main() {
       Navigator.of(tester.element(find.byType(SearchPage))).pop();
       await tester.pumpAndSettle();
 
-      // Tapping top-right history button pushes MyLibraryPage with QuotaStatusCapsule.
+      // Tapping top-right history button pushes MyLibraryPage without QuotaStatusCapsule.
       await tester.tap(find.byKey(const Key('home-history-button')));
       await tester.pumpAndSettle();
       expect(find.byType(MyLibraryPage), findsOneWidget);
-      expect(find.byType(QuotaStatusCapsule), findsOneWidget);
+      expect(find.byType(QuotaStatusCapsule), findsNothing);
       Navigator.of(tester.element(find.byType(MyLibraryPage))).pop();
       await tester.pumpAndSettle();
 

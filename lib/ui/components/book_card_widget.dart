@@ -13,7 +13,9 @@ import 'package:openlib/state/state.dart'
         checkIdExists,
         einkHideCoversProvider,
         einkModeProvider,
+        reduceAnimationsProvider,
         resultCoverProvider;
+import 'package:openlib/ui/components/md3_transitions.dart';
 
 // Extract file type from book info string
 String? getFileType(String? info) {
@@ -49,6 +51,7 @@ class BookInfoCard extends ConsumerWidget {
     this.onLongPress,
     this.md5,
     this.source,
+    this.heroKey,
   });
 
   final String title;
@@ -64,12 +67,16 @@ class BookInfoCard extends ConsumerWidget {
   /// Catalog name this result came from; shown as a small chip.
   final String? source;
 
+  /// Optional unique key enabling shared-element Hero cover/title transitions.
+  final String? heroKey;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final einkMode = ref.watch(einkModeProvider);
+    final noMotion = einkMode || ref.watch(reduceAnimationsProvider);
     final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
     final String? fileType = getFileType(info);
     final String? language = getLanguage(info);
@@ -89,8 +96,8 @@ class BookInfoCard extends ConsumerWidget {
         einkMode ? Colors.black : scheme.onSurfaceVariant;
     final coverRadius = BorderRadius.circular(einkMode ? 4 : 10);
 
-    final coverWidth = einkMode ? 76.0 : 92.0;
-    final coverHeight = einkMode ? 116.0 : 140.0;
+    final coverWidth = einkMode ? 62.0 : 92.0;
+    final coverHeight = einkMode ? 88.0 : 140.0;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -107,55 +114,59 @@ class BookInfoCard extends ConsumerWidget {
               if (!hideCovers)
                 Stack(
                   children: [
-                    CachedNetworkImage(
-                      height: coverHeight,
-                      width: coverWidth,
-                      imageUrl: coverUrl ?? "",
-                      httpHeaders: _coverHeaders(coverUrl),
-                      imageBuilder: (context, imageProvider) => Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.only(
-                            topLeft: coverRadius.topLeft,
-                            bottomLeft: coverRadius.bottomLeft,
-                          ),
-                          border: einkMode
-                              ? Border.all(color: Colors.black, width: 1)
-                              : null,
-                          image: DecorationImage(
-                            image: imageProvider,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                      placeholder: (context, url) => Container(
-                        decoration: BoxDecoration(
-                          color: einkMode
-                              ? Colors.white
-                              : scheme.surfaceContainerHighest,
-                          border: einkMode
-                              ? Border.all(color: Colors.black, width: 1)
-                              : null,
-                        ),
+                    maybeBookHero(
+                      tag: heroKey != null ? bookCoverHeroTag(heroKey!) : null,
+                      noMotion: noMotion,
+                      child: CachedNetworkImage(
                         height: coverHeight,
                         width: coverWidth,
-                      ),
-                      errorWidget: (context, url, error) => Container(
-                        decoration: BoxDecoration(
-                          color: einkMode
-                              ? Colors.white
-                              : scheme.surfaceContainerHighest,
-                          border: einkMode
-                              ? Border.all(color: Colors.black, width: 1)
-                              : null,
+                        imageUrl: coverUrl ?? "",
+                        httpHeaders: _coverHeaders(coverUrl),
+                        imageBuilder: (context, imageProvider) => Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.only(
+                              topLeft: coverRadius.topLeft,
+                              bottomLeft: coverRadius.bottomLeft,
+                            ),
+                            border: einkMode
+                                ? Border.all(color: Colors.black, width: 1)
+                                : null,
+                            image: DecorationImage(
+                              image: imageProvider,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
-                        height: coverHeight,
-                        width: coverWidth,
-                        child: Center(
-                          child: Icon(
-                            Icons.menu_book_outlined,
+                        placeholder: (context, url) => Container(
+                          decoration: BoxDecoration(
                             color: einkMode
-                                ? Colors.black
-                                : scheme.onSurfaceVariant,
+                                ? Colors.white
+                                : scheme.surfaceContainerHighest,
+                            border: einkMode
+                                ? Border.all(color: Colors.black, width: 1)
+                                : null,
+                          ),
+                          height: coverHeight,
+                          width: coverWidth,
+                        ),
+                        errorWidget: (context, url, error) => Container(
+                          decoration: BoxDecoration(
+                            color: einkMode
+                                ? Colors.white
+                                : scheme.surfaceContainerHighest,
+                            border: einkMode
+                                ? Border.all(color: Colors.black, width: 1)
+                                : null,
+                          ),
+                          height: coverHeight,
+                          width: coverWidth,
+                          child: Center(
+                            child: Icon(
+                              Icons.menu_book_outlined,
+                              color: einkMode
+                                  ? Colors.black
+                                  : scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
@@ -199,7 +210,10 @@ class BookInfoCard extends ConsumerWidget {
                 ),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.all(hideCovers ? 12 : 10),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: einkMode ? 10 : (hideCovers ? 12 : 10),
+                    vertical: einkMode ? 6 : (hideCovers ? 12 : 10),
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,14 +224,20 @@ class BookInfoCard extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: Text(
-                              title,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: primaryTextColor,
+                            child: maybeBookHero(
+                              tag: heroKey != null
+                                  ? bookTitleHeroTag(heroKey!)
+                                  : null,
+                              noMotion: noMotion,
+                              child: Text(
+                                title,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: primaryTextColor,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 2,
                               ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 2,
                             ),
                           ),
                           if (hideCovers &&

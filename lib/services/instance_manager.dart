@@ -556,9 +556,12 @@ class InstanceManager {
       try {
         ProbeResult? best;
         for (final baseUrl in urls) {
+          final origin = baseUrl.replaceAll(RegExp(r'/+$'), '');
           final probeUrl = siteKey == 'copymanga'
-              ? '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/v3/books?limit=1'
-              : baseUrl;
+              ? '$origin/api/v3/books?limit=1'
+              : siteKey == 'wenku8'
+                  ? '$origin/api/books?page=1&limit=1'
+                  : baseUrl;
           var result = await _prober.probeGeneric(probeUrl);
           if (!result.reachable &&
               siteKey == 'novelia' &&

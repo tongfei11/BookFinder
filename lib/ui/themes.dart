@@ -229,6 +229,13 @@ ThemeData _buildMd3Theme(Brightness brightness) {
       bodyMedium: TextStyle(color: scheme.onSurface),
       bodySmall: TextStyle(color: scheme.onSurfaceVariant),
     ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+      },
+    ),
   );
 }
 

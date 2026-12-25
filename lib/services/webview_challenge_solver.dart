@@ -316,31 +316,63 @@ class WebviewChallengeSolver {
     }
   }
 
+  static const String _chromeMobileUserAgent =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/126.0.6478.122 Mobile Safari/537.36';
+
   /// Fetches raw text (e.g. JSON API response) through the platform WebView
   /// engine (Chromium on Android, which supports ECH / HTTP3 and system proxy
   /// settings when dart:io direct sockets hit SNI resets).
+  ///
+  /// First tries direct navigation to [url]; if that fails (e.g. WAF/Cloudflare
+  /// rejecting top-level JSON navigation or requiring same-origin fetch), falls
+  /// back to loading the site origin and running `window.fetch(url)` inside the
+  /// page context just like a regular browser.
   static Future<String?> fetchTextHeadless(
     String url, {
     Duration timeout = const Duration(seconds: 12),
   }) async {
-    if (!isSupported || !guiEnabled || !headlessEnabled) return null;
+    if (!isSupported || !guiEnabled) return null;
+    final direct = await _fetchTextDirectHeadless(url, timeout: timeout);
+    if (direct != null && direct.isNotEmpty) return direct;
+    final uri = Uri.tryParse(url);
+    if (uri != null && uri.path.isNotEmpty && uri.path != '/') {
+      return _fetchTextViaOriginHeadless(url, timeout: timeout);
+    }
+    return null;
+  }
+
+  static Future<String?> _fetchTextDirectHeadless(
+    String url, {
+    required Duration timeout,
+  }) async {
     HeadlessInAppWebView? headless;
     try {
       final completer = Completer<String?>();
+      final controllerHolder = Completer<InAppWebViewController>();
       headless = HeadlessInAppWebView(
-        initialUrlRequest: URLRequest(url: WebUri(url)),
+        initialUrlRequest: URLRequest(
+          url: WebUri(url),
+          headers: const {'Accept': 'application/json, text/plain, */*'},
+        ),
         initialSettings: InAppWebViewSettings(
           javaScriptEnabled: true,
+          userAgent: _chromeMobileUserAgent,
           supportZoom: false,
           incognito: false,
           clearCache: false,
         ),
+        onWebViewCreated: (controller) {
+          if (!controllerHolder.isCompleted) {
+            controllerHolder.complete(controller);
+          }
+        },
         onLoadStop: (controller, _) async {
           try {
             final title = (await controller.getTitle()) ?? '';
             final text = (await _js(
                   controller,
-                  "document.body ? (document.body.innerText || '') : ''",
+                  "document.body ? (document.body.textContent || document.body.innerText || '') : ''",
                 )) ??
                 '';
             if (looksLikeLoadError(title, text)) {
@@ -355,15 +387,126 @@ class WebviewChallengeSolver {
             }
           } catch (_) {}
         },
-        onReceivedError: (_, __, ___) {
-          if (!completer.isCompleted) completer.complete(null);
+        onReceivedError: (_, request, __) {
+          if (request.isForMainFrame == true && !completer.isCompleted) {
+            completer.complete(null);
+          }
+        },
+      );
+      unawaited(headless.run());
+      final deadline = DateTime.now().add(timeout);
+      InAppWebViewController? controller;
+      while (DateTime.now().isBefore(deadline) && !completer.isCompleted) {
+        await Future.delayed(const Duration(milliseconds: 500));
+        if (completer.isCompleted) break;
+        try {
+          controller ??= controllerHolder.isCompleted
+              ? await controllerHolder.future
+              : null;
+          if (controller != null) {
+            final title = (await controller.getTitle()) ?? '';
+            final text = (await _js(
+                  controller,
+                  "document.body ? (document.body.textContent || document.body.innerText || '') : ''",
+                )) ??
+                '';
+            if (looksLikeLoadError(title, text)) {
+              if (!completer.isCompleted) completer.complete(null);
+              break;
+            }
+            if (!isChallengePage(title: title, bodySnippet: text) &&
+                text.trim().isNotEmpty &&
+                !completer.isCompleted) {
+              completer.complete(text.trim());
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      if (!completer.isCompleted) completer.complete(null);
+      return await completer.future;
+    } catch (e) {
+      _logger.debug('Headless direct text fetch failed',
+          tag: 'ChallengeSolver', metadata: {'url': url, 'error': '$e'});
+      return null;
+    } finally {
+      try {
+        await headless?.dispose();
+      } catch (_) {}
+    }
+  }
+
+  static Future<String?> _fetchTextViaOriginHeadless(
+    String targetUrl, {
+    required Duration timeout,
+  }) async {
+    final uri = Uri.tryParse(targetUrl);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return null;
+    final originUrl = '${uri.scheme}://${uri.authority}/';
+    HeadlessInAppWebView? headless;
+    try {
+      final completer = Completer<String?>();
+      var fetchStarted = false;
+      headless = HeadlessInAppWebView(
+        initialUrlRequest: URLRequest(url: WebUri(originUrl)),
+        initialSettings: InAppWebViewSettings(
+          javaScriptEnabled: true,
+          userAgent: _chromeMobileUserAgent,
+          supportZoom: false,
+          incognito: false,
+          clearCache: false,
+        ),
+        onLoadStop: (controller, _) async {
+          if (fetchStarted || completer.isCompleted) return;
+          try {
+            final title = (await controller.getTitle()) ?? '';
+            final bodySnippet = (await _js(controller,
+                    "document.body ? document.body.innerHTML.slice(0, 1500) : ''")) ??
+                '';
+            if (looksLikeLoadError(title, bodySnippet)) {
+              if (!completer.isCompleted) completer.complete(null);
+              return;
+            }
+            if (isChallengePage(title: title, bodySnippet: bodySnippet)) {
+              return;
+            }
+            fetchStarted = true;
+            final res = await controller.callAsyncJavaScript(
+              functionBody: '''
+                try {
+                  const r = await fetch(targetUrl, {
+                    credentials: 'include',
+                    headers: { 'Accept': 'application/json, text/plain, */*' }
+                  });
+                  if (!r.ok) return null;
+                  return await r.text();
+                } catch (e) {
+                  return null;
+                }
+              ''',
+              arguments: {'targetUrl': targetUrl},
+            );
+            final value = res?.value?.toString().trim();
+            if (!completer.isCompleted) {
+              completer.complete(
+                (value != null && value.isNotEmpty) ? value : null,
+              );
+            }
+          } catch (_) {
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        },
+        onReceivedError: (_, request, __) {
+          if (request.isForMainFrame == true && !completer.isCompleted) {
+            completer.complete(null);
+          }
         },
       );
       unawaited(headless.run());
       return await completer.future.timeout(timeout, onTimeout: () => null);
     } catch (e) {
-      _logger.debug('Headless text fetch failed',
-          tag: 'ChallengeSolver', metadata: {'url': url, 'error': '$e'});
+      _logger.debug('Headless origin fetch failed',
+          tag: 'ChallengeSolver', metadata: {'url': targetUrl, 'error': '$e'});
       return null;
     } finally {
       try {

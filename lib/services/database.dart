@@ -70,6 +70,7 @@ class MyLibraryDb {
   static final MyLibraryDb instance = MyLibraryDb._internal();
   static Database? _database;
   MyLibraryDb._internal();
+  MyLibraryDb.internalForTest();
 
   Future<Database> get database async {
     if (_database != null) {

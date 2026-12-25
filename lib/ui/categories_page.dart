@@ -11,16 +11,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/services/goodreads.dart' show CategoryBookData;
 import 'package:openlib/services/search_manager.dart' show SearchManager;
 import 'package:openlib/state/state.dart'
     show
         einkHideCoversProvider,
         einkModeProvider,
         enableFiltersState,
-        getSubCategoryTypeList,
         reduceAnimationsProvider,
         searchProviderToggles;
 import 'package:openlib/ui/components/error_widget.dart';
+import 'package:openlib/ui/components/md3_transitions.dart';
 import 'package:openlib/ui/results_page.dart';
 
 class CategoryBook {
@@ -249,11 +250,24 @@ class GenresPage extends ConsumerWidget {
     required BuildContext context,
     required String label,
     required IconData icon,
+    String? iconAsset,
     required bool einkMode,
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tint = einkMode ? Colors.black : scheme.primary;
+    final Widget leadingIcon = iconAsset != null
+        ? Image.asset(
+            iconAsset,
+            width: 20,
+            height: 20,
+            color: tint,
+            colorBlendMode: BlendMode.srcIn,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, __, ___) => Icon(icon, size: 20, color: tint),
+          )
+        : Icon(icon, size: 20, color: tint);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -263,11 +277,7 @@ class GenresPage extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: einkMode ? Colors.black : scheme.primary,
-              ),
+              leadingIcon,
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -387,13 +397,21 @@ class GenresPage extends ConsumerWidget {
                                   ? category.title.split('·').first.trim()
                                   : _shortChineseTitle(category.title),
                               icon: category.icon,
+                              iconAsset: category.iconAsset,
                               einkMode: einkMode,
                               onTap: () {
-                                final displayTitle = (group.$1 == '轻小说' ||
-                                        group.$1 == '更多网文' ||
-                                        group.$1 == '书源推荐')
-                                    ? category.title.split('·').first.trim()
-                                    : category.title;
+                                final baseName =
+                                    category.title.split('·').first.trim();
+                                final isRec =
+                                    category.tag.startsWith('home:') ||
+                                        category.tag == 'wenku8:heat';
+                                final displayTitle = isRec
+                                    ? '$baseName · 推荐'
+                                    : ((group.$1 == '轻小说' ||
+                                            group.$1 == '更多网文' ||
+                                            group.$1 == '书源推荐')
+                                        ? baseName
+                                        : category.title);
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
@@ -464,14 +482,186 @@ class CategoryListingPage extends ConsumerStatefulWidget {
 class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
   static const double imageHeight = 148;
   static const double imageWidth = 105;
+  static const int _pageSize = 20;
+
   int _einkPageIndex = 0;
+  late String _activeUrl;
+  final ScrollController _scrollController = ScrollController();
+
+  final List<CategoryBookData> _items = <CategoryBookData>[];
+  final Set<String> _seenTitles = <String>{};
+  int _nextPage = 0;
+  bool _isInitialLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+  Object? _error;
+  int _loadGeneration = 0;
+
+  static const _noveliaModes = <({String tag, String label})>[
+    (tag: 'novelia:hot', label: '热门'),
+    (tag: 'novelia:wenku', label: '文库更新'),
+  ];
+
+  static const _sfacgModes = <({String tag, String label})>[
+    (tag: 'sfacg:month', label: '月票榜'),
+    (tag: 'sfacg:reward', label: '打赏榜'),
+    (tag: 'sfacg:sales', label: '热销榜'),
+  ];
+
+  List<({String tag, String label})> get _activeModeOptions {
+    if (widget.url.startsWith('novelia:')) return _noveliaModes;
+    if (widget.url.startsWith('sfacg:')) return _sfacgModes;
+    return const [];
+  }
+
+  String _modeLabel(String tag) {
+    for (final m in _activeModeOptions) {
+      if (m.tag == tag) return m.label;
+    }
+    return _activeModeOptions.isNotEmpty ? _activeModeOptions.first.label : '';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _activeUrl = widget.url;
+    _scrollController.addListener(_onScroll);
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _isLoadingMore || !_hasMore) return;
+    final pos = _scrollController.position;
+    if (pos.extentAfter < 360) {
+      _loadNextPage();
+    }
+  }
+
+  Future<void> _reload() async {
+    final gen = ++_loadGeneration;
+    setState(() {
+      _items.clear();
+      _seenTitles.clear();
+      _nextPage = 0;
+      _hasMore = true;
+      _error = null;
+      _isInitialLoading = true;
+      _isLoadingMore = false;
+      _einkPageIndex = 0;
+    });
+    await _loadNextPage(generation: gen);
+  }
+
+  Future<void> _loadNextPage({int? generation}) async {
+    final gen = generation ?? _loadGeneration;
+    if (!_hasMore && _items.isNotEmpty) return;
+    if (_isLoadingMore) return;
+
+    final maxItems = maxItemsForCategoryTag(_activeUrl);
+    if (_items.length >= maxItems) {
+      if (mounted && gen == _loadGeneration) {
+        setState(() {
+          _hasMore = false;
+          _isInitialLoading = false;
+          _isLoadingMore = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted && gen == _loadGeneration && !_isInitialLoading) {
+      setState(() => _isLoadingMore = true);
+    }
+
+    try {
+      final result = await fetchCategoryPageForTag(
+        _activeUrl,
+        page: _nextPage,
+        pageSize: _pageSize,
+      );
+      if (!mounted || gen != _loadGeneration) return;
+
+      var added = 0;
+      for (final item in result.items) {
+        if (_items.length >= maxItems) break;
+        final key = (item.title ?? '').trim().toLowerCase();
+        if (key.isNotEmpty && !_seenTitles.add(key)) continue;
+        _items.add(item);
+        added++;
+      }
+
+      setState(() {
+        _nextPage += 1;
+        _isInitialLoading = false;
+        _isLoadingMore = false;
+        _error = null;
+        _hasMore = result.hasMore && added > 0 && _items.length < maxItems;
+      });
+    } catch (e) {
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() {
+        _isInitialLoading = false;
+        _isLoadingMore = false;
+        if (_items.isEmpty) {
+          _error = e;
+        } else {
+          _hasMore = false;
+        }
+      });
+    }
+  }
+
+  bool get _showRankBadge =>
+      !_activeUrl.startsWith('home:') &&
+      _activeUrl != 'wenku8:heat' &&
+      _activeUrl != 'novelia:wenku';
+
+  Widget _rankBadge(
+    int rank, {
+    required bool einkMode,
+    required ColorScheme scheme,
+    bool compact = false,
+  }) {
+    final isTop3 = rank <= 3;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 4 : 6,
+        vertical: compact ? 1 : 2,
+      ),
+      decoration: BoxDecoration(
+        color: einkMode
+            ? Colors.white
+            : (isTop3 ? scheme.primary : Colors.black.withValues(alpha: 0.72)),
+        borderRadius: BorderRadius.circular(einkMode ? 3 : 6),
+        border: einkMode ? Border.all(color: Colors.black, width: 1) : null,
+      ),
+      child: Text(
+        '$rank',
+        style: TextStyle(
+          fontSize: compact ? 9.5 : 10.5,
+          fontWeight: FontWeight.w700,
+          height: 1.1,
+          color: einkMode
+              ? Colors.black
+              : (isTop3 ? scheme.onPrimary : Colors.white),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final booksBasedOnGenre = ref.watch(getSubCategoryTypeList(widget.url));
+    final modeOptions = _activeModeOptions;
     final einkMode = ref.watch(einkModeProvider);
     final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
@@ -479,10 +669,101 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
+        actions: [
+          if (modeOptions.isNotEmpty)
+            PopupMenuButton<String>(
+              key: const Key('ranking-mode-switcher'),
+              tooltip: '切换榜单',
+              initialValue: _activeUrl,
+              onSelected: (nextTag) {
+                if (nextTag != _activeUrl) {
+                  _activeUrl = nextTag;
+                  _reload();
+                }
+              },
+              itemBuilder: (_) => [
+                for (final mode in modeOptions)
+                  PopupMenuItem<String>(
+                    value: mode.tag,
+                    child: Row(
+                      children: [
+                        if (_activeUrl == mode.tag)
+                          Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: einkMode ? Colors.black : scheme.primary,
+                          )
+                        else
+                          const SizedBox(width: 18),
+                        const SizedBox(width: 8),
+                        Text(mode.label),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _modeLabel(_activeUrl),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: einkMode ? Colors.black : scheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.arrow_drop_down_rounded,
+                      size: 20,
+                      color: einkMode ? Colors.black : scheme.primary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
-      body: booksBasedOnGenre.when(
-        skipLoadingOnRefresh: false,
-        data: (data) {
+      body: Md3ListSwitcher(
+        switchKey: '$_activeUrl-${_isInitialLoading ? "loading" : "ready"}',
+        noMotion: einkMode || reduceAnimations,
+        horizontal: true,
+        child: Builder(
+          builder: (context) {
+          if (_isInitialLoading) {
+            if (einkMode || reduceAnimations) {
+              return Center(
+                child: Text(
+                  AppLocalizations.of(context).loading,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: einkMode ? Colors.black : null,
+                  ),
+                ),
+              );
+            }
+            return Center(
+              child: SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(
+                  color: scheme.primary,
+                  strokeCap: StrokeCap.round,
+                ),
+              ),
+            );
+          }
+
+          if (_error != null && _items.isEmpty) {
+            return CustomErrorWidget(
+              error: _error!,
+              stackTrace: StackTrace.empty,
+              onRefresh: _reload,
+            );
+          }
+
+          final data = _items;
           if (data.isEmpty) {
             return Center(
               child: Padding(
@@ -513,9 +794,7 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                     ),
                     const SizedBox(height: 16),
                     FilledButton.tonalIcon(
-                      onPressed: () {
-                        ref.invalidate(getSubCategoryTypeList(widget.url));
-                      },
+                      onPressed: _reload,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: const Text('重试'),
                     ),
@@ -524,6 +803,7 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
               ),
             );
           }
+
           if (einkMode) {
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -538,117 +818,182 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                 final end = math.min(start + perPage, data.length);
                 final pageItems = data.sublist(start, end);
 
+                Future<void> goPrevPage() async {
+                  if (safePage > 0) {
+                    setState(() => _einkPageIndex = safePage - 1);
+                  }
+                }
+
+                Future<void> goNextPage() async {
+                  if (_isLoadingMore) return;
+                  if (safePage + 1 < totalPages) {
+                    setState(() => _einkPageIndex = safePage + 1);
+                  } else if (_hasMore) {
+                    final prevLen = _items.length;
+                    await _loadNextPage();
+                    if (mounted && _items.length > prevLen) {
+                      setState(() => _einkPageIndex = safePage + 1);
+                    }
+                  }
+                }
+
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                        physics: const ClampingScrollPhysics(),
-                        itemCount: pageItems.length,
-                        separatorBuilder: (_, __) => const Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: Colors.black,
-                        ),
-                        itemBuilder: (context, index) {
-                          final item = pageItems[index];
-                          final query = (item.searchQuery?.isNotEmpty == true)
-                              ? item.searchQuery!
-                              : (item.title ?? '');
-                          final coverUrl = item.thumbnail ?? '';
-                          return InkWell(
-                            onTap: () {
-                              ref.read(enableFiltersState.notifier).state =
-                                  false;
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      ResultPage(searchQuery: query),
-                                ),
-                              );
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 8),
-                              child: Row(
-                                children: [
-                                  if (!hideCovers) ...[
-                                    Container(
-                                      width: 44,
-                                      height: 62,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: Colors.black,
-                                          width: 1,
-                                        ),
-                                      ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: coverUrl.isNotEmpty
-                                          ? CachedNetworkImage(
-                                              imageUrl: coverUrl,
-                                              httpHeaders: item.coverHeaders,
-                                              fit: BoxFit.cover,
-                                              placeholder: (_, __) =>
-                                                  const SizedBox.shrink(),
-                                              errorWidget: (_, __, ___) =>
-                                                  const Center(
-                                                child: Icon(
-                                                  Icons.menu_book_outlined,
-                                                  size: 18,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragEnd: (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v < -150) {
+                            goNextPage();
+                          } else if (v > 150) {
+                            goPrevPage();
+                          }
+                        },
+                        onVerticalDragEnd: (details) {
+                          final v = details.primaryVelocity ?? 0;
+                          if (v < -150) {
+                            goNextPage();
+                          } else if (v > 150) {
+                            goPrevPage();
+                          }
+                        },
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: pageItems.length,
+                          separatorBuilder: (_, __) => const Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: Colors.black,
+                          ),
+                          itemBuilder: (context, index) {
+                            final rank = start + index + 1;
+                            final item = pageItems[index];
+                            final query = (item.searchQuery?.isNotEmpty == true)
+                                ? item.searchQuery!
+                                : (item.title ?? '');
+                            final coverUrl = item.thumbnail ?? '';
+                            return InkWell(
+                              onTap: () {
+                                ref.read(enableFiltersState.notifier).state =
+                                    false;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        ResultPage(searchQuery: query),
+                                  ),
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 8),
+                                child: Row(
+                                  children: [
+                                    if (!hideCovers) ...[
+                                      SizedBox(
+                                        width: 44,
+                                        height: 62,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            Container(
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                                border: Border.all(
                                                   color: Colors.black,
+                                                  width: 1,
                                                 ),
                                               ),
-                                            )
-                                          : const Center(
-                                              child: Icon(
-                                                Icons.menu_book_outlined,
-                                                size: 18,
-                                                color: Colors.black,
+                                              clipBehavior: Clip.antiAlias,
+                                              child: coverUrl.isNotEmpty
+                                                  ? CachedNetworkImage(
+                                                      imageUrl: coverUrl,
+                                                      httpHeaders:
+                                                          item.coverHeaders,
+                                                      fit: BoxFit.cover,
+                                                      placeholder: (_, __) =>
+                                                          const SizedBox
+                                                              .shrink(),
+                                                      errorWidget:
+                                                          (_, __, ___) =>
+                                                              const Center(
+                                                        child: Icon(
+                                                          Icons
+                                                              .menu_book_outlined,
+                                                          size: 18,
+                                                          color: Colors.black,
+                                                        ),
+                                                      ),
+                                                    )
+                                                  : const Center(
+                                                      child: Icon(
+                                                        Icons
+                                                            .menu_book_outlined,
+                                                        size: 18,
+                                                        color: Colors.black,
+                                                      ),
+                                                    ),
+                                            ),
+                                            if (_showRankBadge)
+                                              Positioned(
+                                                right: 2,
+                                                bottom: 2,
+                                                child: _rankBadge(
+                                                  rank,
+                                                  einkMode: true,
+                                                  scheme: scheme,
+                                                  compact: true,
+                                                ),
                                               ),
-                                            ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                  ],
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          item.title ?? '',
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.black,
-                                          ),
-                                          maxLines: hideCovers ? 1 : 2,
-                                          overflow: TextOverflow.ellipsis,
+                                          ],
                                         ),
-                                        if (item.author != null &&
-                                            item.author!.isNotEmpty) ...[
-                                          const SizedBox(height: 3),
+                                      ),
+                                      const SizedBox(width: 12),
+                                    ],
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
                                           Text(
-                                            item.author!,
+                                            (hideCovers && _showRankBadge)
+                                                ? '$rank. ${item.title ?? ''}'
+                                                : (item.title ?? ''),
                                             style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.black87,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.black,
                                             ),
-                                            maxLines: 1,
+                                            maxLines: hideCovers ? 1 : 2,
                                             overflow: TextOverflow.ellipsis,
                                           ),
+                                          if (item.author != null &&
+                                              item.author!.isNotEmpty) ...[
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              item.author!,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Colors.black87,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
                                         ],
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
                     Container(
@@ -663,15 +1008,14 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                       child: Row(
                         children: [
                           OutlinedButton(
-                            onPressed: safePage > 0
-                                ? () => setState(
-                                    () => _einkPageIndex = safePage - 1)
-                                : null,
+                            onPressed: safePage > 0 ? goPrevPage : null,
                             child: Text(l10n.einkPrevPage),
                           ),
                           Expanded(
                             child: Text(
-                              l10n.einkPageIndicator(safePage + 1, totalPages),
+                              _isLoadingMore
+                                  ? l10n.loading
+                                  : '第 ${safePage + 1} 页',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
@@ -680,10 +1024,11 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                             ),
                           ),
                           OutlinedButton(
-                            onPressed: safePage + 1 < totalPages
-                                ? () => setState(
-                                    () => _einkPageIndex = safePage + 1)
-                                : null,
+                            onPressed: _isLoadingMore
+                                ? null
+                                : ((safePage + 1 < totalPages || _hasMore)
+                                    ? goNextPage
+                                    : null),
                             child: Text(l10n.einkNextPage),
                           ),
                         ],
@@ -695,81 +1040,203 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
             );
           }
 
-          return CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
-                sliver: SliverGrid(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 12.0,
-                          crossAxisSpacing: 12.0,
-                          mainAxisExtent: 206,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (BuildContext context, int index) {
-                            final item = data[index];
-                            final query =
-                                (item.searchQuery?.isNotEmpty == true)
-                                    ? item.searchQuery!
-                                    : (item.title ?? '');
-                            final coverUrl = item.thumbnail ?? '';
-                            final coverRadius =
-                                BorderRadius.circular(einkMode ? 4 : 12);
-                            return InkWell(
-                              borderRadius: coverRadius,
-                              onTap: () {
-                                ref.read(enableFiltersState.notifier).state =
-                                    false;
-                                Navigator.push(context, MaterialPageRoute(
-                                    builder: (BuildContext context) {
-                                  return ResultPage(searchQuery: query);
-                                }));
-                              },
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  if (coverUrl.isNotEmpty)
-                                    CachedNetworkImage(
-                                      height: imageHeight,
-                                      width: imageWidth,
-                                      imageUrl: coverUrl,
-                                      httpHeaders: item.coverHeaders,
-                                      imageBuilder: (context, imageProvider) =>
-                                          Container(
-                                        decoration: BoxDecoration(
-                                          border: einkMode
-                                              ? Border.all(
-                                                  color: Colors.black, width: 1)
-                                              : Border.all(
-                                                  color: scheme.outlineVariant
-                                                      .withValues(alpha: 0.4),
-                                                  width: 1),
-                                          borderRadius: coverRadius,
-                                          image: DecorationImage(
-                                            image: imageProvider,
-                                            fit: BoxFit.cover,
-                                          ),
+          final hasAnyCover =
+              data.any((item) => (item.thumbnail ?? '').trim().isNotEmpty);
+
+          return RefreshIndicator(
+            onRefresh: _reload,
+            child: CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (!hasAnyCover)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    sliver: SliverList.separated(
+                      itemCount: data.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        color: scheme.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = data[index];
+                        final rank = index + 1;
+                        final query = (item.searchQuery?.isNotEmpty == true)
+                            ? item.searchQuery!
+                            : (item.title ?? '');
+                        return InkWell(
+                          onTap: () {
+                            ref.read(enableFiltersState.notifier).state = false;
+                            Navigator.push(context, MaterialPageRoute(
+                                builder: (BuildContext context) {
+                              return ResultPage(searchQuery: query);
+                            }));
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 11),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (_showRankBadge) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: _rankBadge(
+                                      rank,
+                                      einkMode: einkMode,
+                                      scheme: scheme,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.title ?? '',
+                                        style:
+                                            theme.textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.onSurface,
                                         ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      placeholder: (context, url) => Container(
-                                        decoration: BoxDecoration(
-                                          borderRadius: coverRadius,
-                                          color: einkMode
-                                              ? Colors.white
-                                              : scheme.surfaceContainerHighest,
-                                          border: einkMode
-                                              ? Border.all(
-                                                  color: Colors.black, width: 1)
-                                              : null,
+                                      if (item.author != null &&
+                                          item.author!.isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          item.author!,
+                                          style:
+                                              theme.textTheme.bodySmall?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  )
+                else
+                  SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 12.0,
+                      crossAxisSpacing: 12.0,
+                      mainAxisExtent: 206,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) {
+                        final item = data[index];
+                        final rank = index + 1;
+                        final query = (item.searchQuery?.isNotEmpty == true)
+                            ? item.searchQuery!
+                            : (item.title ?? '');
+                        final coverUrl = item.thumbnail ?? '';
+                        final coverRadius =
+                            BorderRadius.circular(einkMode ? 4 : 12);
+                        return InkWell(
+                          borderRadius: coverRadius,
+                          onTap: () {
+                            ref.read(enableFiltersState.notifier).state = false;
+                            Navigator.push(context, MaterialPageRoute(
+                                builder: (BuildContext context) {
+                              return ResultPage(searchQuery: query);
+                            }));
+                          },
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                height: imageHeight,
+                                width: imageWidth,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (coverUrl.isNotEmpty)
+                                      CachedNetworkImage(
                                         height: imageHeight,
                                         width: imageWidth,
-                                      ),
-                                      errorWidget: (context, url, error) =>
-                                          Container(
+                                        imageUrl: coverUrl,
+                                        httpHeaders: item.coverHeaders,
+                                        imageBuilder:
+                                            (context, imageProvider) =>
+                                                Container(
+                                          decoration: BoxDecoration(
+                                            border: einkMode
+                                                ? Border.all(
+                                                    color: Colors.black,
+                                                    width: 1)
+                                                : Border.all(
+                                                    color: scheme.outlineVariant
+                                                        .withValues(alpha: 0.4),
+                                                    width: 1),
+                                            borderRadius: coverRadius,
+                                            image: DecorationImage(
+                                              image: imageProvider,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                        ),
+                                        placeholder: (context, url) =>
+                                            Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: coverRadius,
+                                            color: einkMode
+                                                ? Colors.white
+                                                : scheme
+                                                    .surfaceContainerHighest,
+                                            border: einkMode
+                                                ? Border.all(
+                                                    color: Colors.black,
+                                                    width: 1)
+                                                : null,
+                                          ),
+                                          height: imageHeight,
+                                          width: imageWidth,
+                                        ),
+                                        errorWidget: (context, url, error) =>
+                                            Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: coverRadius,
+                                            color: einkMode
+                                                ? Colors.white
+                                                : scheme
+                                                    .surfaceContainerHighest,
+                                            border: einkMode
+                                                ? Border.all(
+                                                    color: Colors.black,
+                                                    width: 1)
+                                                : null,
+                                          ),
+                                          height: imageHeight,
+                                          width: imageWidth,
+                                          child: Center(
+                                            child: Icon(
+                                              Icons.menu_book_outlined,
+                                              color: einkMode
+                                                  ? Colors.black
+                                                  : scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Container(
                                         decoration: BoxDecoration(
                                           borderRadius: coverRadius,
                                           color: einkMode
@@ -784,96 +1251,94 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
                                         width: imageWidth,
                                         child: Center(
                                           child: Icon(
-                                            Icons.menu_book_outlined,
+                                            Icons.book_outlined,
                                             color: einkMode
                                                 ? Colors.black
                                                 : scheme.onSurfaceVariant,
                                           ),
                                         ),
                                       ),
-                                    )
-                                  else
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        borderRadius: coverRadius,
-                                        color: einkMode
-                                            ? Colors.white
-                                            : scheme.surfaceContainerHighest,
-                                        border: einkMode
-                                            ? Border.all(
-                                                color: Colors.black, width: 1)
-                                            : null,
-                                      ),
-                                      height: imageHeight,
-                                      width: imageWidth,
-                                      child: Center(
-                                        child: Icon(
-                                          Icons.book_outlined,
-                                          color: einkMode
-                                              ? Colors.black
-                                              : scheme.onSurfaceVariant,
+                                    if (_showRankBadge)
+                                      Positioned(
+                                        right: 5,
+                                        bottom: 5,
+                                        child: _rankBadge(
+                                          rank,
+                                          einkMode: einkMode,
+                                          scheme: scheme,
                                         ),
                                       ),
-                                    ),
-                                  const SizedBox(height: 6),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                width: imageWidth,
+                                child: Text(
+                                  item.title ?? '',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: einkMode
+                                        ? Colors.black
+                                        : scheme.onSurface,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      childCount: data.length,
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    child: Center(
+                      child: _isLoadingMore
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (!reduceAnimations)
                                   SizedBox(
-                                    width: imageWidth,
-                                    child: Text(
-                                      item.title ?? '',
-                                      style:
-                                          theme.textTheme.bodySmall?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: einkMode
-                                            ? Colors.black
-                                            : scheme.onSurface,
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: scheme.primary,
                                     ),
                                   ),
-                                ],
-                              ),
-                            );
-                          },
-                          childCount: data.length,
-                        ),
-                      ),
-              ),
-            ],
-          );
-        },
-        error: (error, _) {
-          return CustomErrorWidget(
-            error: error,
-            stackTrace: StackTrace.empty,
-            onRefresh: () {
-              ref.invalidate(getSubCategoryTypeList(widget.url));
-            },
-          );
-        },
-        loading: () {
-          if (einkMode || reduceAnimations) {
-            return Center(
-              child: Text(
-                AppLocalizations.of(context).loading,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: einkMode ? Colors.black : null,
+                                const SizedBox(width: 8),
+                                Text(
+                                  '正在加载更多…',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : _hasMore
+                              ? TextButton(
+                                  onPressed: _loadNextPage,
+                                  child: const Text('加载更多'),
+                                )
+                              : Text(
+                                  '已显示全部 ${data.length} 本',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                    ),
+                  ),
                 ),
-              ),
-            );
-          }
-          return Center(
-            child: SizedBox(
-              width: 26,
-              height: 26,
-              child: CircularProgressIndicator(
-                color: scheme.primary,
-                strokeCap: StrokeCap.round,
-              ),
+              ],
             ),
           );
         },
+      ),
       ),
     );
   }

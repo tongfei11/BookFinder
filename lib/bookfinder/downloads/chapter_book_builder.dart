@@ -445,12 +445,14 @@ class ChapterDownloadProgress {
     required this.total,
     required this.failedCount,
     this.currentTitle = '',
+    this.restoringCache = false,
   });
 
   final int completed;
   final int total;
   final int failedCount;
   final String currentTitle;
+  final bool restoringCache;
 
   double get fraction => total == 0 ? 0 : completed / total;
 }
@@ -516,58 +518,93 @@ class ChapterBookDownloader {
       }
     }
 
+    // Pre-load any locally cached chapters first so resumed downloads show a
+    // clear "reading local progress" state and jump straight to the resumed
+    // chapter instead of looking like they restarted from chapter 1.
+    if (cacheFolder != null && toc.isNotEmpty) {
+      var restoredCount = 0;
+      for (var i = 0; i < toc.length; i++) {
+        if (isCancelled?.call() == true) break;
+        final ref = toc[i];
+        final cacheFile = File('${cacheFolder.path}/${_cacheKey(ref)}');
+        try {
+          if (await cacheFile.exists()) {
+            final cached = await cacheFile.readAsString(encoding: utf8);
+            if (cached.trim().isNotEmpty) {
+              results[i] = ChapterEntry(
+                title: ref.title,
+                content: cached,
+                url: ref.url,
+              );
+              completed++;
+              restoredCount++;
+              if (restoredCount == 1 || restoredCount % 40 == 0) {
+                onProgress?.call(ChapterDownloadProgress(
+                  completed: completed,
+                  total: toc.length,
+                  failedCount: failed,
+                  currentTitle: ref.title,
+                  restoringCache: true,
+                ));
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      if (restoredCount > 0) {
+        onProgress?.call(ChapterDownloadProgress(
+          completed: completed,
+          total: toc.length,
+          failedCount: failed,
+          currentTitle: toc.last.title,
+          restoringCache: true,
+        ));
+      }
+    }
+
     Future<void> worker() async {
       while (true) {
         if (isCancelled?.call() == true) return;
         final idx = nextIndex++;
         if (idx >= toc.length) return;
+        if (results[idx] != null) continue;
         final ref = toc[idx];
         String? text;
 
         File? cacheFile;
         if (cacheFolder != null) {
           cacheFile = File('${cacheFolder.path}/${_cacheKey(ref)}');
-          try {
-            if (await cacheFile.exists()) {
-              final cached = await cacheFile.readAsString(encoding: utf8);
-              if (cached.trim().isNotEmpty) {
-                text = cached;
-              }
-            }
-          } catch (_) {}
         }
 
         Object? lastError;
-        if (text == null) {
-          for (var attempt = 0; attempt <= maxRetries; attempt++) {
-            if (isCancelled?.call() == true) return;
-            if (attempt > 0 && retryBaseDelay > Duration.zero) {
-              await Future<void>.delayed(retryBaseDelay * attempt);
-            } else if (attempt == 0 && maxDelay > Duration.zero) {
-              final minMs = minDelay.inMilliseconds;
-              final maxMs = maxDelay.inMilliseconds;
-              final waitMs = maxMs > minMs
-                  ? minMs + rng.nextInt(maxMs - minMs + 1)
-                  : minMs;
-              if (waitMs > 0) {
-                await Future<void>.delayed(Duration(milliseconds: waitMs));
-              }
+        for (var attempt = 0; attempt <= maxRetries; attempt++) {
+          if (isCancelled?.call() == true) return;
+          if (attempt > 0 && retryBaseDelay > Duration.zero) {
+            await Future<void>.delayed(retryBaseDelay * attempt);
+          } else if (attempt == 0 && maxDelay > Duration.zero) {
+            final minMs = minDelay.inMilliseconds;
+            final maxMs = maxDelay.inMilliseconds;
+            final waitMs = maxMs > minMs
+                ? minMs + rng.nextInt(maxMs - minMs + 1)
+                : minMs;
+            if (waitMs > 0) {
+              await Future<void>.delayed(Duration(milliseconds: waitMs));
             }
-            try {
-              final fetched = await fetchChapterText(ref);
-              if (fetched.trim().isEmpty) {
-                throw const HttpException('Empty chapter body');
-              }
-              text = fetched;
-              if (cacheFile != null) {
-                try {
-                  await cacheFile.writeAsString(fetched, encoding: utf8);
-                } catch (_) {}
-              }
-              break;
-            } catch (e) {
-              lastError = e;
+          }
+          try {
+            final fetched = await fetchChapterText(ref);
+            if (fetched.trim().isEmpty) {
+              throw const HttpException('Empty chapter body');
             }
+            text = fetched;
+            if (cacheFile != null) {
+              try {
+                await cacheFile.writeAsString(fetched, encoding: utf8);
+              } catch (_) {}
+            }
+            break;
+          } catch (e) {
+            lastError = e;
           }
         }
 

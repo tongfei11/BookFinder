@@ -171,9 +171,15 @@ class _DownloadItemState extends ConsumerState<_DownloadItem> {
   String? get _activeMirrorLabel {
     final url = widget.task.mirrors.isNotEmpty
         ? widget.task.mirrors.first
-        : widget.task.mirrorUrl;
-    if (url == null || url.isEmpty) return null;
-    return mirrorSourceLabel(url);
+        : (widget.task.mirrorUrl?.isNotEmpty == true
+            ? widget.task.mirrorUrl!
+            : widget.task.link);
+    if (url.isEmpty) return null;
+    final label = mirrorSourceLabel(url);
+    if (label == 'webnovel' && widget.task.link.isNotEmpty) {
+      return mirrorSourceLabel(widget.task.link);
+    }
+    return label;
   }
 
   Future<void> _triggerVerification() async {

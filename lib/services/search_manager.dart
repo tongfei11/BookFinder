@@ -126,7 +126,7 @@ class SearchQuery {
     this.filtersEnabled = false,
     this.page = 1,
     this.source,
-    this.syncTraditionalSimplified = false,
+    this.syncTraditionalSimplified = true,
     this.allowVisibleFallback = true,
   });
 
@@ -948,8 +948,12 @@ class ZlibraryProvider implements SearchProvider {
 
       final author =
           card.querySelector('div[slot="author"]')?.text.trim() ?? '';
-      final cover = card.querySelector('img')?.attributes['data-src'] ??
+      final rawCover = card.querySelector('img')?.attributes['data-src'] ??
           card.querySelector('img')?.attributes['src'];
+      final cover = rawCover?.replaceFirst(
+        RegExp(r'/covers(?:100|200)/'),
+        '/covers299/',
+      );
 
       final info = [
         card.attributes['language'],
@@ -999,7 +1003,7 @@ class ZlibraryProvider implements SearchProvider {
   /// Null when every mirror fails or the page cannot be parsed.
   Future<BookInfoData?> bookInfo(
     String url, {
-    Duration timeout = const Duration(seconds: 20),
+    Duration timeout = const Duration(seconds: 8),
   }) async =>
       (await fetchBookInfoWithDiagnostics(url, timeout: timeout)).data;
 
@@ -1012,7 +1016,7 @@ class ZlibraryProvider implements SearchProvider {
   Future<({BookInfoData? data, NetworkError? error})>
       fetchBookInfoWithDiagnostics(
     String url, {
-    Duration timeout = const Duration(seconds: 20),
+    Duration timeout = const Duration(seconds: 8),
   }) async {
     final cancellation = CancelToken();
     final tracker = _BookInfoErrorTracker();
@@ -1050,7 +1054,7 @@ class ZlibraryProvider implements SearchProvider {
       final html = ChallengeHtmlCache.get(candidate.url) ??
           await WebviewChallengeSolver.fetchHtmlAfterChallenge(
             candidate.url,
-            timeout: const Duration(seconds: 10),
+            timeout: const Duration(seconds: 5),
           );
       if (html != null && html.isNotEmpty) {
         final data = parseBookPage(html, candidate.mirror, candidate.url);
@@ -1864,25 +1868,35 @@ class ZlibraryProvider implements SearchProvider {
         return true;
       }
 
+      String normalizeCover(String src) => src
+          .trim()
+          .replaceFirst(RegExp(r'/covers(?:100|200)/'), '/covers299/');
+
       for (final selector in const [
-        'z-cover img',
         '.details-book-cover img',
         '.book-details-cover img',
-        'img[src*="covers"]',
-        'img[data-src*="covers"]',
+        '.details-book-cover z-cover',
+        'z-cover',
       ]) {
         final el = document.querySelector(selector);
         if (el == null) continue;
-        final dataSrc = el.attributes['data-src']?.trim();
-        if (isValidCover(dataSrc)) return dataSrc;
-        final src = el.attributes['src']?.trim();
-        if (isValidCover(src)) return src;
+        for (final attr in const ['data-src', 'src', 'cover']) {
+          final val = el.attributes[attr]?.trim();
+          if (isValidCover(val)) return normalizeCover(val!);
+        }
+        final nestedImg = el.querySelector('img');
+        if (nestedImg != null) {
+          final dataSrc = nestedImg.attributes['data-src']?.trim();
+          if (isValidCover(dataSrc)) return normalizeCover(dataSrc!);
+          final src = nestedImg.attributes['src']?.trim();
+          if (isValidCover(src)) return normalizeCover(src!);
+        }
       }
       final ogImg = document
           .querySelector('meta[property="og:image"]')
           ?.attributes['content']
           ?.trim();
-      if (isValidCover(ogImg)) return ogImg;
+      if (isValidCover(ogImg)) return normalizeCover(ogImg!);
       return null;
     }
 
@@ -2545,18 +2559,10 @@ class SearchManager {
   static const Set<SearchProviderId> defaultEnabledProviders = {
     SearchProviderId.zlibrary,
     SearchProviderId.libgen,
-    SearchProviderId.haodoo,
-    SearchProviderId.kgbook,
-    SearchProviderId.ixdzs8,
-    SearchProviderId.wenku8,
     SearchProviderId.copymanga,
     SearchProviderId.sfacg,
-    SearchProviderId.novelia,
     SearchProviderId.xbiqugeInfo,
     SearchProviderId.quanben,
-    SearchProviderId.dingdian888,
-    SearchProviderId.sudugu,
-    SearchProviderId.shuhaige,
   };
 
   SearchManager({
@@ -2921,13 +2927,26 @@ class SearchManager {
         // S2T safeguard: run alternate script query only after primary succeeded
         // and only when this source is not in HTTP 429 cooldown. Haodoo matches
         // both scripts natively and KGbook normalizes to Simplified Chinese.
+        // Simplified-only Chinese web-novel sites (especially dingdian888 with
+        // its 15s search cooldown) only need the alternate script query when
+        // the primary query returned 0 results (e.g. user typed Traditional).
         final service = _serviceForProvider(provider.id);
         final handlesScriptsNatively = provider.id == SearchProviderId.haodoo ||
             provider.id == SearchProviderId.kgbook ||
             provider.id == SearchProviderId.ixdzs8 ||
             provider.id == SearchProviderId.yabook;
+        final altOnlyWhenEmpty =
+            provider.id == SearchProviderId.dingdian888 ||
+                provider.id == SearchProviderId.xbiqugeInfo ||
+                provider.id == SearchProviderId.quanben ||
+                provider.id == SearchProviderId.sudugu ||
+                provider.id == SearchProviderId.shuhaige ||
+                provider.id == SearchProviderId.sfacg ||
+                provider.id == SearchProviderId.wenku8 ||
+                provider.id == SearchProviderId.novelia;
         if (altQueryText != null &&
             !handlesScriptsNatively &&
+            (!altOnlyWhenEmpty || primary.books.isEmpty) &&
             (service == null || !_breaker.isProviderRateLimited(service))) {
           final altOutcome = await _searchOne(
             provider,

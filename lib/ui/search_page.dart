@@ -26,8 +26,8 @@ import 'package:openlib/state/state.dart'
         selectedSortState,
         selectedTypeState,
         sortValues,
-        syncTraditionalSimplifiedProvider,
         typeValues;
+import 'package:openlib/ui/components/md3_search_bar.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
 import 'package:openlib/ui/results_page.dart';
 
@@ -154,7 +154,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final syncS2T = ref.watch(syncTraditionalSimplifiedProvider);
     final einkMode = ref.watch(einkModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final activeCount = _activeFilterCount();
@@ -181,77 +180,45 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     child: ValueListenableBuilder<TextEditingValue>(
                       valueListenable: _searchController,
                       builder: (context, value, _) {
-                        return TextField(
+                        return Md3eSearchBar(
                           controller: _searchController,
                           autofocus: Navigator.canPop(context),
-                          showCursor: true,
-                          cursorColor:
-                              einkMode ? Colors.black : scheme.primary,
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            hintText: l10n.searchHint,
-                            filled: true,
-                            fillColor: einkMode
-                                ? Colors.white
-                                : scheme.surfaceContainerHigh,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 12),
-                            suffixIcon: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (value.text.isNotEmpty)
-                                  IconButton(
-                                    tooltip: l10n.close,
-                                    icon: const Icon(Icons.clear_rounded,
-                                        size: 20),
-                                    onPressed: _clearSearchQuery,
-                                  ),
+                          hintText: l10n.searchHint,
+                          einkMode: einkMode,
+                          onChanged: _onSearchQueryChanged,
+                          onSubmitted: (_) => _submit(context),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (value.text.isNotEmpty)
                                 IconButton(
-                                  color:
-                                      einkMode ? Colors.black : scheme.primary,
-                                  tooltip: l10n.navSearch,
-                                  icon: isLoadingSuggestions
-                                      ? (reduceAnimations
-                                          ? const Icon(Icons.hourglass_empty,
-                                              size: 20)
-                                          : SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: scheme.primary,
-                                              ),
-                                            ))
-                                      : const Icon(Icons.search_rounded),
-                                  onPressed: () => _submit(context),
+                                  tooltip: l10n.close,
+                                  icon: const Icon(Icons.clear_rounded,
+                                      size: 20),
+                                  onPressed: _clearSearchQuery,
                                 ),
-                              ],
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderSide: BorderSide(
-                                color: einkMode
-                                    ? Colors.black
-                                    : scheme.outlineVariant,
-                                width: einkMode ? 1.5 : 1,
-                              ),
-                              borderRadius:
-                                  BorderRadius.circular(einkMode ? 4 : 28),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderSide: BorderSide(
+                              IconButton(
                                 color:
                                     einkMode ? Colors.black : scheme.primary,
-                                width: 1.8,
+                                tooltip: l10n.navSearch,
+                                icon: isLoadingSuggestions
+                                    ? (reduceAnimations
+                                        ? const Icon(Icons.hourglass_empty,
+                                            size: 20)
+                                        : SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: scheme.primary,
+                                            ),
+                                          ))
+                                    : const Icon(Icons.arrow_forward_rounded,
+                                        size: 20),
+                                onPressed: () => _submit(context),
                               ),
-                              borderRadius:
-                                  BorderRadius.circular(einkMode ? 4 : 28),
-                            ),
+                            ],
                           ),
-                          onSubmitted: (_) => _submit(context),
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: einkMode ? Colors.black : scheme.onSurface,
-                          ),
-                          onChanged: _onSearchQueryChanged,
                         );
                       },
                     ),
@@ -266,24 +233,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  FilterChip(
-                    key: const Key('sync-s2t-toggle'),
-                    selected: syncS2T,
-                    label: Text(
-                      l10n.syncTraditionalSimplified,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    tooltip: l10n.syncTraditionalSimplifiedHint,
-                    onSelected: (value) {
-                      ref
-                          .read(syncTraditionalSimplifiedProvider.notifier)
-                          .state = value;
-                      MyLibraryDb.instance.savePreference(
-                        'syncTraditionalSimplified',
-                        value ? 1 : 0,
-                      );
-                    },
-                  ),
                   FilterChip(
                     key: const Key('open-filters-sheet-button'),
                     selected: activeCount > 0,
