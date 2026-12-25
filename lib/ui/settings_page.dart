@@ -182,12 +182,11 @@ const List<({SearchProviderId id, String title, String group, List<String> tags}
   (id: SearchProviderId.novelia, title: '轻小说机翻机器人', group: '轻小说', tags: ['EPUB', '机翻']),
   (id: SearchProviderId.linovelib, title: '哔哩轻小说', group: '轻小说', tags: ['可能验证', '分章']),
   (id: SearchProviderId.ixdzs8, title: '爱下电子书', group: '网文', tags: ['搜索需验证', 'TXT']),
-  (id: SearchProviderId.xbiqugeInfo, title: '新笔趣阁', group: '网文', tags: ['分章']),
-  (id: SearchProviderId.d8zw, title: '第八中文网', group: '网文', tags: ['分章']),
-  (id: SearchProviderId.fsshu, title: '笔趣屋', group: '网文', tags: ['分章']),
+  (id: SearchProviderId.xbiqugeInfo, title: '笔趣阁', group: '网文', tags: ['多镜像', '分章']),
   (id: SearchProviderId.quanben, title: '全本小说网', group: '网文', tags: ['完本', '分章']),
   (id: SearchProviderId.dingdian888, title: '顶点小说', group: '网文', tags: ['分章']),
   (id: SearchProviderId.sudugu, title: '速读谷', group: '网文', tags: ['分章']),
+  (id: SearchProviderId.shuhaige, title: '书海阁', group: '网文', tags: ['分章']),
 ];
 
 /// Zero-scroll level-1 Settings page showing only enabled source cards.
@@ -264,11 +263,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         case SearchProviderId.sfacg:
         case SearchProviderId.linovelib:
         case SearchProviderId.xbiqugeInfo:
-        case SearchProviderId.d8zw:
-        case SearchProviderId.fsshu:
         case SearchProviderId.quanben:
         case SearchProviderId.dingdian888:
         case SearchProviderId.sudugu:
+        case SearchProviderId.shuhaige:
           await manager.probeDirectSite(id.name);
           break;
       }
@@ -378,11 +376,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             case SearchProviderId.sfacg:
             case SearchProviderId.linovelib:
             case SearchProviderId.xbiqugeInfo:
-            case SearchProviderId.d8zw:
-            case SearchProviderId.fsshu:
             case SearchProviderId.quanben:
             case SearchProviderId.dingdian888:
             case SearchProviderId.sudugu:
+            case SearchProviderId.shuhaige:
               _openMirrorTestPage(initialDirectSiteKey: item.id.name);
               break;
           }
@@ -681,11 +678,10 @@ class _SourceSquareCard extends ConsumerWidget {
       SearchProviderId.sfacg => manager.isProbingDirect('sfacg'),
       SearchProviderId.linovelib => manager.isProbingDirect('linovelib'),
       SearchProviderId.xbiqugeInfo => manager.isProbingDirect('xbiqugeInfo'),
-      SearchProviderId.d8zw => manager.isProbingDirect('d8zw'),
-      SearchProviderId.fsshu => manager.isProbingDirect('fsshu'),
       SearchProviderId.quanben => manager.isProbingDirect('quanben'),
       SearchProviderId.dingdian888 => manager.isProbingDirect('dingdian888'),
       SearchProviderId.sudugu => manager.isProbingDirect('sudugu'),
+      SearchProviderId.shuhaige => manager.isProbingDirect('shuhaige'),
     };
     final effectiveProbing = probing || managerProbing;
 

@@ -21,6 +21,8 @@ class WebNovelHtmlProvider implements SearchProvider {
     required this.queryParam,
     this.usePost = false,
     this.isLightNovel = false,
+    this.extraPostData = const {},
+    this.extraHeaders = const {},
     Dio? dio,
     String? baseUrl,
   })  : _dio = dio ??
@@ -50,6 +52,8 @@ class WebNovelHtmlProvider implements SearchProvider {
   final String queryParam;
   final bool usePost;
   final bool isLightNovel;
+  final Map<String, String> extraPostData;
+  final Map<String, String> extraHeaders;
   final Dio _dio;
   final String _baseUrl;
 
@@ -58,21 +62,40 @@ class WebNovelHtmlProvider implements SearchProvider {
     final q = query.text.trim();
     if (q.isEmpty) return const [];
     final url = '$_baseUrl$searchPath';
-    final Response<String> resp;
+    Response<String> resp;
     if (usePost) {
       resp = await _dio.post<String>(
         url,
-        data: {queryParam: q},
+        data: {...extraPostData, queryParam: q},
         options: Options(
           contentType: Headers.formUrlEncodedContentType,
+          headers: extraHeaders.isNotEmpty ? extraHeaders : null,
+          followRedirects: false,
           validateStatus: (_) => true,
         ),
       );
+      final status = resp.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        final loc = resp.headers.value('location')?.trim();
+        if (loc != null && loc.isNotEmpty) {
+          final redirectUrl = Uri.parse(url).resolve(loc).toString();
+          resp = await _dio.get<String>(
+            redirectUrl,
+            options: Options(
+              headers: extraHeaders.isNotEmpty ? extraHeaders : null,
+              validateStatus: (_) => true,
+            ),
+          );
+        }
+      }
     } else {
       resp = await _dio.get<String>(
         url,
         queryParameters: {queryParam: q},
-        options: Options(validateStatus: (_) => true),
+        options: Options(
+          headers: extraHeaders.isNotEmpty ? extraHeaders : null,
+          validateStatus: (_) => true,
+        ),
       );
     }
     if (resp.statusCode != 200 || resp.data == null) return const [];
@@ -142,8 +165,8 @@ class WebNovelHtmlProvider implements SearchProvider {
       }
     }
 
-    // Primary layout: .box.hot dl (d8zw / fsshu / xbiquge.info)
-    final dlItems = doc.querySelectorAll('.box.hot dl');
+    // Primary layout: .box.hot dl (d8zw / fsshu / xbiquge.info) & #sitembox dl (shuhaige.net)
+    final dlItems = doc.querySelectorAll('.box.hot dl, #sitembox dl');
     for (final dl in dlItems) {
       final a = dl.querySelector('dd > h3 > a');
       if (a == null) continue;
@@ -159,7 +182,10 @@ class WebNovelHtmlProvider implements SearchProvider {
               ? 'https:$href'
               : '$baseUrl${href.startsWith('/') ? '' : '/'}$href');
       if (!seen.add(fullUrl)) continue;
-      final author = dl.querySelector('dd.book_other > span')?.text.trim();
+      final author = dl
+          .querySelector('dd.book_other > span, dd span')
+          ?.text
+          .trim();
       final rawImg = dl.querySelector('dt img')?.attributes['src']?.trim();
       final thumb = (rawImg != null &&
               rawImg.isNotEmpty &&
@@ -410,16 +436,41 @@ class WebNovelHtmlProvider implements SearchProvider {
 
     // On d8zw/fsshu/xbiquge.info, `.book_list ul li a` holds chapters.
     // On dingdian888.com, `.fen_4 li a` holds the ordered chapter list.
+    // On shuhaige.net, `dl` has two `<dt>` headers (latest + full list); walk
+    // children after the 2nd `<dt>` since package:html lacks `:nth-of-type`.
     // On sudugu.cc, `#list li a` holds the ordered chapter list.
     final bookLists = doc.querySelectorAll('.book_list');
     final fen4Links = doc.querySelectorAll('.fen_4 li a');
+    final shuhaigeLinks = <dynamic>[];
+    if (bookLists.isEmpty && fen4Links.isEmpty) {
+      for (final dl in doc.querySelectorAll('#list dl, .listmain dl, dl')) {
+        var dtCount = 0;
+        final afterSecondDt = <dynamic>[];
+        for (final child in dl.children) {
+          final tag = child.localName?.toLowerCase();
+          if (tag == 'dt') {
+            dtCount++;
+          } else if (tag == 'dd' && dtCount >= 2) {
+            final a = child.querySelector('a');
+            if (a != null) afterSecondDt.add(a);
+          }
+        }
+        if (afterSecondDt.length > shuhaigeLinks.length) {
+          shuhaigeLinks
+            ..clear()
+            ..addAll(afterSecondDt);
+        }
+      }
+    }
     final links = bookLists.isNotEmpty
         ? bookLists.last.querySelectorAll('li a')
         : (fen4Links.isNotEmpty
             ? fen4Links
-            : doc.querySelectorAll(
-                '#list li a, #list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
-              ));
+            : (shuhaigeLinks.isNotEmpty
+                ? shuhaigeLinks
+                : doc.querySelectorAll(
+                    '#list li a, #list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
+                  )));
 
     final seen = <String>{};
     final chapters = <ChapterRef>[];
@@ -689,6 +740,12 @@ class WebNovelHtmlProvider implements SearchProvider {
           .replaceAll('\u3000', ' ')
           .replaceFirst(RegExp(r'^第\(\d+/\d+\)页\s*'), '')
           .replaceFirst(RegExp(r'^一秒记住【顶点小说】[^\n]*\n?'), '')
+          .replaceAll(
+            RegExp(
+              r'本小章还未完，请点击下一页继续阅读后面精彩内容！|小主，这个章节后面还有哦，请点击下一页继续阅读，后面更精彩！|这章没有结束，请点击下一页继续阅读！|喜欢.+?请大家收藏：.+?书海阁小说网更新速度全网最快。|\(本章完\)',
+            ),
+            '',
+          )
           .trim();
       if (cleaned.isNotEmpty) parts.add(cleaned);
 

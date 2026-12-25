@@ -356,11 +356,10 @@ final providerMirrorSummaryProvider = FutureProvider.family<
     case SearchProviderId.sfacg:
     case SearchProviderId.linovelib:
     case SearchProviderId.xbiqugeInfo:
-    case SearchProviderId.d8zw:
-    case SearchProviderId.fsshu:
     case SearchProviderId.quanben:
     case SearchProviderId.dingdian888:
     case SearchProviderId.sudugu:
+    case SearchProviderId.shuhaige:
       final key = id.name;
       final host = manager.effectiveDirectSiteHost(key);
       return ProviderMirrorSummary.fromDirectProbe(

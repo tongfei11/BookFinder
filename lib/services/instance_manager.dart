@@ -156,11 +156,10 @@ class InstanceManager {
     'sfacg': 'https://book.sfacg.com',
     'linovelib': 'https://www.linovelib.com',
     'xbiqugeInfo': 'https://www.xbiquge.info',
-    'd8zw': 'https://www.d8zw.com',
-    'fsshu': 'https://www.fsshu.com',
     'quanben': 'https://www.quanben.io',
     'dingdian888': 'https://www.dingdian888.com',
     'sudugu': 'https://www.sudugu.cc',
+    'shuhaige': 'https://www.shuhaige.net',
   };
 
   static const String _autoModeKey = 'instance_auto_mode';
@@ -502,6 +501,11 @@ class InstanceManager {
     'haodoo': [
       'https://www.haodoo.net',
       'https://haodoo.net',
+    ],
+    'xbiqugeInfo': [
+      'https://www.xbiquge.info',
+      'https://www.d8zw.com',
+      'https://www.fsshu.com',
     ],
   };
 

@@ -11,13 +11,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
 import 'package:openlib/l10n/app_localizations.dart';
+import 'package:openlib/services/search_manager.dart' show SearchManager;
 import 'package:openlib/state/state.dart'
     show
         einkHideCoversProvider,
         einkModeProvider,
         enableFiltersState,
         getSubCategoryTypeList,
-        reduceAnimationsProvider;
+        reduceAnimationsProvider,
+        searchProviderToggles;
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/results_page.dart';
 
@@ -294,36 +296,56 @@ class GenresPage extends ConsumerWidget {
     final einkMode = ref.watch(einkModeProvider);
 
     if (langCode.toLowerCase().startsWith('zh')) {
+      final enabledProviders = ref.watch(searchProviderToggles).valueOrNull ??
+          SearchManager.defaultEnabledProviders;
+      bool isVisible(ChineseGenreItem c) =>
+          c.providerId == null || enabledProviders.contains(c.providerId);
+
       final groups = [
         (
           l10n.platformWeRead,
-          chineseCategories.where((c) => c.tag.startsWith('weread:')).toList(),
+          chineseCategories
+              .where((c) => c.tag.startsWith('weread:') && isVisible(c))
+              .toList(),
         ),
         (
           l10n.platformDouban,
-          chineseCategories.where((c) => c.tag.startsWith('douban:')).toList(),
+          chineseCategories
+              .where((c) => c.tag.startsWith('douban:') && isVisible(c))
+              .toList(),
         ),
         (
           l10n.platformFanqie,
-          chineseCategories.where((c) => c.tag.startsWith('fanqie:')).toList(),
+          chineseCategories
+              .where((c) => c.tag.startsWith('fanqie:') && isVisible(c))
+              .toList(),
         ),
         (
           '轻小说',
           chineseCategories
               .where((c) =>
-                  c.tag.startsWith('sfacg:') ||
-                  c.tag.startsWith('copymanga:') ||
-                  c.tag.startsWith('novelia:'))
+                  (c.tag.startsWith('wenku8:') ||
+                      c.tag.startsWith('sfacg:') ||
+                      c.tag.startsWith('copymanga:') ||
+                      c.tag.startsWith('novelia:')) &&
+                  isVisible(c))
               .toList(),
         ),
         (
           '更多网文',
           chineseCategories
               .where((c) =>
-                  c.tag.startsWith('jjwxc:') ||
-                  c.tag.startsWith('n17k:') ||
-                  c.tag.startsWith('qimao:') ||
-                  c.tag.startsWith('zongheng:'))
+                  (c.tag.startsWith('jjwxc:') ||
+                      c.tag.startsWith('n17k:') ||
+                      c.tag.startsWith('qimao:') ||
+                      c.tag.startsWith('zongheng:')) &&
+                  isVisible(c))
+              .toList(),
+        ),
+        (
+          '书源推荐',
+          chineseCategories
+              .where((c) => c.tag.startsWith('home:') && isVisible(c))
               .toList(),
         ),
       ];

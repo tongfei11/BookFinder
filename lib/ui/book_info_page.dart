@@ -136,7 +136,32 @@ class ActionButtonWidget extends ConsumerStatefulWidget {
 class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
   bool _isStartingDownload = false;
   bool _isCheckingUpdate = false;
+  bool _convertToSimplified = false;
   String? _updateNotice;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChapterPrefs();
+  }
+
+  Future<void> _loadChapterPrefs() async {
+    try {
+      final raw = await MyLibraryDb.instance
+          .getPreference('chapterConvertToSimplified');
+      if (mounted && (raw == true || raw == 1 || raw == 'true')) {
+        setState(() => _convertToSimplified = true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleConvertToSimplified(bool value) async {
+    setState(() => _convertToSimplified = value);
+    try {
+      await MyLibraryDb.instance
+          .savePreference('chapterConvertToSimplified', value);
+    } catch (_) {}
+  }
 
   Future<({List<ChapterRef> toc, Future<String> Function(ChapterRef) fetcher})>
       _resolveChapterSource() async {
@@ -233,6 +258,7 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
     final started = await downloadManager.startChapterDownload(
       task: task,
       format: format,
+      convertToSimplified: _convertToSimplified,
       resolveSource: _resolveChapterSource,
     );
     if (!mounted) return;
@@ -662,32 +688,51 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
               ],
             );
           }
-          return Row(
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: FilledButton.icon(
-                    key: const Key('chapter-download-epub-button'),
-                    style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                    onPressed: () =>
-                        _downloadChapterBook(ChapterExportFormat.epub),
-                    icon: const Icon(Icons.menu_book_rounded, size: 18),
-                    label: const Text('合并下载 EPUB'),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: FilledButton.icon(
+                        key: const Key('chapter-download-epub-button'),
+                        style: FilledButton.styleFrom(
+                            shape: const StadiumBorder()),
+                        onPressed: () =>
+                            _downloadChapterBook(ChapterExportFormat.epub),
+                        icon: const Icon(Icons.menu_book_rounded, size: 18),
+                        label: const Text('合并下载 EPUB'),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      key: const Key('chapter-download-txt-button'),
+                      style: OutlinedButton.styleFrom(
+                          shape: const StadiumBorder()),
+                      onPressed: () =>
+                          _downloadChapterBook(ChapterExportFormat.txt),
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: const Text('TXT'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              SizedBox(
-                height: 44,
-                child: OutlinedButton.icon(
-                  key: const Key('chapter-download-txt-button'),
-                  style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                  onPressed: () =>
-                      _downloadChapterBook(ChapterExportFormat.txt),
-                  icon: const Icon(Icons.description_outlined, size: 18),
-                  label: const Text('TXT'),
-                ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  FilterChip(
+                    selected: _convertToSimplified,
+                    onSelected: _toggleConvertToSimplified,
+                    label: const Text('导出前繁体转简体'),
+                    avatar: const Icon(Icons.translate_rounded, size: 16),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ),
             ],
           );

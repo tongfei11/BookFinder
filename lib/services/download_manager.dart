@@ -1265,6 +1265,7 @@ class DownloadManager {
   Future<bool> startChapterDownload({
     required DownloadTask task,
     required ChapterExportFormat format,
+    bool convertToSimplified = false,
     required Future<
             ({
               List<ChapterRef> toc,
@@ -1287,13 +1288,46 @@ class DownloadManager {
     _activeDownloads[task.id] = task;
     _notifyListeners();
 
-    unawaited(_runChapterDownload(task, format, resolveSource));
+    unawaited(_runChapterDownload(
+      task,
+      format,
+      convertToSimplified,
+      resolveSource,
+    ));
     return true;
+  }
+
+  Future<({Uint8List bytes, String mediaType})?> _fetchCoverBytes(
+    String? url,
+  ) async {
+    if (url == null || !url.startsWith('http')) return null;
+    try {
+      final client = createDioWithLogging(
+        options: BaseOptions(
+          connectTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 10),
+          responseType: ResponseType.bytes,
+        ),
+      );
+      final resp = await client.get<List<int>>(
+        url,
+        options: Options(validateStatus: (_) => true),
+      );
+      if (resp.statusCode == 200 && resp.data != null && resp.data!.isNotEmpty) {
+        final ct = resp.headers.value('content-type') ?? 'image/jpeg';
+        return (
+          bytes: Uint8List.fromList(resp.data!),
+          mediaType: ct.split(';').first.trim(),
+        );
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<void> _runChapterDownload(
     DownloadTask task,
     ChapterExportFormat format,
+    bool convertToSimplified,
     Future<
             ({
               List<ChapterRef> toc,
@@ -1326,26 +1360,42 @@ class DownloadManager {
           .catchError((_) => null);
       final storageDir = rawDir is String ? rawDir.trim() : '';
       final isSaf = storageDir.startsWith('content://');
+      final tmp = await getTemporaryDirectory();
       final String targetPath;
       if (isSaf || storageDir.isEmpty) {
-        final tmp = await getTemporaryDirectory();
         targetPath = '${tmp.path}/$fileName';
       } else {
         targetPath = '$storageDir/$fileName';
       }
 
-      final downloader = ChapterBookDownloader(maxConcurrency: 4, maxRetries: 2);
+      final cover = format == ChapterExportFormat.epub
+          ? await _fetchCoverBytes(task.thumbnail)
+          : null;
+      final safeKey = task.md5.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final cacheDir = '${tmp.path}/bf_chapter_cache/$safeKey';
+
+      final downloader = ChapterBookDownloader(
+        maxConcurrency: 4,
+        maxRetries: 3,
+        minDelay: const Duration(milliseconds: 120),
+        maxDelay: const Duration(milliseconds: 280),
+        retryBaseDelay: const Duration(milliseconds: 1200),
+      );
       final writtenFile = await downloader.downloadAndExport(
         metadata: ChapterBookMetadata(
           title: task.title,
           author: task.author ?? 'Unknown',
           description: task.description ?? '',
           publisher: task.publisher ?? 'BookFinder',
+          coverBytes: cover?.bytes,
+          coverMediaType: cover?.mediaType ?? 'image/jpeg',
         ),
         toc: toc,
         fetchChapterText: resolved.fetcher,
         outputPath: targetPath,
         format: format,
+        convertToSimplified: convertToSimplified,
+        cacheDir: cacheDir,
         onProgress: (p) {
           if (isCancelled()) return;
           task.progress = p.fraction;

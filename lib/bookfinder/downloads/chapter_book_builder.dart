@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 // Project imports:
@@ -16,6 +17,8 @@ class ChapterBookMetadata {
     this.language = 'zh',
     this.publisher = 'BookFinder',
     this.identifier,
+    this.coverBytes,
+    this.coverMediaType = 'image/jpeg',
   });
 
   final String title;
@@ -24,6 +27,21 @@ class ChapterBookMetadata {
   final String language;
   final String publisher;
   final String? identifier;
+  final Uint8List? coverBytes;
+  final String coverMediaType;
+}
+
+/// An inline illustration embedded in a chapter.
+class ChapterImage {
+  const ChapterImage({
+    required this.filename,
+    required this.bytes,
+    this.mediaType = 'image/jpeg',
+  });
+
+  final String filename;
+  final Uint8List bytes;
+  final String mediaType;
 }
 
 /// One fetched chapter ready to be merged into TXT or EPUB.
@@ -32,11 +50,13 @@ class ChapterEntry {
     required this.title,
     required this.content,
     this.url,
+    this.images = const [],
   });
 
   final String title;
   final String content;
   final String? url;
+  final List<ChapterImage> images;
 }
 
 /// Output format for chapter-merged books.
@@ -127,6 +147,12 @@ class ChapterBookBuilder {
       utf8.encode('''body { font-family: serif; line-height: 1.7; margin: 1em; }
 h1 { font-size: 1.35em; margin-bottom: 1em; }
 p { text-indent: 2em; margin: 0.6em 0; }
+.cover-page { text-align: center; margin-top: 1.5em; }
+.cover-page img { max-width: 82%; max-height: 65vh; margin: 0 auto 1em; display: block; }
+.cover-page .author { text-indent: 0; color: #555; margin-bottom: 1em; }
+.cover-page .desc { text-align: left; font-size: 0.92em; color: #333; }
+.illus { text-align: center; margin: 1em 0; text-indent: 0; }
+.illus img { max-width: 100%; height: auto; }
 '''),
     ));
 
@@ -141,6 +167,47 @@ p { text-indent: 2em; margin: 0.6em 0; }
     final navItems = StringBuffer();
     final ncxPoints = StringBuffer();
 
+    final hasCover =
+        metadata.coverBytes != null && metadata.coverBytes!.isNotEmpty;
+    var playOrder = 1;
+    if (hasCover) {
+      final coverExt = _extensionForMediaType(metadata.coverMediaType);
+      final coverHref = 'cover.$coverExt';
+      entries.add(_ZipEntry('OEBPS/$coverHref', metadata.coverBytes!));
+      manifestItems.writeln(
+          '    <item id="cover-image" href="$coverHref" media-type="${_escapeXml(metadata.coverMediaType)}" properties="cover-image"/>');
+      final descHtml = desc.isNotEmpty
+          ? '  <p class="desc">${_escapeXml(desc)}</p>\n'
+          : '';
+      entries.add(_ZipEntry(
+        'OEBPS/cover.xhtml',
+        utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${_escapeXml(lang)}" lang="${_escapeXml(lang)}">
+<head>
+  <meta charset="UTF-8"/>
+  <title>${_escapeXml(bookTitle)}</title>
+  <link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body class="cover-page">
+  <img src="$coverHref" alt="${_escapeXml(bookTitle)}"/>
+  <h1>${_escapeXml(bookTitle)}</h1>
+  <p class="author">${_escapeXml(author)}</p>
+$descHtml</body>
+</html>'''),
+      ));
+      manifestItems.writeln(
+          '    <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>');
+      spineItems.writeln('    <itemref idref="cover"/>');
+      navItems.writeln('      <li><a href="cover.xhtml">封面</a></li>');
+      ncxPoints.writeln('''    <navPoint id="np_cover" playOrder="$playOrder">
+      <navLabel><text>封面</text></navLabel>
+      <content src="cover.xhtml"/>
+    </navPoint>''');
+      playOrder++;
+    }
+
+    var imgCounter = 0;
     for (var i = 0; i < chapters.length; i++) {
       final num = (i + 1).toString().padLeft(4, '0');
       final chId = 'ch_$num';
@@ -153,6 +220,17 @@ p { text-indent: 2em; margin: 0.6em 0; }
       final bodyHtml = StringBuffer();
       for (final p in paragraphs) {
         bodyHtml.writeln('  <p>${_escapeXml(p)}</p>');
+      }
+      for (final img in chapters[i].images) {
+        if (img.bytes.isEmpty) continue;
+        imgCounter++;
+        final imgExt = _extensionForMediaType(img.mediaType);
+        final imgHref = 'images/img_${imgCounter.toString().padLeft(4, '0')}.$imgExt';
+        entries.add(_ZipEntry('OEBPS/$imgHref', img.bytes));
+        manifestItems.writeln(
+            '    <item id="img_$imgCounter" href="$imgHref" media-type="${_escapeXml(img.mediaType)}"/>');
+        bodyHtml.writeln(
+            '  <div class="illus"><img src="$imgHref" alt=""/></div>');
       }
 
       entries.add(_ZipEntry(
@@ -176,10 +254,11 @@ $bodyHtml</body>
       spineItems.writeln('    <itemref idref="$chId"/>');
       navItems.writeln(
           '      <li><a href="$fileName">${_escapeXml(chTitle)}</a></li>');
-      ncxPoints.writeln('''    <navPoint id="np_$num" playOrder="${i + 1}">
+      ncxPoints.writeln('''    <navPoint id="np_$num" playOrder="$playOrder">
       <navLabel><text>${_escapeXml(chTitle)}</text></navLabel>
       <content src="$fileName"/>
     </navPoint>''');
+      playOrder++;
     }
 
     entries.add(_ZipEntry(
@@ -225,7 +304,7 @@ $ncxPoints  </navMap>
     <dc:creator>${_escapeXml(author)}</dc:creator>
     <dc:language>${_escapeXml(lang)}</dc:language>
     <dc:publisher>${_escapeXml(publisher)}</dc:publisher>
-$descElement    <meta property="dcterms:modified">${DateTime.now().toUtc().toIso8601String().split('.').first}Z</meta>
+$descElement${hasCover ? '    <meta name="cover" content="cover-image"/>\n' : ''}    <meta property="dcterms:modified">${DateTime.now().toUtc().toIso8601String().split('.').first}Z</meta>
   </metadata>
   <manifest>
 $manifestItems  </manifest>
@@ -235,6 +314,14 @@ $spineItems  </spine>
     ));
 
     return _buildStoredZip(entries);
+  }
+
+  static String _extensionForMediaType(String mediaType) {
+    final lower = mediaType.toLowerCase();
+    if (lower.contains('png')) return 'png';
+    if (lower.contains('webp')) return 'webp';
+    if (lower.contains('gif')) return 'gif';
+    return 'jpg';
   }
 
   static List<String> _splitParagraphs(String text) {
@@ -375,15 +462,32 @@ class ChapterRef {
   final String url;
 }
 
-/// Bounded-concurrency chapter downloader with retries and TXT/EPUB export.
+/// Bounded-concurrency chapter downloader with retries, polite rate-limit
+/// jitter, persistent chapter disk cache (for fast incremental updates),
+/// and TXT/EPUB export.
 class ChapterBookDownloader {
   ChapterBookDownloader({
     this.maxConcurrency = 4,
     this.maxRetries = 2,
+    this.minDelay = Duration.zero,
+    this.maxDelay = Duration.zero,
+    this.retryBaseDelay = Duration.zero,
   });
 
   final int maxConcurrency;
   final int maxRetries;
+  final Duration minDelay;
+  final Duration maxDelay;
+  final Duration retryBaseDelay;
+
+  static String _cacheKey(ChapterRef ref) {
+    var hash = 0x811c9dc5;
+    for (final unit in utf8.encode(ref.url)) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return 'ch_${hash.toRadixString(16).padLeft(8, '0')}.txt';
+  }
 
   Future<File> downloadAndExport({
     required ChapterBookMetadata metadata,
@@ -392,6 +496,7 @@ class ChapterBookDownloader {
     required String outputPath,
     ChapterExportFormat format = ChapterExportFormat.epub,
     bool convertToSimplified = false,
+    String? cacheDir,
     void Function(ChapterDownloadProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
@@ -399,6 +504,17 @@ class ChapterBookDownloader {
     var nextIndex = 0;
     var completed = 0;
     var failed = 0;
+    final rng = Random();
+
+    Directory? cacheFolder;
+    if (cacheDir != null && cacheDir.trim().isNotEmpty) {
+      cacheFolder = Directory(cacheDir);
+      try {
+        await cacheFolder.create(recursive: true);
+      } catch (_) {
+        cacheFolder = null;
+      }
+    }
 
     Future<void> worker() async {
       while (true) {
@@ -407,16 +523,54 @@ class ChapterBookDownloader {
         if (idx >= toc.length) return;
         final ref = toc[idx];
         String? text;
-        Object? lastError;
-        for (var attempt = 0; attempt <= maxRetries; attempt++) {
-          if (isCancelled?.call() == true) return;
+
+        File? cacheFile;
+        if (cacheFolder != null) {
+          cacheFile = File('${cacheFolder.path}/${_cacheKey(ref)}');
           try {
-            text = await fetchChapterText(ref);
-            break;
-          } catch (e) {
-            lastError = e;
+            if (await cacheFile.exists()) {
+              final cached = await cacheFile.readAsString(encoding: utf8);
+              if (cached.trim().isNotEmpty) {
+                text = cached;
+              }
+            }
+          } catch (_) {}
+        }
+
+        Object? lastError;
+        if (text == null) {
+          for (var attempt = 0; attempt <= maxRetries; attempt++) {
+            if (isCancelled?.call() == true) return;
+            if (attempt > 0 && retryBaseDelay > Duration.zero) {
+              await Future<void>.delayed(retryBaseDelay * attempt);
+            } else if (attempt == 0 && maxDelay > Duration.zero) {
+              final minMs = minDelay.inMilliseconds;
+              final maxMs = maxDelay.inMilliseconds;
+              final waitMs = maxMs > minMs
+                  ? minMs + rng.nextInt(maxMs - minMs + 1)
+                  : minMs;
+              if (waitMs > 0) {
+                await Future<void>.delayed(Duration(milliseconds: waitMs));
+              }
+            }
+            try {
+              final fetched = await fetchChapterText(ref);
+              if (fetched.trim().isEmpty) {
+                throw const HttpException('Empty chapter body');
+              }
+              text = fetched;
+              if (cacheFile != null) {
+                try {
+                  await cacheFile.writeAsString(fetched, encoding: utf8);
+                } catch (_) {}
+              }
+              break;
+            } catch (e) {
+              lastError = e;
+            }
           }
         }
+
         if (text != null) {
           results[idx] = ChapterEntry(
             title: ref.title,

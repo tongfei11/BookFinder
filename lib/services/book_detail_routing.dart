@@ -83,6 +83,7 @@ Future<BookDetailRoute?> routeBookDetail(String url,
       host.contains('quanben.io') ||
       host.contains('dingdian888.com') ||
       host.contains('sudugu.cc') ||
+      host.contains('shuhaige.net') ||
       host.contains('linovelib.com')) {
     return BookDetailRoute.webNovel;
   }
@@ -110,11 +111,10 @@ Future<BookDetailRoute?> routeBookDetail(String url,
       'wenku8',
       'sfacg',
       'xbiqugeInfo',
-      'd8zw',
-      'fsshu',
       'quanben',
       'dingdian888',
       'sudugu',
+      'shuhaige',
       'linovelib',
     ]) {
       if (im.effectiveDirectSiteHost(key).toLowerCase() == host) {

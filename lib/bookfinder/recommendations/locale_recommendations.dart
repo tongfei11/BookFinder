@@ -13,14 +13,17 @@ import 'package:flutter/material.dart';
 
 // Package imports:
 import 'package:dio/dio.dart';
+import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/goodreads.dart';
+import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/open_library.dart';
 import 'package:openlib/services/preference_store.dart';
+import 'package:openlib/services/search_manager.dart';
 
 const String _browserUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -52,12 +55,17 @@ class ChineseGenreItem {
     required this.subtitle,
     required this.tag,
     required this.icon,
+    this.providerId,
   });
 
   final String title;
   final String subtitle;
   final String tag;
   final IconData icon;
+
+  /// When non-null, this recommendation entry is tied to a specific search
+  /// provider and automatically hidden when that provider is disabled.
+  final SearchProviderId? providerId;
 }
 
 const List<ChineseGenreItem> chineseCategories = [
@@ -138,24 +146,84 @@ const List<ChineseGenreItem> chineseCategories = [
     subtitle: '轻小说文库热门日轻排行（免登录直下插图 EPUB）',
     tag: 'wenku8:heat',
     icon: Icons.auto_stories_rounded,
+    providerId: SearchProviderId.wenku8,
   ),
   ChineseGenreItem(
     title: 'SF轻小说 · 热门榜',
     subtitle: 'SF轻小说全站实时人气排行榜，直连可用',
     tag: 'sfacg:rank',
     icon: Icons.auto_awesome_rounded,
+    providerId: SearchProviderId.sfacg,
   ),
   ChineseGenreItem(
     title: 'CopyManga · 轻小说热门',
     subtitle: 'CopyManga 轻小说高人气排行（含日轻与繁中）',
     tag: 'copymanga:popular',
     icon: Icons.menu_book_rounded,
+    providerId: SearchProviderId.copymanga,
   ),
   ChineseGenreItem(
     title: '轻小说机翻机器人 · 文库榜',
     subtitle: 'Novelia 文库轻小说热门更新（免登录直下 EPUB）',
     tag: 'novelia:wenku',
     icon: Icons.translate_rounded,
+    providerId: SearchProviderId.novelia,
+  ),
+  ChineseGenreItem(
+    title: '好读网 · 首页推荐',
+    subtitle: '好读网繁体经典与华文电子书首页精选',
+    tag: 'home:haodoo',
+    icon: Icons.menu_book_outlined,
+    providerId: SearchProviderId.haodoo,
+  ),
+  ChineseGenreItem(
+    title: '苦瓜书盘 · 首页推荐',
+    subtitle: '苦瓜书盘近期精选中文电子书推荐',
+    tag: 'home:kgbook',
+    icon: Icons.library_books_outlined,
+    providerId: SearchProviderId.kgbook,
+  ),
+  ChineseGenreItem(
+    title: '爱下电子书 · 热门榜',
+    subtitle: '爱下电子书热门整本 TXT 排行',
+    tag: 'home:ixdzs8',
+    icon: Icons.download_for_offline_outlined,
+    providerId: SearchProviderId.ixdzs8,
+  ),
+  ChineseGenreItem(
+    title: '笔趣阁 · 首页推荐',
+    subtitle: '笔趣阁多镜像首页精选热门网文',
+    tag: 'home:xbiqugeInfo',
+    icon: Icons.auto_stories_outlined,
+    providerId: SearchProviderId.xbiqugeInfo,
+  ),
+  ChineseGenreItem(
+    title: '全本小说网 · 首页推荐',
+    subtitle: '全本小说网完结精品首页推荐',
+    tag: 'home:quanben',
+    icon: Icons.task_alt_outlined,
+    providerId: SearchProviderId.quanben,
+  ),
+  ChineseGenreItem(
+    title: '顶点小说 · 首页推荐',
+    subtitle: '顶点小说首页强推热门网文',
+    tag: 'home:dingdian888',
+    icon: Icons.star_outline_rounded,
+    providerId: SearchProviderId.dingdian888,
+  ),
+  ChineseGenreItem(
+    title: '速读谷 · 首页推荐',
+    subtitle: '速读谷首页精选连载与完结网文',
+    tag: 'home:sudugu',
+    icon: Icons.flash_on_outlined,
+    providerId: SearchProviderId.sudugu,
+  ),
+  ChineseGenreItem(
+    title: '书海阁 · 首页推荐',
+    subtitle: '书海阁小说网首页热门与强推作品',
+    tag: 'home:shuhaige',
+    icon: Icons.import_contacts_outlined,
+    providerId: SearchProviderId.shuhaige,
   ),
   ChineseGenreItem(
     title: '番茄小说 · 轻小说/衍生',
@@ -784,6 +852,12 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
   if (tag == 'novelia:wenku') {
     return _toCategoryBooks(await fetchNoveliaWenkuRanking(dio: dio));
   }
+  if (tag.startsWith('home:')) {
+    final siteKey = tag.substring('home:'.length);
+    return _toCategoryBooks(
+      await fetchSourceHomeRecommendations(siteKey, dio: dio),
+    );
+  }
   if (tag == 'ciweimao:rank') {
     return _toCategoryBooks(await fetchHtmlRanking(
       url: 'https://www.ciweimao.com/rank-index',
@@ -805,6 +879,108 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     return _toCategoryBooks(await fetchZonghengRanking(dio: dio));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Fetches homepage recommended books for direct book sources that do not
+/// publish a dedicated JSON ranking API.
+Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
+  String siteKey, {
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  final baseUrl = InstanceManager().effectiveDirectSiteUrl(siteKey);
+  if (baseUrl.isEmpty) return const [];
+  final origin = baseUrl.replaceAll(RegExp(r'/+$'), '');
+  final targetUrl = siteKey == 'ixdzs8' ? '$origin/hot/' : '$origin/';
+
+  try {
+    final resp = await client.get<String>(
+      targetUrl,
+      options: Options(
+        headers: siteKey == 'shuhaige'
+            ? const {
+                'User-Agent': _browserUserAgent,
+                'Cookie': "waf_sc=''; HMACCOUNT=''",
+              }
+            : _browserHeaders,
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final doc = html_parser.parse(resp.data!);
+    final baseUri = Uri.tryParse(targetUrl);
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+
+    String? resolveImg(String? raw) {
+      final s = raw?.trim() ?? '';
+      if (s.isEmpty || s.toLowerCase().contains('nocover')) return null;
+      if (s.startsWith('http://') || s.startsWith('https://')) {
+        return _normalizeCoverUrl(s);
+      }
+      if (s.startsWith('//')) return 'https:$s';
+      return baseUri != null ? baseUri.resolve(s).toString() : null;
+    }
+
+    void addItem(String title, {String author = '', String? cover}) {
+      final clean = title
+          .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '')
+          .replaceAll(RegExp(r'[《》]'), '')
+          .trim();
+      if (clean.length < 2 || clean.length > 42) return;
+      if (RegExp(r'^(首页|排行|分类|书架|登录|注册|更多|全部|完本|连载|热门|推荐|新书|玄幻|都市|言情|仙侠|科幻|历史|游戏|灵异|武侠|其他)$')
+          .hasMatch(clean)) {
+        return;
+      }
+      if (!seen.add(clean)) return;
+      out.add(TrendingBookData(
+        title: clean,
+        author: author.trim(),
+        thumbnail: cover,
+      ));
+    }
+
+    // 1. Rich card containers with covers (xbiqugeInfo / shuhaige / quanben / sudugu / ixdzs8 / kgbook)
+    for (final card in doc.querySelectorAll(
+      '.item, .list2, .box.hot dl, .hot dl, dl, .novelslist .top, .u-list li, .channel-item, .list-item, article',
+    )) {
+      final a = card.querySelector('h3 a, h2 a, h4 a, dt a, .bname a, .name a, a[title]');
+      if (a == null) continue;
+      final title = (a.attributes['title'] ?? a.text).trim();
+      final author = card
+              .querySelector(
+                '.author, .zuo, span[itemprop="author"], .bauthor, dd.book_other span',
+              )
+              ?.text
+              .replaceFirst(RegExp(r'^作者[：:]\s*'), '')
+              .trim() ??
+          '';
+      final imgEl = card.querySelector('img');
+      final rawImg = imgEl?.attributes['data-original'] ??
+          imgEl?.attributes['data-src'] ??
+          imgEl?.attributes['src'];
+      addItem(title, author: author, cover: resolveImg(rawImg));
+      if (out.length >= limit) return out;
+    }
+
+    // 2. Fallback link lists (dingdian888 / haodoo / text-only homepage blocks)
+    for (final a in doc.querySelectorAll(
+      '.fen_4 a, .r a, .l a, ul.list3 a, li a[href*="/book/"], li a[href*="/xiaoshuo/"], li a[href*="/n/"], li a[href*="/read/"], a[href*="M=book"]',
+    )) {
+      final href = a.attributes['href']?.trim() ?? '';
+      if (href.isEmpty || href.startsWith('javascript:') || href == '#') {
+        continue;
+      }
+      addItem((a.attributes['title'] ?? a.text).trim());
+      if (out.length >= limit) break;
+    }
+
+    return out;
+  } catch (_) {
+    return const [];
+  }
 }
 
 /// Fetches Wenku8 Library (`wenku8.ywy.moe`) heat-sorted light novels.

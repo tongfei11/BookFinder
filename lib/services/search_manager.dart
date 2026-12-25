@@ -65,11 +65,10 @@ enum SearchProviderId {
   sfacg,
   linovelib,
   xbiqugeInfo,
-  d8zw,
-  fsshu,
   quanben,
   dingdian888,
   sudugu,
+  shuhaige,
 }
 
 /// A source of [BookData] results. Implementations own their fetching,
@@ -2535,11 +2534,10 @@ class SearchManager {
   static const Set<SearchProviderId> webNovelProviders = {
     SearchProviderId.ixdzs8,
     SearchProviderId.xbiqugeInfo,
-    SearchProviderId.d8zw,
-    SearchProviderId.fsshu,
     SearchProviderId.quanben,
     SearchProviderId.dingdian888,
     SearchProviderId.sudugu,
+    SearchProviderId.shuhaige,
   };
 
   /// Default enabled sources for fresh installs: only sources verified
@@ -2555,11 +2553,10 @@ class SearchManager {
     SearchProviderId.sfacg,
     SearchProviderId.novelia,
     SearchProviderId.xbiqugeInfo,
-    SearchProviderId.d8zw,
-    SearchProviderId.fsshu,
     SearchProviderId.quanben,
     SearchProviderId.dingdian888,
     SearchProviderId.sudugu,
+    SearchProviderId.shuhaige,
   };
 
   SearchManager({
@@ -2608,28 +2605,12 @@ class SearchManager {
               ),
               WebNovelHtmlProvider(
                 id: SearchProviderId.xbiqugeInfo,
-                displayName: '新笔趣阁',
+                displayName: '笔趣阁',
                 defaultBaseUrl: 'https://www.xbiquge.info',
                 searchPath: '/search.php',
                 queryParam: 'q',
                 baseUrl:
                     InstanceManager().effectiveDirectSiteUrl('xbiqugeInfo'),
-              ),
-              WebNovelHtmlProvider(
-                id: SearchProviderId.d8zw,
-                displayName: '第八中文网',
-                defaultBaseUrl: 'https://www.d8zw.com',
-                searchPath: '/search.php',
-                queryParam: 'q',
-                baseUrl: InstanceManager().effectiveDirectSiteUrl('d8zw'),
-              ),
-              WebNovelHtmlProvider(
-                id: SearchProviderId.fsshu,
-                displayName: '笔趣屋',
-                defaultBaseUrl: 'https://www.fsshu.com',
-                searchPath: '/search.php',
-                queryParam: 'q',
-                baseUrl: InstanceManager().effectiveDirectSiteUrl('fsshu'),
               ),
               WebNovelHtmlProvider(
                 id: SearchProviderId.quanben,
@@ -2656,6 +2637,17 @@ class SearchManager {
                 searchPath: '/modules/article/search.php',
                 queryParam: 'searchkey',
                 baseUrl: InstanceManager().effectiveDirectSiteUrl('sudugu'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.shuhaige,
+                displayName: '书海阁',
+                defaultBaseUrl: 'https://www.shuhaige.net',
+                searchPath: '/search.html',
+                queryParam: 'searchkey',
+                usePost: true,
+                extraPostData: const {'searchtype': 'all'},
+                extraHeaders: const {'Cookie': "waf_sc=''; HMACCOUNT=''"},
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('shuhaige'),
               ),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
@@ -2684,11 +2676,10 @@ class SearchManager {
       case SearchProviderId.sfacg:
       case SearchProviderId.linovelib:
       case SearchProviderId.xbiqugeInfo:
-      case SearchProviderId.d8zw:
-      case SearchProviderId.fsshu:
       case SearchProviderId.quanben:
       case SearchProviderId.dingdian888:
       case SearchProviderId.sudugu:
+      case SearchProviderId.shuhaige:
         return null;
     }
   }

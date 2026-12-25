@@ -67,14 +67,14 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (source == '哔哩轻小说' || source == 'linovelib') {
     return SearchProviderId.linovelib;
   }
-  if (source == '新笔趣阁' || source == 'xbiqugeinfo') {
+  if (source == '笔趣阁' ||
+      source == '新笔趣阁' ||
+      source == '第八中文网' ||
+      source == '笔趣屋' ||
+      source == 'xbiqugeinfo' ||
+      source == 'd8zw' ||
+      source == 'fsshu') {
     return SearchProviderId.xbiqugeInfo;
-  }
-  if (source == '第八中文网' || source == 'd8zw') {
-    return SearchProviderId.d8zw;
-  }
-  if (source == '笔趣屋' || source == 'fsshu') {
-    return SearchProviderId.fsshu;
   }
   if (source == '全本小说网' || source == 'quanben') {
     return SearchProviderId.quanben;
@@ -84,6 +84,9 @@ SearchProviderId? providerIdForBook(BookData book) {
   }
   if (source == '速读谷' || source == 'sudugu') {
     return SearchProviderId.sudugu;
+  }
+  if (source == '书海阁' || source == 'shuhaige') {
+    return SearchProviderId.shuhaige;
   }
 
   final lowerLink = book.link.toLowerCase();
@@ -106,14 +109,13 @@ SearchProviderId? providerIdForBook(BookData book) {
   if (lowerMd5.startsWith('linovelib:') || lowerLink.contains('linovelib.com')) {
     return SearchProviderId.linovelib;
   }
-  if (lowerMd5.startsWith('xbiqugeinfo:') || lowerLink.contains('xbiquge.info')) {
+  if (lowerMd5.startsWith('xbiqugeinfo:') ||
+      lowerMd5.startsWith('d8zw:') ||
+      lowerMd5.startsWith('fsshu:') ||
+      lowerLink.contains('xbiquge.info') ||
+      lowerLink.contains('d8zw.com') ||
+      lowerLink.contains('fsshu.com')) {
     return SearchProviderId.xbiqugeInfo;
-  }
-  if (lowerMd5.startsWith('d8zw:') || lowerLink.contains('d8zw.com')) {
-    return SearchProviderId.d8zw;
-  }
-  if (lowerMd5.startsWith('fsshu:') || lowerLink.contains('fsshu.com')) {
-    return SearchProviderId.fsshu;
   }
   if (lowerMd5.startsWith('quanben:') || lowerLink.contains('quanben.io')) {
     return SearchProviderId.quanben;
@@ -124,6 +126,9 @@ SearchProviderId? providerIdForBook(BookData book) {
   }
   if (lowerMd5.startsWith('sudugu:') || lowerLink.contains('sudugu.cc')) {
     return SearchProviderId.sudugu;
+  }
+  if (lowerMd5.startsWith('shuhaige:') || lowerLink.contains('shuhaige.net')) {
+    return SearchProviderId.shuhaige;
   }
   if (lowerLink.contains('haodoo.net')) return SearchProviderId.haodoo;
   if (lowerLink.contains('kgbook.com')) return SearchProviderId.kgbook;
@@ -249,11 +254,10 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     SearchProviderId.novelia,
     SearchProviderId.linovelib,
     SearchProviderId.xbiqugeInfo,
-    SearchProviderId.d8zw,
-    SearchProviderId.fsshu,
     SearchProviderId.quanben,
     SearchProviderId.dingdian888,
     SearchProviderId.sudugu,
+    SearchProviderId.shuhaige,
   ];
 
   static String _shortSourceLabel(SearchProviderId id) {
@@ -283,17 +287,15 @@ class _ResultPageState extends ConsumerState<ResultPage> {
       case SearchProviderId.linovelib:
         return '哔哩轻小说';
       case SearchProviderId.xbiqugeInfo:
-        return '新笔趣阁';
-      case SearchProviderId.d8zw:
-        return '第八中文网';
-      case SearchProviderId.fsshu:
-        return '笔趣屋';
+        return '笔趣阁';
       case SearchProviderId.quanben:
         return '全本小说网';
       case SearchProviderId.dingdian888:
         return '顶点小说';
       case SearchProviderId.sudugu:
         return '速读谷';
+      case SearchProviderId.shuhaige:
+        return '书海阁';
     }
   }
 

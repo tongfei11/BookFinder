@@ -86,12 +86,11 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     (key: 'wenku8', name: '轻小说文库', host: 'wenku8.ywy.moe'),
     (key: 'sfacg', name: 'SF轻小说', host: 'book.sfacg.com'),
     (key: 'linovelib', name: '哔哩轻小说', host: 'www.linovelib.com'),
-    (key: 'xbiqugeInfo', name: '新笔趣阁', host: 'www.xbiquge.info'),
-    (key: 'd8zw', name: '第八中文网', host: 'www.d8zw.com'),
-    (key: 'fsshu', name: '笔趣屋', host: 'www.fsshu.com'),
+    (key: 'xbiqugeInfo', name: '笔趣阁', host: 'www.xbiquge.info'),
     (key: 'quanben', name: '全本小说网', host: 'www.quanben.io'),
     (key: 'dingdian888', name: '顶点小说', host: 'www.dingdian888.com'),
     (key: 'sudugu', name: '速读谷', host: 'www.sudugu.cc'),
+    (key: 'shuhaige', name: '书海阁', host: 'www.shuhaige.net'),
   ];
 
   static String _serviceSubtitle(AppLocalizations l10n, MirrorService service) {
