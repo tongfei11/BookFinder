@@ -316,6 +316,62 @@ class WebviewChallengeSolver {
     }
   }
 
+  /// Fetches raw text (e.g. JSON API response) through the platform WebView
+  /// engine (Chromium on Android, which supports ECH / HTTP3 and system proxy
+  /// settings when dart:io direct sockets hit SNI resets).
+  static Future<String?> fetchTextHeadless(
+    String url, {
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    if (!isSupported || !guiEnabled || !headlessEnabled) return null;
+    HeadlessInAppWebView? headless;
+    try {
+      final completer = Completer<String?>();
+      headless = HeadlessInAppWebView(
+        initialUrlRequest: URLRequest(url: WebUri(url)),
+        initialSettings: InAppWebViewSettings(
+          javaScriptEnabled: true,
+          supportZoom: false,
+          incognito: false,
+          clearCache: false,
+        ),
+        onLoadStop: (controller, _) async {
+          try {
+            final title = (await controller.getTitle()) ?? '';
+            final text = (await _js(
+                  controller,
+                  "document.body ? (document.body.innerText || '') : ''",
+                )) ??
+                '';
+            if (looksLikeLoadError(title, text)) {
+              if (!completer.isCompleted) completer.complete(null);
+              return;
+            }
+            if (isChallengePage(title: title, bodySnippet: text)) {
+              return;
+            }
+            if (text.trim().isNotEmpty && !completer.isCompleted) {
+              completer.complete(text.trim());
+            }
+          } catch (_) {}
+        },
+        onReceivedError: (_, __, ___) {
+          if (!completer.isCompleted) completer.complete(null);
+        },
+      );
+      unawaited(headless.run());
+      return await completer.future.timeout(timeout, onTimeout: () => null);
+    } catch (e) {
+      _logger.debug('Headless text fetch failed',
+          tag: 'ChallengeSolver', metadata: {'url': url, 'error': '$e'});
+      return null;
+    } finally {
+      try {
+        await headless?.dispose();
+      } catch (_) {}
+    }
+  }
+
   static Future<InAppWebViewController?> _waitForController(
       Completer<InAppWebViewController> completer) async {
     if (completer.isCompleted) return await completer.future;

@@ -24,6 +24,7 @@ import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/open_library.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/search_manager.dart';
+import 'package:openlib/services/webview_challenge_solver.dart';
 
 const String _browserUserAgent =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -926,7 +927,7 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
     void addItem(String title, {String author = '', String? cover}) {
       final clean = title
           .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '')
-          .replaceFirst(RegExp(r'章节列表$'), '')
+          .replaceFirst(RegExp(r'(?:章节|文章)列表$'), '')
           .replaceAll(RegExp(r'[《》]'), '')
           .trim();
       if (clean.length < 2 || clean.length > 42) return;
@@ -978,6 +979,57 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
           if (out.length >= limit) return out;
         }
       }
+    }
+
+    // 0.6 Dingdian888: homepage only carries 7 cover cards; pull featured
+    // cover cards concurrently across homepage + key category pages so all
+    // returned entries carry real covers.
+    if (siteKey == 'dingdian888') {
+      void extractDingdianCovers(String pageHtml) {
+        final pageDoc = html_parser.parse(pageHtml);
+        for (final img in pageDoc.querySelectorAll('img[src*="/files/article/image/"]')) {
+          final cover = resolveImg(img.attributes['src']);
+          if (cover == null) continue;
+          final rawTitle = (img.attributes['alt'] ?? img.parent?.attributes['title'] ?? '').trim();
+          if (rawTitle.isEmpty) continue;
+          addItem(rawTitle, author: '顶点小说', cover: cover);
+          if (out.length >= limit) return;
+        }
+      }
+
+      extractDingdianCovers(resp.data!);
+      if (out.length < limit) {
+        const extraPaths = [
+          '/sort/9_1/',
+          '/sort/1_1/',
+          '/sort/2_1/',
+          '/sort/3_1/',
+          '/sort/5_1/',
+        ];
+        final pages = await Future.wait(
+          extraPaths.map((p) async {
+            try {
+              final r = await client.get<String>(
+                '$origin$p',
+                options: Options(
+                  headers: _browserHeaders,
+                  responseType: ResponseType.plain,
+                  validateStatus: (_) => true,
+                ),
+              );
+              return r.statusCode == 200 ? r.data : null;
+            } catch (_) {
+              return null;
+            }
+          }),
+        );
+        for (final pageHtml in pages) {
+          if (pageHtml == null) continue;
+          extractDingdianCovers(pageHtml);
+          if (out.length >= limit) return out;
+        }
+      }
+      if (out.isNotEmpty) return out;
     }
 
     // 1. Rich card containers with covers (xbiqugeInfo / shuhaige / quanben / sudugu / kgbook / dingdian888)
@@ -1102,42 +1154,57 @@ Future<List<TrendingBookData>> fetchNoveliaWenkuRanking({
   Dio? dio,
 }) async {
   final client = dio ?? _defaultRecommendationsDio();
+  final baseUrl = InstanceManager()
+      .effectiveDirectSiteUrl('novelia')
+      .replaceAll(RegExp(r'/+$'), '');
+  final origin = baseUrl.isEmpty ? 'https://n.novelia.cc' : baseUrl;
+  final apiUrl = '$origin/api/wenku';
+  dynamic rawPayload;
   try {
     final resp = await client.get<dynamic>(
-      'https://n.novelia.cc/api/wenku',
+      apiUrl,
       queryParameters: {'page': 0, 'pageSize': limit, 'level': 0},
       options: Options(
         responseType: ResponseType.plain,
+        sendTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 12),
         validateStatus: (_) => true,
       ),
     );
-    if (resp.statusCode != 200 || resp.data == null) return const [];
-    final decoded = _decodeJsonObject(resp.data);
-    final items = decoded?['items'];
-    if (items is! List) return const [];
-    final out = <TrendingBookData>[];
-    for (final raw in items) {
-      if (raw is! Map) continue;
-      final title =
-          (raw['titleZh'] ?? raw['title'] ?? '').toString().trim();
-      if (title.isEmpty) continue;
-      final cover = raw['cover']?.toString().trim() ?? '';
-      out.add(TrendingBookData(
-        title: title,
-        author: '轻小说机翻机器人',
-        thumbnail: cover,
-        searchQuery: cleanBookSearchTitle(title),
-      ));
+    if (resp.statusCode == 200 && resp.data != null) {
+      rawPayload = resp.data;
     }
-    return out;
   } catch (e) {
     AppLogger().warning(
-      'Novelia wenku ranking fetch failed',
+      'Novelia wenku ranking Dio fetch failed; trying headless WebView',
       tag: 'Recommendations',
       metadata: {'error': '$e'},
     );
-    return const [];
   }
+
+  if (rawPayload == null && dio == null) {
+    final fullUrl = '$apiUrl?page=0&pageSize=$limit&level=0';
+    rawPayload = await WebviewChallengeSolver.fetchTextHeadless(fullUrl);
+  }
+  if (rawPayload == null) return const [];
+
+  final decoded = _decodeJsonObject(rawPayload);
+  final items = decoded?['items'];
+  if (items is! List) return const [];
+  final out = <TrendingBookData>[];
+  for (final raw in items) {
+    if (raw is! Map) continue;
+    final title = (raw['titleZh'] ?? raw['title'] ?? '').toString().trim();
+    if (title.isEmpty) continue;
+    final cover = raw['cover']?.toString().trim() ?? '';
+    out.add(TrendingBookData(
+      title: title,
+      author: '轻小说机翻机器人',
+      thumbnail: cover,
+      searchQuery: cleanBookSearchTitle(title),
+    ));
+  }
+  return out;
 }
 
 /// Fetches 17K top rankings with deterministic CDN cover URLs.
@@ -1301,6 +1368,9 @@ Future<List<TrendingBookData>> fetchZonghengRanking({
       ));
       if (out.length >= limit) return out;
     }
+    // Avoid padding the tail with cover-less text-only links when SSR + cover
+    // images already yielded a full ranking list.
+    if (out.isNotEmpty) return out;
     for (final m in RegExp(
       r'href="[^"]*/detail/\d+[^"]*"[^>]*>([^<]{2,30})</a>',
     ).allMatches(html)) {

@@ -12,6 +12,7 @@ import 'package:openlib/bookfinder/mirrors/mirror_prober.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/slum_catalogue.dart';
+import 'package:openlib/services/webview_challenge_solver.dart';
 
 // MirrorService and the SLUM model live in the catalogue; re-exported so
 // callers keep importing only this file.
@@ -558,7 +559,31 @@ class InstanceManager {
           final probeUrl = siteKey == 'copymanga'
               ? '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/v3/books?limit=1'
               : baseUrl;
-          final result = await _prober.probeGeneric(probeUrl);
+          var result = await _prober.probeGeneric(probeUrl);
+          if (!result.reachable &&
+              siteKey == 'novelia' &&
+              WebviewChallengeSolver.isSupported &&
+              WebviewChallengeSolver.guiEnabled) {
+            final sw = Stopwatch()..start();
+            final origin = baseUrl.replaceAll(RegExp(r'/+$'), '');
+            final raw = await WebviewChallengeSolver.fetchTextHeadless(
+              '$origin/api/wenku?page=0&pageSize=1&level=0',
+              timeout: const Duration(seconds: 10),
+            );
+            sw.stop();
+            if (raw != null && raw.contains('"items"')) {
+              result = ProbeResult(
+                url: baseUrl,
+                host: Uri.tryParse(baseUrl)?.host ?? baseUrl,
+                status: ProbeStatus.reachable,
+                reachable: true,
+                finalOrigin: origin,
+                httpStatus: 200,
+                latencyMs: sw.elapsedMilliseconds,
+                probedAt: DateTime.now(),
+              );
+            }
+          }
           _directPoolProbeResults['$siteKey:${_authorityKey(baseUrl)}'] = result;
           if (best == null) {
             best = result;

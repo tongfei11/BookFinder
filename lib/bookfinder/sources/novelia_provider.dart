@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/search_manager.dart';
+import 'package:openlib/services/webview_challenge_solver.dart';
 
 /// Light-novel catalog & downloader backed by `n.novelia.cc` (轻小说机翻机器人).
 ///
@@ -48,11 +49,41 @@ class NoveliaProvider implements SearchProvider {
   @override
   String get displayName => '轻小说机翻机器人';
 
+  Future<dynamic> _getJson(
+    String url, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      final resp = await _dio.get<dynamic>(
+        url,
+        queryParameters: queryParameters,
+        options: Options(validateStatus: (_) => true),
+      );
+      if (resp.statusCode == 200 && resp.data != null) {
+        return resp.data is String ? jsonDecode(resp.data as String) : resp.data;
+      }
+    } catch (_) {
+      // Fall through to Chromium-backed headless WebView on mobile (handles ECH/HTTP3).
+    }
+    final uri = Uri.parse(url).replace(
+      queryParameters: queryParameters?.map(
+        (k, v) => MapEntry(k, v.toString()),
+      ),
+    );
+    final raw = await WebviewChallengeSolver.fetchTextHeadless(uri.toString());
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<List<BookData>> search(SearchQuery query) async {
     final q = query.text.trim();
     if (q.isEmpty) return const [];
-    final resp = await _dio.get<dynamic>(
+    final data = await _getJson(
       '$_baseUrl/api/wenku',
       queryParameters: {
         'query': q,
@@ -60,10 +91,9 @@ class NoveliaProvider implements SearchProvider {
         'pageSize': 20,
         'level': 0,
       },
-      options: Options(validateStatus: (_) => true),
     );
-    if (resp.statusCode != 200 || resp.data == null) return const [];
-    return parseSearchJson(resp.data, _baseUrl);
+    if (data == null) return const [];
+    return parseSearchJson(data, _baseUrl);
   }
 
   static List<BookData> parseSearchJson(dynamic payload, String baseUrl) {
@@ -94,12 +124,7 @@ class NoveliaProvider implements SearchProvider {
 
   /// Fetches full metadata & direct EPUB (or linked Web novel) download target.
   Future<BookInfoData?> bookInfo(String url) async {
-    final resp = await _dio.get<dynamic>(
-      url,
-      options: Options(validateStatus: (_) => true),
-    );
-    if (resp.statusCode != 200 || resp.data == null) return null;
-    final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    final decoded = await _getJson(url);
     if (decoded is! Map) return null;
 
     final title =
@@ -164,12 +189,7 @@ class NoveliaProvider implements SearchProvider {
 
   /// Fetches Web novel chapter TOC from `/api/novel/<provider>/<novelId>`.
   Future<List<ChapterRef>> fetchWebToc(String webId) async {
-    final resp = await _dio.get<dynamic>(
-      '$_baseUrl/api/novel/$webId',
-      options: Options(validateStatus: (_) => true),
-    );
-    if (resp.statusCode != 200 || resp.data == null) return const [];
-    final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    final decoded = await _getJson('$_baseUrl/api/novel/$webId');
     final toc = decoded is Map ? decoded['toc'] : null;
     if (toc is! List) return const [];
     final out = <ChapterRef>[];
@@ -191,14 +211,7 @@ class NoveliaProvider implements SearchProvider {
 
   /// Fetches Chinese translated paragraphs (Sakura > GPT > Youdao > Baidu).
   Future<String> fetchWebChapterText(String chapterApiUrl) async {
-    final resp = await _dio.get<dynamic>(
-      chapterApiUrl,
-      options: Options(validateStatus: (_) => true),
-    );
-    if (resp.statusCode != 200 || resp.data == null) {
-      throw Exception('HTTP ${resp.statusCode}');
-    }
-    final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
+    final decoded = await _getJson(chapterApiUrl);
     if (decoded is! Map) throw Exception('无效章节响应');
     for (final key in const [
       'sakuraParagraphs',
