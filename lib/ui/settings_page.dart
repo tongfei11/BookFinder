@@ -168,23 +168,23 @@ class _SettingsSectionLabel extends StatelessWidget {
   }
 }
 
-const List<({SearchProviderId id, String title, String group})>
+const List<({SearchProviderId id, String title, String group, List<String> tags})>
     _allSourceEntries = [
-  (id: SearchProviderId.zlibrary, title: 'Z-Library', group: '通用书库'),
-  (id: SearchProviderId.libgen, title: 'LibGen', group: '通用书库'),
-  (id: SearchProviderId.haodoo, title: '好读网', group: '通用书库'),
-  (id: SearchProviderId.kgbook, title: '苦瓜书盘', group: '通用书库'),
-  (id: SearchProviderId.welib, title: 'WeLib', group: '通用书库'),
-  (id: SearchProviderId.yabook, title: '雅书', group: '通用书库'),
-  (id: SearchProviderId.copymanga, title: 'CopyManga 轻小说', group: '轻小说'),
-  (id: SearchProviderId.sfacg, title: 'SF轻小说', group: '轻小说'),
-  (id: SearchProviderId.novelia, title: '轻小说机翻机器人', group: '轻小说'),
-  (id: SearchProviderId.linovelib, title: '哔哩轻小说', group: '轻小说'),
-  (id: SearchProviderId.ixdzs8, title: '爱下电子书', group: '网文'),
-  (id: SearchProviderId.xbiqugeInfo, title: '新笔趣阁', group: '网文'),
-  (id: SearchProviderId.d8zw, title: '第八中文网', group: '网文'),
-  (id: SearchProviderId.fsshu, title: '笔趣屋', group: '网文'),
-  (id: SearchProviderId.quanben, title: '全本小说网', group: '网文'),
+  (id: SearchProviderId.zlibrary, title: 'Z-Library', group: '通用书库', tags: []),
+  (id: SearchProviderId.libgen, title: 'LibGen', group: '通用书库', tags: []),
+  (id: SearchProviderId.haodoo, title: '好读网', group: '通用书库', tags: ['繁体']),
+  (id: SearchProviderId.kgbook, title: '苦瓜书盘', group: '通用书库', tags: []),
+  (id: SearchProviderId.welib, title: 'WeLib', group: '通用书库', tags: ['需验证']),
+  (id: SearchProviderId.yabook, title: '雅书', group: '通用书库', tags: ['网盘']),
+  (id: SearchProviderId.copymanga, title: 'CopyManga 轻小说', group: '轻小说', tags: ['轻小说', '分章']),
+  (id: SearchProviderId.sfacg, title: 'SF轻小说', group: '轻小说', tags: ['轻小说', '分章']),
+  (id: SearchProviderId.novelia, title: '轻小说机翻机器人', group: '轻小说', tags: ['机翻', '分章']),
+  (id: SearchProviderId.linovelib, title: '哔哩轻小说', group: '轻小说', tags: ['可能验证', '分章']),
+  (id: SearchProviderId.ixdzs8, title: '爱下电子书', group: '网文', tags: ['搜索需验证', 'TXT']),
+  (id: SearchProviderId.xbiqugeInfo, title: '新笔趣阁', group: '网文', tags: ['网文', '分章']),
+  (id: SearchProviderId.d8zw, title: '第八中文网', group: '网文', tags: ['网文', '分章']),
+  (id: SearchProviderId.fsshu, title: '笔趣屋', group: '网文', tags: ['网文', '分章']),
+  (id: SearchProviderId.quanben, title: '全本小说网', group: '网文', tags: ['完本', '分章']),
 ];
 
 /// Zero-scroll level-1 Settings page showing only enabled source cards.
@@ -198,11 +198,17 @@ class SettingsPage extends ConsumerStatefulWidget {
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   final Set<SearchProviderId> _probingSources = {};
 
-  Future<void> _openMirrorTestPage({MirrorService? initialService}) async {
+  Future<void> _openMirrorTestPage({
+    MirrorService? initialService,
+    String? initialDirectSiteKey,
+  }) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => InstancesPage(initialService: initialService),
+        builder: (_) => InstancesPage(
+          initialService: initialService,
+          initialDirectSiteKey: initialDirectSiteKey,
+        ),
       ),
     );
     if (!mounted) return;
@@ -327,7 +333,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         .where((e) => enabledIds.contains(e.id))
         .toList(growable: false);
 
-    Widget buildCard(({SearchProviderId id, String title, String group}) item) {
+    Widget buildCard(({SearchProviderId id, String title, String group, List<String> tags}) item) {
       return _SourceSquareCard(
         providerId: item.id,
         title: item.title,
@@ -345,9 +351,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             case SearchProviderId.welib:
               _openMirrorTestPage(initialService: MirrorService.welib);
               break;
+            case SearchProviderId.ixdzs8:
+              // Ixdzs8 returns HTTP 403 on automated probes; open source manager.
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SourceManagementPage()),
+              );
+              break;
             case SearchProviderId.haodoo:
             case SearchProviderId.kgbook:
-            case SearchProviderId.ixdzs8:
             case SearchProviderId.yabook:
             case SearchProviderId.copymanga:
             case SearchProviderId.novelia:
@@ -357,7 +369,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             case SearchProviderId.d8zw:
             case SearchProviderId.fsshu:
             case SearchProviderId.quanben:
-              _openMirrorTestPage();
+              _openMirrorTestPage(initialDirectSiteKey: item.id.name);
               break;
           }
         },
@@ -403,8 +415,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               TextButton.icon(
                 key: const Key('mirror-test-button'),
                 onPressed: _openMirrorTestPage,
-                icon: const Icon(Icons.dns_outlined, size: 18),
-                label: Text(l10n.mirrorNodesButton),
+                icon: const Icon(Icons.speed_outlined, size: 18),
+                label: const Text('镜像测速'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding:
@@ -1312,7 +1324,7 @@ class SourceManagementPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final enabledIds = ref.watch(searchProviderToggles).valueOrNull ??
         SearchManager.defaultEnabledProviders;
-    final groups = <String, List<({SearchProviderId id, String title, String group})>>{};
+    final groups = <String, List<({SearchProviderId id, String title, String group, List<String> tags})>>{};
     for (final entry in _allSourceEntries) {
       groups.putIfAbsent(entry.group, () => []).add(entry);
     }
@@ -1338,8 +1350,8 @@ class SourceManagementPage extends ConsumerWidget {
                 MaterialPageRoute(builder: (_) => const InstancesPage()),
               );
             },
-            icon: const Icon(Icons.dns_outlined, size: 18),
-            label: Text(l10n.mirrorNodesButton),
+            icon: const Icon(Icons.speed_outlined, size: 18),
+            label: const Text('镜像测速'),
           ),
         ],
       ),
@@ -1360,9 +1372,36 @@ class SourceManagementPage extends ConsumerWidget {
                 for (final src in entry.value)
                   SwitchListTile(
                     key: Key('source-manage-switch-${src.id.name}'),
-                    title: Text(
-                      src.title,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    title: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          src.title,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        for (final tag in src.tags)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .secondaryContainer,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              tag,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(fontSize: 10),
+                            ),
+                          ),
+                      ],
                     ),
                     value: enabledIds.contains(src.id),
                     onChanged: (val) => toggle(src.id, val),

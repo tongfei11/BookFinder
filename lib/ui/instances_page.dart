@@ -13,10 +13,17 @@ import 'package:openlib/ui/challenge_solver_page.dart';
 
 /// Mirror Test & Nodes management page with per-source speed testing.
 class InstancesPage extends ConsumerStatefulWidget {
-  const InstancesPage({super.key, this.initialService});
+  const InstancesPage({
+    super.key,
+    this.initialService,
+    this.initialDirectSiteKey,
+  });
 
-  /// When supplied, places that service first for quicker inspection.
+  /// When supplied, shows only that SLUM-backed service.
   final MirrorService? initialService;
+
+  /// When supplied, shows only that direct site's own group card.
+  final String? initialDirectSiteKey;
 
   @override
   ConsumerState<InstancesPage> createState() => _InstancesPageState();
@@ -38,17 +45,30 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     });
   }
 
+  bool get _isFiltered =>
+      widget.initialService != null || widget.initialDirectSiteKey != null;
+
   List<MirrorService> get _serviceOrder {
     const defaults = [
       MirrorService.zlibrary,
       MirrorService.libgen,
       MirrorService.welib,
     ];
+    if (widget.initialDirectSiteKey != null) return const [];
     final initial = widget.initialService;
-    if (initial == null || !defaults.contains(initial)) {
-      return defaults;
+    if (initial != null && defaults.contains(initial)) {
+      return [initial];
     }
-    return [initial, for (final s in defaults) if (s != initial) s];
+    return defaults;
+  }
+
+  List<({String key, String name, String host})> get _visibleDirectSites {
+    if (widget.initialService != null) return const [];
+    final key = widget.initialDirectSiteKey;
+    if (key != null) {
+      return _directSites.where((s) => s.key == key).toList(growable: false);
+    }
+    return _directSites;
   }
 
   static const _serviceTitles = {
@@ -60,7 +80,6 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
   static const _directSites = [
     (key: 'haodoo', name: '好读网 (Haodoo)', host: 'www.haodoo.net'),
     (key: 'kgbook', name: '苦瓜书盘 (KGbook)', host: 'kgbook.com'),
-    (key: 'ixdzs8', name: '爱下电子书 (Ixdzs8)', host: 'ixdzs8.com'),
     (key: 'yabook', name: '雅书 (Yabook)', host: 'yabook.blog'),
     (key: 'copymanga', name: 'CopyManga 轻小说', host: 'api.copy202601.com'),
     (key: 'novelia', name: '轻小说机翻机器人', host: 'n.novelia.cc'),
@@ -395,7 +414,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.mirrorTestTitle),
+        title: const Text('镜像测速'),
         actions: [
           IconButton(
             key: const Key('run-speed-test-button'),
@@ -428,7 +447,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
           children: [
-            _buildModeCard(l10n, autoMode),
+            if (_serviceOrder.isNotEmpty) _buildModeCard(l10n, autoMode),
             for (final service in _serviceOrder) ...[
               _sectionHeader(
                 context,
@@ -450,15 +469,22 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
                     manager.isProbingService(service),
               ),
             ],
-            _directSourcesHeader(context, l10n),
-            _directSourcesCard(context, l10n, noMotion: noMotion),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 14, 4, 16),
-              child: Text(
-                l10n.mirrorFooterNote,
-                style: theme.textTheme.bodySmall,
+            for (final site in _visibleDirectSites)
+              _singleDirectSiteSection(
+                context,
+                l10n,
+                manager,
+                site,
+                noMotion: noMotion,
               ),
-            ),
+            if (!_isFiltered)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 14, 4, 16),
+                child: Text(
+                  l10n.mirrorFooterNote,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
           ],
         ),
       ),
@@ -608,6 +634,97 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
           subtitle: Text('$error'),
         ),
       ),
+    );
+  }
+
+  Widget _singleDirectSiteSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    InstanceManager manager,
+    ({String key, String name, String host}) site, {
+    required bool noMotion,
+  }) {
+    final activeHost = manager.effectiveDirectSiteHost(site.key);
+    final isOverridden = manager.hasDirectSiteOverride(site.key);
+    final hostLabel = isOverridden ? '$activeHost (自定义)' : activeHost;
+    final probe = manager.directProbeResultFor(site.key);
+    final probing = _probingDirect.contains(site.key) ||
+        _probingAll ||
+        manager.isProbingDirect(site.key);
+    final Icon icon;
+    final String subtitle;
+    if (probe == null) {
+      icon = Icon(
+        probing ? Icons.schedule : Icons.help_outline,
+        color: Colors.grey,
+      );
+      subtitle = probing
+          ? '${l10n.mirrorStatusProbing} · $hostLabel'
+          : l10n.directSiteUntested(hostLabel);
+    } else if (probe.reachable) {
+      icon = const Icon(Icons.check_circle, color: Colors.green);
+      subtitle = probe.latencyMs != null && probe.latencyMs! > 0
+          ? l10n.directSiteReachable(hostLabel, probe.latencyMs!)
+          : '${l10n.probeLocalReachable} · $hostLabel';
+    } else if (probe.needsChallenge) {
+      icon = const Icon(Icons.verified_user_outlined, color: Colors.blue);
+      subtitle = '${l10n.probeChallengeSolvable} · $hostLabel';
+    } else {
+      icon = const Icon(Icons.error_outline, color: Colors.redAccent);
+      subtitle = l10n.directSiteUnreachable(hostLabel);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 0, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  site.name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+              ),
+              IconButton(
+                key: Key('instances-probe-${site.key}'),
+                icon: probing
+                    ? (noMotion
+                        ? const Icon(Icons.hourglass_empty, size: 18)
+                        : const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ))
+                    : const Icon(Icons.speed_rounded, size: 20),
+                tooltip: l10n.probeSingleSourceTooltip(site.name),
+                onPressed: probing
+                    ? null
+                    : () => _probeSingleDirect(site.key, site.name),
+              ),
+              IconButton(
+                key: Key('instances-edit-domain-${site.key}'),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                tooltip: '修改域名',
+                onPressed: () => _editDirectSiteDomain(site.key, site.name),
+              ),
+            ],
+          ),
+        ),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            dense: true,
+            leading: icon,
+            title: Text(activeHost),
+            subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+            onTap: () => _editDirectSiteDomain(site.key, site.name),
+          ),
+        ),
+      ],
     );
   }
 
@@ -828,7 +945,9 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         LocalizedErrors.slumStatusLabel(l10n, site.status),
         if (protectionText.isNotEmpty) protectionText,
       ],
-      if (probe?.latencyMs != null && probe!.latencyMs! > 0)
+      if (probe?.reachable == true &&
+          probe!.latencyMs != null &&
+          probe.latencyMs! > 0)
         '${probe.latencyMs}ms',
       if (effectiveHost != null &&
           effectiveHost.toLowerCase() != site.host.toLowerCase())

@@ -489,14 +489,15 @@ class InstanceManager {
     return normalized;
   }
 
-  /// Probes a single built-in direct Chinese ebook source (`haodoo`, `kgbook`,
-  /// `ixdzs8`, `yabook`) using its effective URL and caches its probe result.
+  /// Probes a single built-in direct source using its effective URL and caches
+  /// its latest probe result. CopyManga API roots return 404, so probe its
+  /// lightweight JSON endpoint instead.
   Future<ProbeResult> probeDirectSite(String siteKey) {
     final inFlight = _inFlightDirectProbes[siteKey];
     if (inFlight != null) return inFlight;
 
-    final url = effectiveDirectSiteUrl(siteKey);
-    if (url.isEmpty) {
+    final baseUrl = effectiveDirectSiteUrl(siteKey);
+    if (baseUrl.isEmpty) {
       return Future.value(ProbeResult(
         url: '',
         host: siteKey,
@@ -506,13 +507,16 @@ class InstanceManager {
         probedAt: DateTime.now(),
       ));
     }
+    final probeUrl = siteKey == 'copymanga'
+        ? '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/v3/books?limit=1'
+        : baseUrl;
 
     _probingDirect.add(siteKey);
     _notifyStatusChanged();
     late final Future<ProbeResult> future;
     future = () async {
       try {
-        final result = await _prober.probeGeneric(url);
+        final result = await _prober.probeGeneric(probeUrl);
         _directProbeResults[siteKey] = result;
         return result;
       } finally {
@@ -623,7 +627,6 @@ class InstanceManager {
           orderedToProbe,
           onResult: (key, result) {
             _probeResults[_probeKey(service, key)] = result;
-            _notifyStatusChanged();
           },
         );
         final reachableEntries = batch.entries
