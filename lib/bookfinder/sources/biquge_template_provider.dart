@@ -99,9 +99,20 @@ class WebNovelHtmlProvider implements SearchProvider {
               : '$baseUrl${href.startsWith('/') ? '' : '/'}$href');
       if (!seen.add(fullUrl)) continue;
       final author = dl.querySelector('dd.book_other > span')?.text.trim();
+      final rawImg = dl.querySelector('dt img')?.attributes['src']?.trim();
+      final thumb = (rawImg != null &&
+              rawImg.isNotEmpty &&
+              !rawImg.toLowerCase().contains('nocover'))
+          ? (rawImg.startsWith('http')
+              ? rawImg
+              : (rawImg.startsWith('//')
+                  ? 'https:$rawImg'
+                  : '$baseUrl${rawImg.startsWith('/') ? '' : '/'}$rawImg'))
+          : null;
       out.add(BookData(
         title: title,
         author: (author != null && author.isNotEmpty) ? author : 'Unknown',
+        thumbnail: thumb,
         link: fullUrl,
         md5: '${id.name}:${fullUrl.hashCode.toRadixString(16)}',
         info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',

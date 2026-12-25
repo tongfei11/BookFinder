@@ -778,30 +778,182 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     return _toCategoryBooks(await fetchJjwxcRanking(dio: dio));
   }
   if (tag == 'n17k:rank') {
-    return _toCategoryBooks(await fetchHtmlRanking(
-      url: 'https://www.17k.com/top/',
-      pattern: RegExp(r'href="//?www\.17k\.com/book/\d+\.html"[^>]*>([^<]{1,40})</a>'),
-      authorLabel: '17K小说网',
-      dio: dio,
-    ));
+    return _toCategoryBooks(await fetch17kRanking(dio: dio));
   }
   if (tag == 'qimao:rank') {
-    return _toCategoryBooks(await fetchHtmlRanking(
-      url: 'https://www.qimao.com/paihang/',
-      pattern: RegExp(r'href="[^"]*/shuku/\d+[^"]*"[^>]*>([^<]{2,30})</a>'),
-      authorLabel: '七猫中文网',
-      dio: dio,
-    ));
+    return _toCategoryBooks(await fetchQimaoRanking(dio: dio));
   }
   if (tag == 'zongheng:rank') {
-    return _toCategoryBooks(await fetchHtmlRanking(
-      url: 'https://www.zongheng.com/rank',
-      pattern: RegExp(r'href="[^"]*/\d{5,}[^"]*"[^>]*>([^<]{2,30})</a>'),
-      authorLabel: '纵横中文网',
-      dio: dio,
-    ));
+    return _toCategoryBooks(await fetchZonghengRanking(dio: dio));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Fetches 17K top rankings with deterministic CDN cover URLs.
+Future<List<TrendingBookData>> fetch17kRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://www.17k.com/top/',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final html = resp.data.toString();
+    final matches = RegExp(
+      r'href="//?www\.17k\.com/book/(\d+)\.html"[^>]*>([^<]{1,40})</a>',
+    ).allMatches(html);
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+    for (final m in matches) {
+      final bookId = m.group(1) ?? '';
+      final rawTitle = _decodeBasicHtmlEntities(m.group(2)?.trim() ?? '');
+      if (bookId.length < 4 || rawTitle.isEmpty || !seen.add(rawTitle)) continue;
+      final d1 = bookId.substring(bookId.length - 2);
+      final d2 = bookId.substring(bookId.length - 4, bookId.length - 2);
+      final cover =
+          'https://cdn.static.17k.com/book/189x272/$d1/$d2/$bookId.jpg-189x272';
+      out.add(TrendingBookData(
+        title: rawTitle,
+        author: '17K小说网',
+        thumbnail: cover,
+        searchQuery: cleanBookSearchTitle(rawTitle),
+      ));
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      '17K ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'error': '$e'},
+    );
+    return const [];
+  }
+}
+
+/// Fetches Qimao rankings with paired cover images.
+Future<List<TrendingBookData>> fetchQimaoRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://www.qimao.com/paihang/',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final html = resp.data.toString();
+    // Map bookId -> cover from `<a href=".../shuku/<id>/"><img ... src="...">`
+    final coverById = <String, String>{};
+    for (final m in RegExp(
+      r'href="[^"]*/shuku/(\d+)/?"[^>]*>\s*<img[^>]+src="([^"]+)"',
+      caseSensitive: false,
+    ).allMatches(html)) {
+      final id = m.group(1) ?? '';
+      final src = (m.group(2) ?? '').trim();
+      if (id.isNotEmpty && src.startsWith('http')) {
+        coverById[id] = src;
+      }
+    }
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+    for (final m in RegExp(
+      r'href="[^"]*/shuku/(\d+)/?"[^>]*>([^<]{2,30})</a>',
+    ).allMatches(html)) {
+      final id = m.group(1) ?? '';
+      final rawTitle = _decodeBasicHtmlEntities(m.group(2)?.trim() ?? '');
+      if (rawTitle.isEmpty || !seen.add(rawTitle)) continue;
+      out.add(TrendingBookData(
+        title: rawTitle,
+        author: '七猫中文网',
+        thumbnail: coverById[id] ?? '',
+        searchQuery: cleanBookSearchTitle(rawTitle),
+      ));
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      'Qimao ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'error': '$e'},
+    );
+    return const [];
+  }
+}
+
+/// Fetches Zongheng rankings with paired cover images.
+Future<List<TrendingBookData>> fetchZonghengRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://www.zongheng.com/rank',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final html = resp.data.toString();
+    final coverByTitle = <String, String>{};
+    for (final m in RegExp(
+      r'<img[^>]+src="(https?://static\.zongheng\.com/upload/[^"]+)"[^>]*alt="([^"]+)"',
+      caseSensitive: false,
+    ).allMatches(html)) {
+      final src = (m.group(1) ?? '').trim();
+      final alt = _decodeBasicHtmlEntities(m.group(2)?.trim() ?? '');
+      if (alt.isNotEmpty && src.isNotEmpty) {
+        coverByTitle[alt] = src;
+      }
+    }
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+    // First add books that have high-res covers on the rank page.
+    for (final entry in coverByTitle.entries) {
+      if (!seen.add(entry.key)) continue;
+      out.add(TrendingBookData(
+        title: entry.key,
+        author: '纵横中文网',
+        thumbnail: entry.value,
+        searchQuery: cleanBookSearchTitle(entry.key),
+      ));
+      if (out.length >= limit) return out;
+    }
+    for (final m in RegExp(
+      r'href="[^"]*/detail/\d+[^"]*"[^>]*>([^<]{2,30})</a>',
+    ).allMatches(html)) {
+      final rawTitle = _decodeBasicHtmlEntities(m.group(1)?.trim() ?? '');
+      if (rawTitle.isEmpty || !seen.add(rawTitle)) continue;
+      out.add(TrendingBookData(
+        title: rawTitle,
+        author: '纵横中文网',
+        thumbnail: coverByTitle[rawTitle] ?? '',
+        searchQuery: cleanBookSearchTitle(rawTitle),
+      ));
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      'Zongheng ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'error': '$e'},
+    );
+    return const [];
+  }
 }
 
 /// Fetches JJWXC VIP Gold ranking from its UTF-8 JSON endpoint (zero GBK mojibake).
