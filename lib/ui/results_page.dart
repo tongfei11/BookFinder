@@ -155,6 +155,14 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     SearchProviderId.ixdzs8,
     SearchProviderId.welib,
     SearchProviderId.yabook,
+    SearchProviderId.copymanga,
+    SearchProviderId.sfacg,
+    SearchProviderId.novelia,
+    SearchProviderId.linovelib,
+    SearchProviderId.xbiqugeInfo,
+    SearchProviderId.d8zw,
+    SearchProviderId.fsshu,
+    SearchProviderId.quanben,
   ];
 
   static String _shortSourceLabel(SearchProviderId id) {
@@ -173,6 +181,22 @@ class _ResultPageState extends ConsumerState<ResultPage> {
         return 'WeLib';
       case SearchProviderId.yabook:
         return '雅书';
+      case SearchProviderId.copymanga:
+        return 'CopyManga';
+      case SearchProviderId.sfacg:
+        return 'SF轻小说';
+      case SearchProviderId.novelia:
+        return 'Novelia';
+      case SearchProviderId.linovelib:
+        return '哔哩轻小说';
+      case SearchProviderId.xbiqugeInfo:
+        return '新笔趣阁';
+      case SearchProviderId.d8zw:
+        return '第八中文网';
+      case SearchProviderId.fsshu:
+        return '笔趣屋';
+      case SearchProviderId.quanben:
+        return '全本小说网';
     }
   }
 
