@@ -151,6 +151,36 @@ const List<ChineseGenreItem> chineseCategories = [
     tag: 'fanqie:light_novel',
     icon: Icons.auto_awesome_outlined,
   ),
+  ChineseGenreItem(
+    title: '刺猬猫 · 热门榜',
+    subtitle: '二次元、同人与宅系轻小说人气排行',
+    tag: 'ciweimao:rank',
+    icon: Icons.pets_rounded,
+  ),
+  ChineseGenreItem(
+    title: '晋江文学城 · 总分榜',
+    subtitle: '言情、纯爱与女频口碑代表榜单',
+    tag: 'jjwxc:rank',
+    icon: Icons.favorite_rounded,
+  ),
+  ChineseGenreItem(
+    title: '17K小说网 · 热门榜',
+    subtitle: '老牌男频都市、玄幻与仙侠网文榜单',
+    tag: 'n17k:rank',
+    icon: Icons.local_fire_department_outlined,
+  ),
+  ChineseGenreItem(
+    title: '七猫中文网 · 热门榜',
+    subtitle: '免费网文高频阅读人气榜单',
+    tag: 'qimao:rank',
+    icon: Icons.bolt_rounded,
+  ),
+  ChineseGenreItem(
+    title: '纵横中文网 · 热门榜',
+    subtitle: '玄幻、仙侠与历史网文热门排行',
+    tag: 'zongheng:rank',
+    icon: Icons.emoji_events_rounded,
+  ),
 ];
 
 /// Strips promotional parenthetical edition/adaptation notes from chart titles
@@ -748,7 +778,96 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
   if (tag == 'copymanga:popular') {
     return _toCategoryBooks(await fetchCopyMangaNovelRanking(dio: dio));
   }
+  if (tag == 'ciweimao:rank') {
+    return _toCategoryBooks(await fetchHtmlRanking(
+      url: 'https://www.ciweimao.com/rank-index',
+      pattern: RegExp(r'href="https?://www\.ciweimao\.com/book/\d+"[^>]*>([^<]{1,40})</a>'),
+      authorLabel: '刺猬猫',
+      dio: dio,
+    ));
+  }
+  if (tag == 'jjwxc:rank') {
+    return _toCategoryBooks(await fetchHtmlRanking(
+      url: 'https://m.jjwxc.net/rank/',
+      pattern: RegExp(r'href="/book2/\d+"[^>]*>([^<]{1,40})</a>'),
+      authorLabel: '晋江文学城',
+      dio: dio,
+    ));
+  }
+  if (tag == 'n17k:rank') {
+    return _toCategoryBooks(await fetchHtmlRanking(
+      url: 'https://www.17k.com/top/',
+      pattern: RegExp(r'href="//?www\.17k\.com/book/\d+\.html"[^>]*>([^<]{1,40})</a>'),
+      authorLabel: '17K小说网',
+      dio: dio,
+    ));
+  }
+  if (tag == 'qimao:rank') {
+    return _toCategoryBooks(await fetchHtmlRanking(
+      url: 'https://www.qimao.com/paihang/',
+      pattern: RegExp(r'href="[^"]*/shuku/\d+[^"]*"[^>]*>([^<]{2,30})</a>'),
+      authorLabel: '七猫中文网',
+      dio: dio,
+    ));
+  }
+  if (tag == 'zongheng:rank') {
+    return _toCategoryBooks(await fetchHtmlRanking(
+      url: 'https://www.zongheng.com/rank',
+      pattern: RegExp(r'href="[^"]*/\d{5,}[^"]*"[^>]*>([^<]{2,30})</a>'),
+      authorLabel: '纵横中文网',
+      dio: dio,
+    ));
+  }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Generic HTML ranking fetcher for direct Chinese novel ranking pages.
+Future<List<TrendingBookData>> fetchHtmlRanking({
+  required String url,
+  required RegExp pattern,
+  required String authorLabel,
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      url,
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final html = resp.data.toString();
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+    for (final m in pattern.allMatches(html)) {
+      final rawTitle = _decodeBasicHtmlEntities(m.group(1)?.trim() ?? '');
+      if (rawTitle.isEmpty ||
+          rawTitle.contains('<') ||
+          rawTitle == '隐私协议' ||
+          rawTitle == '营业执照' ||
+          !seen.add(rawTitle)) {
+        continue;
+      }
+      out.add(TrendingBookData(
+        title: rawTitle,
+        author: authorLabel,
+        thumbnail: '',
+        searchQuery: cleanBookSearchTitle(rawTitle),
+      ));
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      'HTML ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'url': url, 'error': '$e'},
+    );
+    return const [];
+  }
 }
 
 /// Fetches SF Light Novel (`book.sfacg.com/rank/`) popular rankings.
