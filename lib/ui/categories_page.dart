@@ -381,16 +381,19 @@ class GenresPage extends ConsumerWidget {
                             height: 52,
                             child: _buildGridCard(
                               context: context,
-                              label: (group.$1 == '轻小说' || group.$1 == '更多网文')
+                              label: (group.$1 == '轻小说' ||
+                                      group.$1 == '更多网文' ||
+                                      group.$1 == '书源推荐')
                                   ? category.title.split('·').first.trim()
                                   : _shortChineseTitle(category.title),
                               icon: category.icon,
                               einkMode: einkMode,
                               onTap: () {
-                                final displayTitle =
-                                    (group.$1 == '轻小说' || group.$1 == '更多网文')
-                                        ? category.title.split('·').first.trim()
-                                        : category.title;
+                                final displayTitle = (group.$1 == '轻小说' ||
+                                        group.$1 == '更多网文' ||
+                                        group.$1 == '书源推荐')
+                                    ? category.title.split('·').first.trim()
+                                    : category.title;
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
@@ -480,6 +483,47 @@ class _CategoryListingPageState extends ConsumerState<CategoryListingPage> {
       body: booksBasedOnGenre.when(
         skipLoadingOnRefresh: false,
         data: (data) {
+          if (data.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.cloud_off_rounded,
+                      size: 44,
+                      color: einkMode ? Colors.black : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '暂无可加载的推荐内容',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '该站点可能临时限流、需要代理或暂不可用',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color:
+                            einkMode ? Colors.black87 : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      onPressed: () {
+                        ref.invalidate(getSubCategoryTypeList(widget.url));
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           if (einkMode) {
             return LayoutBuilder(
               builder: (context, constraints) {

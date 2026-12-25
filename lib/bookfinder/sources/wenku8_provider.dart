@@ -159,6 +159,7 @@ class Wenku8Provider implements SearchProvider {
       description: description.isNotEmpty ? description : null,
       format: 'epub',
       mirror: '$_baseUrl/api/books/$bookId/download',
+      isFastDownload: true,
     );
   }
 }

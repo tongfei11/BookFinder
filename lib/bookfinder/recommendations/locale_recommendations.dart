@@ -184,13 +184,6 @@ const List<ChineseGenreItem> chineseCategories = [
     providerId: SearchProviderId.kgbook,
   ),
   ChineseGenreItem(
-    title: '爱下电子书 · 热门榜',
-    subtitle: '爱下电子书热门整本 TXT 排行',
-    tag: 'home:ixdzs8',
-    icon: Icons.download_for_offline_outlined,
-    providerId: SearchProviderId.ixdzs8,
-  ),
-  ChineseGenreItem(
     title: '笔趣阁 · 首页推荐',
     subtitle: '笔趣阁多镜像首页精选热门网文',
     tag: 'home:xbiqugeInfo',
@@ -916,7 +909,13 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
 
     String? resolveImg(String? raw) {
       final s = raw?.trim() ?? '';
-      if (s.isEmpty || s.toLowerCase().contains('nocover')) return null;
+      final lower = s.toLowerCase();
+      if (s.isEmpty ||
+          lower.contains('nocover') ||
+          lower.contains('logo') ||
+          lower.endsWith('000.jpg')) {
+        return null;
+      }
       if (s.startsWith('http://') || s.startsWith('https://')) {
         return _normalizeCoverUrl(s);
       }
@@ -927,10 +926,11 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
     void addItem(String title, {String author = '', String? cover}) {
       final clean = title
           .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '')
+          .replaceFirst(RegExp(r'章节列表$'), '')
           .replaceAll(RegExp(r'[《》]'), '')
           .trim();
       if (clean.length < 2 || clean.length > 42) return;
-      if (RegExp(r'^(首页|排行|分类|书架|登录|注册|更多|全部|完本|连载|热门|推荐|新书|玄幻|都市|言情|仙侠|科幻|历史|游戏|灵异|武侠|其他)$')
+      if (RegExp(r'^(首页|排行|分类|书架|登录|注册|更多|全部|完本|连载|热门|推荐|新书|玄幻|都市|言情|仙侠|科幻|历史|游戏|灵异|武侠|其他|好讀首頁)$')
           .hasMatch(clean)) {
         return;
       }
@@ -942,30 +942,97 @@ Future<List<TrendingBookData>> fetchSourceHomeRecommendations(
       ));
     }
 
-    // 1. Rich card containers with covers (xbiqugeInfo / shuhaige / quanben / sudugu / ixdzs8 / kgbook)
+    // 0. Haodoo homepage: pair `<a href="?M=book&P=<id>">书名</a>` with
+    // `covers/<id>.jpg` when available in `<div class="covers">`.
+    if (siteKey == 'haodoo') {
+      final coverByP = <String, String>{};
+      for (final a in doc.querySelectorAll('a[href*="M=book"]')) {
+        final img = a.querySelector('img[src*="covers/"]');
+        if (img == null) continue;
+        final href = a.attributes['href'] ?? '';
+        final p = RegExp(r'P=([A-Za-z0-9_]+)').firstMatch(href)?.group(1);
+        final cover = resolveImg(img.attributes['src']);
+        if (p != null && cover != null) coverByP[p] = cover;
+      }
+      for (final a in doc.querySelectorAll('a[href*="M=book"]')) {
+        final text = a.text.trim();
+        if (text.length < 2) continue;
+        final href = a.attributes['href'] ?? '';
+        final p = RegExp(r'P=([A-Za-z0-9_]+)').firstMatch(href)?.group(1);
+        final cover = p != null ? coverByP[p] : null;
+        addItem(text, author: '好读网', cover: cover);
+        if (out.length >= limit) return out;
+      }
+      if (out.isNotEmpty) return out;
+    }
+
+    // 0.5 Kgbook homepage: `ul[class*="block-grid"] li a[title]` wraps `<img>`
+    if (siteKey == 'kgbook') {
+      for (final a in doc.querySelectorAll('li a[title]')) {
+        final imgEl = a.querySelector('img');
+        if (imgEl == null) continue;
+        final cover = resolveImg(imgEl.attributes['src']);
+        final title = (a.attributes['title'] ?? '').trim();
+        if (title.isNotEmpty) {
+          addItem(title, author: '苦瓜书盘', cover: cover);
+          if (out.length >= limit) return out;
+        }
+      }
+    }
+
+    // 1. Rich card containers with covers (xbiqugeInfo / shuhaige / quanben / sudugu / kgbook / dingdian888)
     for (final card in doc.querySelectorAll(
-      '.item, .list2, .box.hot dl, .hot dl, dl, .novelslist .top, .u-list li, .channel-item, .list-item, article',
+      '.item, .list2, .box.hot dl, .hot dl, dl, .novelslist .top, .u-list li, .channel-item, .list-item, .list-group-item, .bookbox, .media, article',
     )) {
-      final a = card.querySelector('h3 a, h2 a, h4 a, dt a, .bname a, .name a, a[title]');
-      if (a == null) continue;
-      final title = (a.attributes['title'] ?? a.text).trim();
+      final imgEl = card.querySelector('img');
+      final rawImg = imgEl?.attributes['data-original'] ??
+          imgEl?.attributes['data-src'] ??
+          imgEl?.attributes['src'];
+      final cover = resolveImg(rawImg);
+      final a = card.querySelector(
+        'dd h3 a, h3 a, h2 a, h4 a, .bname a, .name a, a[title]',
+      ) ??
+          card.querySelectorAll('a').where((el) => el.text.trim().length >= 2).firstOrNull;
+      final title = (a?.attributes['title'] ??
+              (a?.text.trim().isNotEmpty == true ? a!.text : null) ??
+              imgEl?.attributes['alt'] ??
+              '')
+          .trim();
+      if (title.isEmpty) continue;
       final author = card
               .querySelector(
-                '.author, .zuo, span[itemprop="author"], .bauthor, dd.book_other span',
+                '.author, .zuo, span[itemprop="author"], .bauthor, dd.book_other span, dd span',
               )
               ?.text
               .replaceFirst(RegExp(r'^作者[：:]\s*'), '')
               .trim() ??
           '';
-      final imgEl = card.querySelector('img');
-      final rawImg = imgEl?.attributes['data-original'] ??
-          imgEl?.attributes['data-src'] ??
-          imgEl?.attributes['src'];
-      addItem(title, author: author, cover: resolveImg(rawImg));
+      addItem(title, author: author, cover: cover);
       if (out.length >= limit) return out;
     }
 
-    // 2. Fallback link lists (dingdian888 / haodoo / text-only homepage blocks)
+    // 1.5 Cover-bearing image links directly on homepage (e.g. dingdian888 / kgbook / xbiquge)
+    if (out.length < limit) {
+      for (final a in doc.querySelectorAll('a')) {
+        final imgEl = a.querySelector('img');
+        if (imgEl == null) continue;
+        final rawImg = imgEl.attributes['data-original'] ??
+            imgEl.attributes['data-src'] ??
+            imgEl.attributes['src'];
+        final cover = resolveImg(rawImg);
+        if (cover == null) continue;
+        final title = (a.attributes['title'] ??
+                imgEl.attributes['alt'] ??
+                a.text)
+            .trim();
+        if (title.isNotEmpty) {
+          addItem(title, cover: cover);
+          if (out.length >= limit) return out;
+        }
+      }
+    }
+
+    // 2. Fallback link lists (text-only homepage blocks)
     for (final a in doc.querySelectorAll(
       '.fen_4 a, .r a, .l a, ul.list3 a, li a[href*="/book/"], li a[href*="/xiaoshuo/"], li a[href*="/n/"], li a[href*="/read/"], a[href*="M=book"]',
     )) {
@@ -1192,6 +1259,27 @@ Future<List<TrendingBookData>> fetchZonghengRanking({
     );
     if (resp.statusCode != 200 || resp.data == null) return const [];
     final html = resp.data.toString();
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+
+    // Primary: Zongheng embeds full ranked books with covers in its Vue SSR state
+    // (`bookName:"...",authorName:"...",imageUrl:"https:\u002F\u002F..."`).
+    for (final m in RegExp(
+      r'bookName:"([^"]+)"[^{}]*?authorName:"([^"]*)"[^{}]*?imageUrl:"([^"]+)"',
+    ).allMatches(html)) {
+      final title = _decodeBasicHtmlEntities(m.group(1)?.trim() ?? '');
+      final author = _decodeBasicHtmlEntities(m.group(2)?.trim() ?? '');
+      final cover = (m.group(3) ?? '').replaceAll(r'\u002F', '/').trim();
+      if (title.isEmpty || !seen.add(title)) continue;
+      out.add(TrendingBookData(
+        title: title,
+        author: author.isNotEmpty ? author : '纵横中文网',
+        thumbnail: _normalizeCoverUrl(cover),
+        searchQuery: cleanBookSearchTitle(title),
+      ));
+      if (out.length >= limit) return out;
+    }
+
     final coverByTitle = <String, String>{};
     for (final m in RegExp(
       r'<img[^>]+src="(https?://static\.zongheng\.com/upload/[^"]+)"[^>]*alt="([^"]+)"',
@@ -1203,9 +1291,6 @@ Future<List<TrendingBookData>> fetchZonghengRanking({
         coverByTitle[alt] = src;
       }
     }
-    final seen = <String>{};
-    final out = <TrendingBookData>[];
-    // First add books that have high-res covers on the rank page.
     for (final entry in coverByTitle.entries) {
       if (!seen.add(entry.key)) continue;
       out.add(TrendingBookData(

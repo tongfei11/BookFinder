@@ -13,6 +13,7 @@ import 'package:openlib/services/database.dart';
 import 'package:openlib/services/library_book_details.dart';
 import 'package:openlib/state/state.dart'
     show einkModeProvider, reduceAnimationsProvider;
+import 'package:openlib/ui/book_info_page.dart';
 import 'package:openlib/ui/components/book_info_widget.dart';
 import 'package:openlib/ui/components/file_buttons_widget.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
@@ -98,15 +99,45 @@ class _BookPageState extends ConsumerState<BookPage> {
         future: bookInfo,
         builder: (BuildContext context, AsyncSnapshot<MyBook?> snapshot) {
           if (snapshot.hasData) {
+            final book = _refreshedBook ?? snapshot.data!;
+            final isChapterBook = (book.info ?? '').contains('已下载至：') ||
+                (book.info ?? '').contains('分章') ||
+                book.id.startsWith('copymanga:') ||
+                book.id.startsWith('sfacg:') ||
+                book.id.startsWith('novelia:') ||
+                book.id.startsWith('webnovel:');
             return BookInfoWidget(
-              data: _refreshedBook ?? snapshot.data,
-              child: FileOpenAndDeleteButtons(
-                id: snapshot.data!.id,
-                format: snapshot.data!.format ?? '',
-                fileName: snapshot.data!.fileName,
-                onDelete: () {
-                  Navigator.of(context).pop();
-                },
+              data: book,
+              child: SelectionContainer.disabled(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FileOpenAndDeleteButtons(
+                      id: book.id,
+                      format: book.format ?? '',
+                      fileName: book.fileName,
+                      onDelete: () {
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                    if (isChapterBook && book.link.startsWith('http')) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        key: const Key('mybook-check-update-button'),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => BookInfoPage(url: book.link),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.update_rounded, size: 18),
+                        label: const Text('前往源站详情 · 检测更新'),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             );
           } else if (snapshot.hasError) {

@@ -88,7 +88,11 @@ class BookInfoPage extends ConsumerWidget {
         skipLoadingOnRefresh: false,
         data: (data) {
           return BookInfoWidget(
-              data: data, child: ActionButtonWidget(data: data));
+            data: data,
+            child: SelectionContainer.disabled(
+              child: ActionButtonWidget(data: data),
+            ),
+          );
         },
         error: (err, _) {
           return CustomErrorWidget(

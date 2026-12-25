@@ -1031,12 +1031,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String zlibQuotaSummary(int used, int limit, int remaining) {
-    return '今日剩余额度：$remaining / $limit（已用 $used）';
+    return 'Z-Lib剩余额度：$remaining / $limit（已用 $used）';
   }
 
   @override
   String zlibQuotaPremiumSummary(int used, int limit, int remaining) {
-    return 'Premium · 今日剩余 $remaining / $limit（已用 $used）';
+    return 'Premium · Z-Lib剩余 $remaining / $limit（已用 $used）';
   }
 
   @override
@@ -1411,7 +1411,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get zlibQuotaExhaustedCompact => '今日额度已用完';
+  String get zlibQuotaExhaustedCompact => 'Z-Lib额度已用完';
 
   @override
   String zlibPremiumCompact(int remaining, int limit) {

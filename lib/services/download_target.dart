@@ -71,6 +71,9 @@ bool isDirectFileUrl(String? url) {
       uri.queryParameters.containsKey('id')) {
     return true;
   }
+  if (RegExp(r'/api/books/\d+/download$').hasMatch(lowerPath)) {
+    return true;
+  }
   return RegExp(
     r'\.(epub|pdf|mobi|azw|azw3|prc|updb|fb2|djvu|txt|cbz|cbr|zip)$',
   ).hasMatch(lowerPath);

@@ -318,8 +318,6 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                     controller: _scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: <Widget>[
-                      const SliverToBoxAdapter(child: QuotaStatusCapsule()),
-                      const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
                       if (!widget.showTitle)
                         SliverToBoxAdapter(
                           child: Padding(
@@ -342,6 +340,8 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                         SliverToBoxAdapter(
                           child: _buildSearchField(context),
                         ),
+                      const SliverToBoxAdapter(child: QuotaStatusCapsule()),
+                      const SliverToBoxAdapter(child: ActiveDownloadsWidget()),
                       if (organized.isEmpty && anyFilterActive)
                         SliverToBoxAdapter(
                           child: Padding(
@@ -555,6 +555,44 @@ class _DownloadHistoryRow extends StatelessWidget {
     return formatted;
   }
 
+  String _sourceLabel() {
+    final link = item.book.link.toLowerCase();
+    final id = item.id.toLowerCase();
+    if (id.startsWith('wenku8:') || link.contains('wenku8.ywy.moe')) return '轻小说文库';
+    if (id.startsWith('sfacg:') || link.contains('sfacg.com')) return 'SF轻小说';
+    if (id.startsWith('copymanga:') ||
+        link.contains('mangacopy.com') ||
+        link.contains('copy202601.com') ||
+        link.contains('2026copy.com')) {
+      return 'CopyManga';
+    }
+    if (id.startsWith('novelia:') || link.contains('novelia.cc')) return 'Novelia';
+    if (id.startsWith('xbiqugeinfo:') ||
+        id.startsWith('d8zw:') ||
+        id.startsWith('fsshu:') ||
+        link.contains('xbiquge.info') ||
+        link.contains('d8zw.com') ||
+        link.contains('fsshu.com')) {
+      return '笔趣阁';
+    }
+    if (id.startsWith('quanben:') || link.contains('quanben.io')) return '全本小说网';
+    if (id.startsWith('dingdian888:') || link.contains('dingdian888.com')) {
+      return '顶点小说';
+    }
+    if (id.startsWith('sudugu:') || link.contains('sudugu.cc')) return '速读谷';
+    if (id.startsWith('shuhaige:') || link.contains('shuhaige.net')) return '书海阁';
+    if (link.contains('haodoo.net')) return '好读网';
+    if (link.contains('kgbook.com')) return '苦瓜书盘';
+    if (link.contains('ixdzs8.com')) return '爱下电子书';
+    if (link.contains('yabook.blog') || link.contains('yabook.org')) return '雅书';
+    if (link.contains('welib') || link.contains('/md5/')) return 'WeLib';
+    if (link.contains('ads.php?md5=')) return 'LibGen';
+    if (link.contains('/book/')) return 'Z-Library';
+    final pub = (item.book.publisher ?? '').trim();
+    if (pub.isNotEmpty && pub.length <= 16) return pub;
+    return '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -565,6 +603,7 @@ class _DownloadHistoryRow extends StatelessWidget {
     final author = (item.book.author ?? '').trim();
     final sizeText = _formatBytes(item.fileSizeBytes, item.book.info);
     final fileName = _displayFileName();
+    final sourceLabel = _sourceLabel();
 
     final metaParts = <String>[
       if (author.isNotEmpty && author.toLowerCase() != 'unknown') author,
@@ -617,15 +656,49 @@ class _DownloadHistoryRow extends StatelessWidget {
                       color: primaryColor,
                     ),
                   ),
-                  if (metaParts.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      metaParts.join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: mutedColor,
-                      ),
+                  if (sourceLabel.isNotEmpty || metaParts.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (sourceLabel.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: einkMode
+                                  ? Colors.white
+                                  : scheme.secondaryContainer,
+                              borderRadius:
+                                  BorderRadius.circular(einkMode ? 2 : 6),
+                              border: einkMode
+                                  ? Border.all(color: Colors.black, width: 0.8)
+                                  : null,
+                            ),
+                            child: Text(
+                              sourceLabel,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: einkMode
+                                    ? Colors.black
+                                    : scheme.onSecondaryContainer,
+                              ),
+                            ),
+                          ),
+                          if (metaParts.isNotEmpty) const SizedBox(width: 6),
+                        ],
+                        if (metaParts.isNotEmpty)
+                          Expanded(
+                            child: Text(
+                              metaParts.join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: mutedColor,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ],
