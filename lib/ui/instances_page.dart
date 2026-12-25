@@ -81,7 +81,7 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     (key: 'haodoo', name: '好读网 (Haodoo)', host: 'www.haodoo.net'),
     (key: 'kgbook', name: '苦瓜书盘 (KGbook)', host: 'kgbook.com'),
     (key: 'yabook', name: '雅书 (Yabook)', host: 'yabook.blog'),
-    (key: 'copymanga', name: 'CopyManga 轻小说', host: 'api.copy202601.com'),
+    (key: 'copymanga', name: 'CopyManga 轻小说', host: 'api.mangacopy.com'),
     (key: 'novelia', name: '轻小说机翻机器人', host: 'n.novelia.cc'),
     (key: 'sfacg', name: 'SF轻小说', host: 'book.sfacg.com'),
     (key: 'linovelib', name: '哔哩轻小说', host: 'www.linovelib.com'),
@@ -644,34 +644,48 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     ({String key, String name, String host}) site, {
     required bool noMotion,
   }) {
-    final activeHost = manager.effectiveDirectSiteHost(site.key);
+    final urls = manager.effectiveDirectSiteUrls(site.key);
     final isOverridden = manager.hasDirectSiteOverride(site.key);
-    final hostLabel = isOverridden ? '$activeHost (自定义)' : activeHost;
-    final probe = manager.directProbeResultFor(site.key);
     final probing = _probingDirect.contains(site.key) ||
         _probingAll ||
         manager.isProbingDirect(site.key);
-    final Icon icon;
-    final String subtitle;
-    if (probe == null) {
-      icon = Icon(
-        probing ? Icons.schedule : Icons.help_outline,
-        color: Colors.grey,
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget buildRow(String url, {required bool isCustom}) {
+      final host = Uri.tryParse(url)?.host ?? url;
+      final hostLabel = isCustom ? '$host (自定义)' : host;
+      final probe = urls.length > 1
+          ? manager.directPoolProbeResultFor(site.key, url)
+          : manager.directProbeResultFor(site.key);
+      final Icon icon;
+      final String subtitle;
+      if (probe == null) {
+        icon = Icon(
+          probing ? Icons.schedule : Icons.help_outline,
+          color: Colors.grey,
+        );
+        subtitle = probing
+            ? '${l10n.mirrorStatusProbing} · $hostLabel'
+            : l10n.directSiteUntested(hostLabel);
+      } else if (probe.reachable) {
+        icon = const Icon(Icons.check_circle, color: Colors.green);
+        subtitle = probe.latencyMs != null && probe.latencyMs! > 0
+            ? l10n.directSiteReachable(hostLabel, probe.latencyMs!)
+            : '${l10n.probeLocalReachable} · $hostLabel';
+      } else if (probe.needsChallenge) {
+        icon = const Icon(Icons.verified_user_outlined, color: Colors.blue);
+        subtitle = '${l10n.probeChallengeSolvable} · $hostLabel';
+      } else {
+        icon = const Icon(Icons.error_outline, color: Colors.redAccent);
+        subtitle = l10n.directSiteUnreachable(hostLabel);
+      }
+      return ListTile(
+        dense: true,
+        leading: icon,
+        title: Text(host),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+        onTap: () => _editDirectSiteDomain(site.key, site.name),
       );
-      subtitle = probing
-          ? '${l10n.mirrorStatusProbing} · $hostLabel'
-          : l10n.directSiteUntested(hostLabel);
-    } else if (probe.reachable) {
-      icon = const Icon(Icons.check_circle, color: Colors.green);
-      subtitle = probe.latencyMs != null && probe.latencyMs! > 0
-          ? l10n.directSiteReachable(hostLabel, probe.latencyMs!)
-          : '${l10n.probeLocalReachable} · $hostLabel';
-    } else if (probe.needsChallenge) {
-      icon = const Icon(Icons.verified_user_outlined, color: Colors.blue);
-      subtitle = '${l10n.probeChallengeSolvable} · $hostLabel';
-    } else {
-      icon = const Icon(Icons.error_outline, color: Colors.redAccent);
-      subtitle = l10n.directSiteUnreachable(hostLabel);
     }
 
     return Column(
@@ -716,12 +730,19 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
         ),
         Card(
           clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            dense: true,
-            leading: icon,
-            title: Text(activeHost),
-            subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-            onTap: () => _editDirectSiteDomain(site.key, site.name),
+          child: Column(
+            children: [
+              for (var i = 0; i < urls.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: scheme.outlineVariant,
+                  ),
+                buildRow(urls[i], isCustom: isOverridden && i == 0),
+              ],
+            ],
           ),
         ),
       ],

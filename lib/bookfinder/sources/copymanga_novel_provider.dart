@@ -30,8 +30,12 @@ class CopyMangaNovelProvider implements SearchProvider {
             ? baseUrl.substring(0, baseUrl.length - 1)
             : baseUrl;
 
-  static const String defaultBaseUrl = 'https://api.copy202601.com';
-  static const String fallbackBaseUrl = 'https://api.2026copy.com';
+  static const String defaultBaseUrl = 'https://api.mangacopy.com';
+  static const List<String> presetApiUrls = [
+    'https://api.mangacopy.com',
+    'https://api.copy202601.com',
+    'https://api.2026copy.com',
+  ];
 
   final Dio _dio;
   final String _baseUrl;
@@ -47,9 +51,10 @@ class CopyMangaNovelProvider implements SearchProvider {
     final q = query.text.trim();
     if (q.isEmpty) return const [];
     final offset = (query.page - 1) * 20;
-    final candidates = [
+    final candidates = <String>[
       _baseUrl,
-      if (_baseUrl != fallbackBaseUrl) fallbackBaseUrl,
+      for (final host in presetApiUrls)
+        if (host != _baseUrl) host,
     ];
     Object? lastError;
     for (final host in candidates) {

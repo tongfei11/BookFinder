@@ -150,7 +150,7 @@ class InstanceManager {
     'kgbook': 'https://kgbook.com',
     'ixdzs8': 'https://ixdzs8.com',
     'yabook': 'https://yabook.blog',
-    'copymanga': 'https://api.copy202601.com',
+    'copymanga': 'https://api.mangacopy.com',
     'novelia': 'https://n.novelia.cc',
     'sfacg': 'https://book.sfacg.com',
     'linovelib': 'https://www.linovelib.com',
@@ -489,15 +489,48 @@ class InstanceManager {
     return normalized;
   }
 
-  /// Probes a single built-in direct source using its effective URL and caches
-  /// its latest probe result. CopyManga API roots return 404, so probe its
-  /// lightweight JSON endpoint instead.
+  /// Verified multi-node pools for direct sites that expose equivalent mirrors.
+  static const Map<String, List<String>> directSiteMirrorPools = {
+    'copymanga': [
+      'https://api.mangacopy.com',
+      'https://api.copy202601.com',
+      'https://api.2026copy.com',
+    ],
+    'haodoo': [
+      'https://www.haodoo.net',
+      'https://haodoo.net',
+    ],
+  };
+
+  /// Per-host probe results for multi-node direct sites (e.g. `copymanga`).
+  final Map<String, ProbeResult> _directPoolProbeResults = {};
+
+  ProbeResult? directPoolProbeResultFor(String siteKey, String url) =>
+      _directPoolProbeResults['$siteKey:${_authorityKey(url)}'];
+
+  /// Effective ordered URLs for a direct site (custom override first, then presets).
+  List<String> effectiveDirectSiteUrls(String siteKey) {
+    final override = _directSiteOverrides[siteKey];
+    final pool = directSiteMirrorPools[siteKey];
+    if (pool == null || pool.isEmpty) {
+      final single = effectiveDirectSiteUrl(siteKey);
+      return single.isEmpty ? const [] : [single];
+    }
+    return [
+      if (override != null && override.isNotEmpty) override,
+      for (final u in pool)
+        if (u != override) u,
+    ];
+  }
+
+  /// Probes a single built-in direct source (all nodes in its pool if it has
+  /// multiple equivalent mirrors, caching the fastest reachable as primary).
   Future<ProbeResult> probeDirectSite(String siteKey) {
     final inFlight = _inFlightDirectProbes[siteKey];
     if (inFlight != null) return inFlight;
 
-    final baseUrl = effectiveDirectSiteUrl(siteKey);
-    if (baseUrl.isEmpty) {
+    final urls = effectiveDirectSiteUrls(siteKey);
+    if (urls.isEmpty) {
       return Future.value(ProbeResult(
         url: '',
         host: siteKey,
@@ -507,18 +540,32 @@ class InstanceManager {
         probedAt: DateTime.now(),
       ));
     }
-    final probeUrl = siteKey == 'copymanga'
-        ? '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/v3/books?limit=1'
-        : baseUrl;
 
     _probingDirect.add(siteKey);
     _notifyStatusChanged();
     late final Future<ProbeResult> future;
     future = () async {
       try {
-        final result = await _prober.probeGeneric(probeUrl);
-        _directProbeResults[siteKey] = result;
-        return result;
+        ProbeResult? best;
+        for (final baseUrl in urls) {
+          final probeUrl = siteKey == 'copymanga'
+              ? '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/v3/books?limit=1'
+              : baseUrl;
+          final result = await _prober.probeGeneric(probeUrl);
+          _directPoolProbeResults['$siteKey:${_authorityKey(baseUrl)}'] = result;
+          if (best == null) {
+            best = result;
+          } else if (result.reachable && !best.reachable) {
+            best = result;
+          } else if (result.reachable &&
+              best.reachable &&
+              (result.latencyMs ?? 1 << 30) < (best.latencyMs ?? 1 << 30)) {
+            best = result;
+          }
+        }
+        final finalBest = best!;
+        _directProbeResults[siteKey] = finalBest;
+        return finalBest;
       } finally {
         if (identical(_inFlightDirectProbes[siteKey], future)) {
           _inFlightDirectProbes.remove(siteKey);
