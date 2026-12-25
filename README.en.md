@@ -4,44 +4,44 @@
 
 A multi-source e-book search and download client built for Chinese readers and E-Ink devices, shipping in two editions:
 
-- **Android Edition (`v0.1.0`, build `0018`)**: Flutter client derived from OpenlibExtended (AGPL-3.0), supporting both color phones/tablets and monochrome/color E-Ink readers with a focused "search -> download -> open in external reader" workflow.
+- **Android Edition (`v0.2.0`, build `0064`)**: Flutter client derived from OpenlibExtended (AGPL-3.0) with Material 3 Expressive UI & motion, supporting both color phones/tablets and monochrome/color E-Ink readers with a focused "search -> download -> open in external reader" workflow.
 - **Xteink X4 Pro Edition (XTApp build `0031`)**: Standalone Lua implementation (MIT) tailored for the Xteink X4 Pro with touch and hardware-key navigation.
 
 This is not an official Z-Library or catalog app. It does not host books or distribute shared accounts. Only access material you are entitled to use.
 
 ---
 
-## Android Edition (`v0.1.0` · build `0018`)
+## Android Edition (`v0.2.0` · build `0064`)
 
 ### Highlights
 
-- **Concurrent Multi-Source Search**:
-  - Enabled by default: **Z-Library**, **LibGen**, **Haodoo**, **KGbook**, and **Ixdzs8** (automatically extracts `.txt` from downloaded `.zip` archives).
-  - Optional (Settings -> Edit): **WeLib** (seeded with `welib.gl` + interactive browser captcha handoff) and **Yabook** (`yabook.blog`, tagged as cloud-drive with browser open & copy-link actions).
-  - Simplified/Traditional Chinese sync search and tappable source filter chips.
-- **Mirror Aggregation & Local Probing**:
-  - Combines `open-slum.org`, backup catalogues, `Awesome-Zlibrary`, and pinned custom mirrors.
-  - Progressive local probing, persisted last-working host priority, circuit breaking, and safe cross-origin `302` redirect handling (stripping credentials on untrusted hosts).
-- **Z-Library Account & Quota**:
-  - Credentials encrypted with Android Keystore (never logged or attached to CDN downloads).
-  - Live remaining quota display and actionable handling for `429` rate limits, `517` blocks, and interactive browser verification.
-- **Dual-Display & External Readers**:
-  - **Color mode**: Material 3 UI with System/Light/Dark themes, Chinese trending recommendations, and WeRead/Douban/Fanqie rankings.
-  - **E-Ink mode**: High-contrast monochrome palette, animations disabled, paging and hardware page-turn keys, optional covers, and throttled progress updates.
-  - Android SAF directory picker (no broad all-files permission required) and direct handoff to external e-book readers.
+- **Concurrent Multi-Source Search (Full Files + Chapter-Merged EPUB/TXT)**:
+  - Enabled by default on fresh install: **Z-Library**, **Library Genesis**, **CopyManga**, **SFACG**, **Biquge (multi-mirror)**, and **Quanben**.
+  - Optional (Settings -> Sources): **Haodoo**, **KGbook**, **WeLib**, **Yabook**, **Wenku8**, **Novelia**, **Ixdzs8**, **Dingdian888**, **Sudugu**, **Shuhaige**, and **Linovelib**.
+  - Simplified/Traditional Chinese sync search enabled by default, tappable source filter chips on both Search Results and Download History, live countdown + auto-retry on rate-limited sources, and batch/in-place chapter update checks.
+- **Full Paginated Rankings & Source Recommendations**:
+  - WeRead, Douban (full **Top 250**), Fanqie, SFACG (Month/Reward/Sales), CopyManga, Novelia (Hot/Wenku), JJWXC, 17K, Qimao, Zongheng, and direct source recommendations, paginated at 20 items/page (up to 250 for Top 250, 100 for other rankings).
+- **Separate Mirror Updates & Speed Testing**:
+  - Dedicated **Mirror Updates** (Z-Library / LibGen / WeLib) and **Speed Test** pages with persisted last-working-host priority, circuit breaking, and safe cross-origin `302` redirect handling.
+- **Persistent Download Queue & Hidden History Manifest**:
+  - Active downloads (including chaptered books with persistent chapter disk cache) automatically restore and resume after crashes or in-place upgrades.
+  - Maintains a hidden `.bookfinder_history.json` in the chosen storage folder (both filesystem and Android SAF) so history and chapter sync state survive re-installs.
+- **Dual-Display & MD3 Expressive Motion**:
+  - **Color mode**: Material 3 Expressive capsule search bars, shared-element `Hero` cover & title transitions into detail screens, smooth list/tab transitions, and Android predictive back gestures.
+  - **E-Ink mode**: High-contrast monochrome palette, zero motion & zero indeterminate progress animations, compact result cards, collapsed source chips, and horizontal/vertical swipe + hardware-key paging.
 
 ### Download and Install
 
-Download the APK matching your device ABI from [Releases · android-v0.1.0](https://github.com/tongfei11/BookFinder/releases/tag/android-v0.1.0):
+Download the APK matching your device ABI from [Releases · android-v0.2.0](https://github.com/tongfei11/BookFinder/releases/tag/android-v0.2.0):
 
 | Artifact | Target Devices |
 | --- | --- |
-| `BookFinder-android-v0.1.0-arm64-v8a.apk` | **Recommended** for most modern Android phones, tablets, and 64-bit E-Ink readers |
-| `BookFinder-android-v0.1.0-armeabi-v7a.apk` | Older 32-bit Android devices and E-Ink readers |
-| `BookFinder-android-v0.1.0-x86_64.apk` | x86_64 emulators or tablets |
+| `BookFinder-android-v0.2.0-arm64-v8a.apk` | **Recommended** for most modern Android phones, tablets, and 64-bit E-Ink readers |
+| `BookFinder-android-v0.2.0-armeabi-v7a.apk` | Older 32-bit Android devices and E-Ink readers |
+| `BookFinder-android-v0.2.0-x86_64.apk` | x86_64 emulators or tablets |
 | `SHA256SUMS.txt` | SHA-256 checksums for all APKs |
 
-> If you previously installed a Debug-signed test build, uninstall it first before installing this formally signed release. Future official releases can upgrade in place.
+> `v0.2.0` introduces a new release signing certificate. Uninstall `v0.1.x` or Debug builds before installing; re-selecting your previous storage folder automatically re-imports existing books.
 
 ### Build & Test (Android)
 
