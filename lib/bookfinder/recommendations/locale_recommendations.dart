@@ -787,12 +787,7 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     ));
   }
   if (tag == 'jjwxc:rank') {
-    return _toCategoryBooks(await fetchHtmlRanking(
-      url: 'https://m.jjwxc.net/rank/',
-      pattern: RegExp(r'href="/book2/\d+"[^>]*>([^<]{1,40})</a>'),
-      authorLabel: '晋江文学城',
-      dio: dio,
-    ));
+    return _toCategoryBooks(await fetchJjwxcRanking(dio: dio));
   }
   if (tag == 'n17k:rank') {
     return _toCategoryBooks(await fetchHtmlRanking(
@@ -819,6 +814,55 @@ Future<List<CategoryBookData>> fetchCategoryForTag(
     ));
   }
   return SubCategoriesTypeList().categoriesBooks(url: tag);
+}
+
+/// Fetches JJWXC VIP Gold ranking from its UTF-8 JSON endpoint (zero GBK mojibake).
+Future<List<TrendingBookData>> fetchJjwxcRanking({
+  int limit = 24,
+  Dio? dio,
+}) async {
+  final client = dio ?? _defaultRecommendationsDio();
+  try {
+    final resp = await client.get<dynamic>(
+      'https://app-cdn.jjwxc.net/bookstore/getFullPage?channel=yq&versionCode=200',
+      options: Options(
+        responseType: ResponseType.plain,
+        validateStatus: (_) => true,
+      ),
+    );
+    if (resp.statusCode != 200 || resp.data == null) return const [];
+    final decoded = jsonDecode(resp.data.toString());
+    if (decoded is! List) return const [];
+    final seen = <String>{};
+    final out = <TrendingBookData>[];
+    for (final section in decoded) {
+      if (section is! Map) continue;
+      final data = section['data'];
+      if (data is! List) continue;
+      for (final raw in data) {
+        if (raw is! Map) continue;
+        final title = (raw['novelName'] ?? raw['novelname'] ?? '').toString().trim();
+        if (title.isEmpty || !seen.add(title)) continue;
+        final author = (raw['authorName'] ?? raw['authorname'] ?? '晋江文学城').toString().trim();
+        final cover = (raw['cover'] ?? raw['novelCover'] ?? '').toString().trim();
+        out.add(TrendingBookData(
+          title: title,
+          author: author.isEmpty ? '晋江文学城' : author,
+          thumbnail: cover,
+          searchQuery: cleanBookSearchTitle(title),
+        ));
+        if (out.length >= limit) return out;
+      }
+    }
+    return out;
+  } catch (e) {
+    AppLogger().warning(
+      'JJWXC ranking fetch failed',
+      tag: 'Recommendations',
+      metadata: {'error': '$e'},
+    );
+    return const [];
+  }
 }
 
 /// Generic HTML ranking fetcher for direct Chinese novel ranking pages.

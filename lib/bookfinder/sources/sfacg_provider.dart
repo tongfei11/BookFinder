@@ -53,10 +53,12 @@ class SfacgProvider implements SearchProvider {
 
   static List<BookData> parseSearchHtml(String html, String baseUrl) {
     final doc = html_parser.parse(html);
-    final rows = doc.querySelectorAll('ul.Comic_Pic_List');
+    final rows = doc.querySelectorAll('table.comic_cover ul, ul.Comic_Pic_List');
     final out = <BookData>[];
     for (final row in rows) {
-      final titleLink = row.querySelector('li.Conjunction a');
+      final titleLink = row.querySelector(
+        'a[id*="ResultList_LinkInfo"], li.Conjunction a',
+      );
       final href = titleLink?.attributes['href']?.trim() ?? '';
       final title = titleLink?.text.trim() ?? '';
       if (href.isEmpty || title.isEmpty) continue;
@@ -68,15 +70,15 @@ class SfacgProvider implements SearchProvider {
           ? (img.startsWith('//') ? 'https:$img' : img)
           : null;
       final idMatch = RegExp(r'/Novel/(\d+)').firstMatch(fullUrl);
-      final authorText = row.querySelector('li.Conjunction')?.text ?? '';
-      final authorMatch = RegExp(r'综合信息：([^\s/]+)').firstMatch(authorText);
+      final rowText = row.text;
+      final authorMatch = RegExp(r'综合信息：\s*([^\s/]+)').firstMatch(rowText);
       out.add(BookData(
         title: title,
         author: authorMatch?.group(1) ?? 'Unknown',
         thumbnail: thumb,
         link: fullUrl,
         md5: idMatch != null ? 'sfacg:${idMatch.group(1)}' : '',
-        info: '轻小说, 分章',
+        info: '中文, 轻小说, 分章',
         source: 'SF轻小说',
       ));
     }

@@ -100,7 +100,7 @@ class WebNovelHtmlProvider implements SearchProvider {
         author: 'Unknown',
         link: fullUrl,
         md5: '${id.name}:${fullUrl.hashCode.toRadixString(16)}',
-        info: isLightNovel ? '轻小说, 分章' : '网文, 分章',
+        info: isLightNovel ? '中文, 轻小说, 分章' : '中文, 网文, 分章',
         source: displayName,
       ));
       if (out.length >= 25) break;

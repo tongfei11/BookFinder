@@ -103,7 +103,7 @@ class CopyMangaNovelProvider implements SearchProvider {
         thumbnail: (cover != null && cover.isNotEmpty) ? cover : null,
         link: '$baseUrl/api/v3/book/$pathWord',
         md5: 'copymanga:$pathWord',
-        info: '轻小说, 分章',
+        info: '中文, 轻小说, 分章',
         source: 'CopyManga 轻小说',
       ));
     }

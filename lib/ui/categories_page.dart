@@ -359,16 +359,22 @@ class GenresPage extends ConsumerWidget {
                             height: 52,
                             child: _buildGridCard(
                               context: context,
-                              label: _shortChineseTitle(category.title),
+                              label: (group.$1 == '轻小说' || group.$1 == '更多网文')
+                                  ? category.title.split('·').first.trim()
+                                  : _shortChineseTitle(category.title),
                               icon: category.icon,
                               einkMode: einkMode,
                               onTap: () {
+                                final displayTitle =
+                                    (group.$1 == '轻小说' || group.$1 == '更多网文')
+                                        ? category.title.split('·').first.trim()
+                                        : category.title;
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => CategoryListingPage(
                                       url: category.tag,
-                                      title: category.title,
+                                      title: displayTitle,
                                     ),
                                   ),
                                 );
