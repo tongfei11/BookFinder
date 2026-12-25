@@ -158,9 +158,10 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
       final toc = await provider.fetchToc(widget.data.link);
       return (toc: toc, fetcher: (ref) => provider.fetchChapterText(ref.url));
     }
-    final resp = await dio.get<String>(widget.data.link);
-    final toc =
-        WebNovelHtmlProvider.parseTocFromHtml(resp.data ?? '', widget.data.link);
+    final toc = await WebNovelHtmlProvider.fetchFullToc(
+      widget.data.link,
+      dio: dio,
+    );
     return (
       toc: toc,
       fetcher: (ref) => WebNovelHtmlProvider.fetchChapterText(ref.url, dio: dio),

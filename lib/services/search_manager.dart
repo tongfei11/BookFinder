@@ -875,11 +875,24 @@ class ZlibraryProvider implements SearchProvider {
     }
 
     if (WebviewChallengeSolver.isSupported && webviewCandidates.isNotEmpty) {
+      var visibleAttempted = false;
       for (final candidate in webviewCandidates.take(2)) {
-        final html = ChallengeHtmlCache.get(candidate.url) ??
+        final cached = ChallengeHtmlCache.get(candidate.url);
+        final allowVisible = query.allowVisibleFallback && !visibleAttempted;
+        final html = cached ??
             await WebviewChallengeSolver.fetchHtmlAfterChallenge(
-                candidate.url);
-        if (html == null || html.isEmpty) continue;
+              candidate.url,
+              allowVisibleFallback: allowVisible,
+            );
+        if (cached == null && allowVisible) {
+          visibleAttempted = true;
+        }
+        if (html == null || html.isEmpty) {
+          // If the user dismissed or cancelled a visible challenge, stop
+          // immediately instead of popping up a second WebView.
+          if (visibleAttempted) break;
+          continue;
+        }
         final books = _filterSearchResults(
           parseResults(html, candidate.mirror),
           query,

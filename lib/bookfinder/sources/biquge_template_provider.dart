@@ -219,13 +219,21 @@ class WebNovelHtmlProvider implements SearchProvider {
     );
   }
 
-  /// Extracts ordered chapter links from a detail/TOC page.
+  /// Extracts ordered chapter links from a detail/TOC HTML page.
   static List<ChapterRef> parseTocFromHtml(String html, String pageUrl) {
     final doc = html_parser.parse(html);
     final baseUri = Uri.tryParse(pageUrl);
-    final links = doc.querySelectorAll(
-      '#list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
-    );
+
+    // On d8zw/fsshu/xbiquge.info, `.book_list ul li a` holds chapters.
+    // When multiple `.book_list` blocks exist (e.g. "最新12章节" + full list),
+    // prefer the last one so chapters start from Chapter 1.
+    final bookLists = doc.querySelectorAll('.book_list');
+    final links = bookLists.isNotEmpty
+        ? bookLists.last.querySelectorAll('li a')
+        : doc.querySelectorAll(
+            '#list dd a, .listmain dd a, dl#newlist dd a, .chapter-list a, ul.chapter a, dd a',
+          );
+
     final seen = <String>{};
     final chapters = <ChapterRef>[];
     for (final a in links) {
@@ -234,7 +242,12 @@ class WebNovelHtmlProvider implements SearchProvider {
       if (href.isEmpty ||
           title.isEmpty ||
           href.startsWith('javascript:') ||
+          href.startsWith('#') ||
           !href.endsWith('.html')) {
+        continue;
+      }
+      // Skip pagination links like index_2.html
+      if (RegExp(r'index_\d+\.html$', caseSensitive: false).hasMatch(href)) {
         continue;
       }
       final resolved = baseUri != null
@@ -246,7 +259,86 @@ class WebNovelHtmlProvider implements SearchProvider {
     return chapters;
   }
 
-  /// Fetches and extracts clean plain text from a single web-novel chapter URL.
+  /// Fetches the full chapter TOC across paginated index pages (`index_1.html`,
+  /// `index_2.html`, ...) when present on d8zw/fsshu/xbiquge.info.
+  static Future<List<ChapterRef>> fetchFullToc(
+    String bookUrl, {
+    Dio? dio,
+    int maxPages = 40,
+  }) async {
+    final client = dio ??
+        createDioWithLogging(
+          options: BaseOptions(
+            connectTimeout: const Duration(seconds: 12),
+            receiveTimeout: const Duration(seconds: 18),
+            headers: const {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                  'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36',
+            },
+          ),
+        );
+    final firstResp = await client.get<String>(
+      bookUrl,
+      options: Options(validateStatus: (_) => true),
+    );
+    if (firstResp.statusCode != 200 || firstResp.data == null) return const [];
+    final firstHtml = firstResp.data!;
+    final baseUri = Uri.tryParse(bookUrl);
+
+    // Check if the site uses `index_1.html` / `index_2.html` TOC pagination.
+    final indexMatches = RegExp(
+      r'href="([^"]*index_(\d+)\.html)"',
+      caseSensitive: false,
+    ).allMatches(firstHtml).toList();
+    if (indexMatches.isEmpty || baseUri == null) {
+      return parseTocFromHtml(firstHtml, bookUrl);
+    }
+
+    final seenUrls = <String>{};
+    final allChapters = <ChapterRef>[];
+    final cleanBase = bookUrl.replaceAll(RegExp(r'/+$'), '');
+    for (var page = 1; page <= maxPages; page++) {
+      final pageUrl = '$cleanBase/index_$page.html';
+      final resp = await client.get<String>(
+        pageUrl,
+        options: Options(validateStatus: (_) => true),
+      );
+      if (resp.statusCode != 200 || resp.data == null) break;
+      final pageHtml = resp.data!;
+      final doc = html_parser.parse(pageHtml);
+      // index_N.html often has a top "最新12章节" block and a second full list
+      // (or single list). Skip the top 12 if more than 12 links exist on page 1.
+      final listItems = doc.querySelectorAll('.book_list li a');
+      var addedOnPage = 0;
+      final startIdx = (page == 1 && listItems.length > 20) ? 12 : 0;
+      for (var i = startIdx; i < listItems.length; i++) {
+        final a = listItems[i];
+        final href = a.attributes['href']?.trim() ?? '';
+        final title = a.text.trim();
+        if (href.isEmpty ||
+            title.isEmpty ||
+            !href.endsWith('.html') ||
+            RegExp(r'index_\d+\.html$', caseSensitive: false).hasMatch(href)) {
+          continue;
+        }
+        final resolved = baseUri.resolve(href).toString();
+        if (seenUrls.add(resolved)) {
+          allChapters.add(ChapterRef(title: title, url: resolved));
+          addedOnPage++;
+        }
+      }
+      if (addedOnPage == 0) break;
+      final hasNext = pageHtml.contains('index_${page + 1}.html');
+      if (!hasNext) break;
+    }
+
+    return allChapters.isNotEmpty
+        ? allChapters
+        : parseTocFromHtml(firstHtml, bookUrl);
+  }
+
+  /// Fetches and extracts clean plain text from a single web-novel chapter URL,
+  /// automatically stitching intra-chapter sub-pages (`_2.html`, `_3.html`...).
   static Future<String> fetchChapterText(String chapterUrl, {Dio? dio}) async {
     final client = dio ??
         createDioWithLogging(
@@ -259,36 +351,60 @@ class WebNovelHtmlProvider implements SearchProvider {
             },
           ),
         );
-    final resp = await client.get<String>(
-      chapterUrl,
-      options: Options(validateStatus: (_) => true),
-    );
-    if (resp.statusCode != 200 || resp.data == null) {
-      throw Exception('HTTP ${resp.statusCode}');
+    final baseStem = chapterUrl.replaceFirst(RegExp(r'\.html$'), '');
+    final parts = <String>[];
+    String? nextUrl = chapterUrl;
+    final visited = <String>{};
+
+    for (var subPage = 1; subPage <= 8 && nextUrl != null; subPage++) {
+      if (!visited.add(nextUrl)) break;
+      final resp = await client.get<String>(
+        nextUrl,
+        options: Options(validateStatus: (_) => true),
+      );
+      if (resp.statusCode != 200 || resp.data == null) {
+        if (subPage == 1) throw Exception('HTTP ${resp.statusCode}');
+        break;
+      }
+      final html = resp.data!;
+      final doc = html_parser.parse(html);
+      final container = doc.querySelector(
+        'article.font_max, #content, #booktxt, #chaptercontent, .content, .read-content',
+      );
+      if (container == null) {
+        if (subPage == 1) throw Exception('未匹配到章节正文容器');
+        break;
+      }
+      for (final garbage
+          in container.querySelectorAll('script, style, ins, .ad')) {
+        garbage.remove();
+      }
+      final paragraphs = container.querySelectorAll('p');
+      final rawText = paragraphs.isNotEmpty
+          ? paragraphs
+              .map((p) => p.text.trim())
+              .where((s) => s.isNotEmpty)
+              .join('\n')
+          : container.text
+              .replaceAll('\u00a0', ' ')
+              .split('\n')
+              .map((l) => l.trim())
+              .where((l) => l.isNotEmpty)
+              .join('\n');
+      final cleaned = rawText
+          .replaceFirst(RegExp(r'^第\(\d+/\d+\)页\s*'), '')
+          .trim();
+      if (cleaned.isNotEmpty) parts.add(cleaned);
+
+      final expectedNext = '${baseStem}_${subPage + 1}.html';
+      final expectedRel = Uri.tryParse(expectedNext)?.path ?? '';
+      if (expectedRel.isNotEmpty && html.contains(expectedRel)) {
+        nextUrl = expectedNext;
+      } else {
+        nextUrl = null;
+      }
     }
-    final doc = html_parser.parse(resp.data!);
-    final container = doc.querySelector(
-      'article.font_max, #content, #booktxt, #chaptercontent, .content, .read-content',
-    );
-    if (container == null) {
-      throw Exception('未匹配到章节正文容器');
-    }
-    for (final garbage in container.querySelectorAll('script, style, ins, .ad')) {
-      garbage.remove();
-    }
-    final paragraphs = container.querySelectorAll('p');
-    if (paragraphs.isNotEmpty) {
-      final lines = paragraphs
-          .map((p) => p.text.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
-      if (lines.isNotEmpty) return lines.join('\n');
-    }
-    return container.text
-        .replaceAll('\u00a0', ' ')
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .join('\n');
+
+    return parts.join('\n');
   }
 }
