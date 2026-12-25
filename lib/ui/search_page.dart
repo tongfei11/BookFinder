@@ -484,7 +484,9 @@ class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
       _dropdown(
         context: context,
         label: l10n.filterTypeLabel,
-        value: ref.watch(selectedTypeState),
+        value: typeValues.containsKey(ref.watch(selectedTypeState))
+            ? ref.watch(selectedTypeState)
+            : 'All',
         items: [
           for (final value in typeValues.keys)
             DropdownMenuItem(

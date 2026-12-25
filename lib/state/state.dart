@@ -42,14 +42,9 @@ MyLibraryDb dataBase = MyLibraryDb.instance;
 
 Map<String, String> typeValues = {
   'All': '',
-  'Any Books': 'book_any',
-  'Unknown Books': 'book_unknown',
-  'Fiction Books': 'book_fiction',
-  'Non-fiction Books': 'book_nonfiction',
-  'Comic Books': 'book_comic',
-  'Magazine': 'magazine',
-  'Standards Document': 'standards_document',
-  'Journal Article': 'journal_article'
+  'Light Novel': 'light_novel',
+  'Web Novel': 'web_novel',
+  'Published Books': 'book_published',
 };
 
 Map<String, String> sortValues = {
@@ -354,6 +349,21 @@ final providerMirrorSummaryProvider = FutureProvider.family<
         id,
         host,
         manager.directProbeResultFor('yabook'),
+      );
+    case SearchProviderId.copymanga:
+    case SearchProviderId.novelia:
+    case SearchProviderId.sfacg:
+    case SearchProviderId.linovelib:
+    case SearchProviderId.xbiqugeInfo:
+    case SearchProviderId.d8zw:
+    case SearchProviderId.fsshu:
+    case SearchProviderId.quanben:
+      final key = id.name;
+      final host = manager.effectiveDirectSiteHost(key);
+      return ProviderMirrorSummary.fromDirectProbe(
+        id,
+        host,
+        manager.directProbeResultFor(key),
       );
   }
 });

@@ -18,9 +18,13 @@ import 'package:openlib/bookfinder/search/chinese_script_converter.dart';
 import 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 import 'package:openlib/bookfinder/search/search_result_ranker.dart';
 import 'package:openlib/bookfinder/search/search_stream_models.dart';
+import 'package:openlib/bookfinder/sources/biquge_template_provider.dart';
+import 'package:openlib/bookfinder/sources/copymanga_novel_provider.dart';
 import 'package:openlib/bookfinder/sources/haodoo_provider.dart';
 import 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 import 'package:openlib/bookfinder/sources/kgbook_provider.dart';
+import 'package:openlib/bookfinder/sources/novelia_provider.dart';
+import 'package:openlib/bookfinder/sources/sfacg_provider.dart';
 import 'package:openlib/bookfinder/sources/yabook_provider.dart';
 import 'package:openlib/core/book_models.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
@@ -35,13 +39,33 @@ export 'package:openlib/core/book_models.dart';
 export 'package:openlib/bookfinder/account/download_refusal.dart';
 export 'package:openlib/bookfinder/search/rate_limit_exception.dart';
 export 'package:openlib/bookfinder/search/search_stream_models.dart';
+export 'package:openlib/bookfinder/sources/biquge_template_provider.dart';
+export 'package:openlib/bookfinder/sources/copymanga_novel_provider.dart';
 export 'package:openlib/bookfinder/sources/haodoo_provider.dart';
 export 'package:openlib/bookfinder/sources/ixdzs8_provider.dart';
 export 'package:openlib/bookfinder/sources/kgbook_provider.dart';
+export 'package:openlib/bookfinder/sources/novelia_provider.dart';
+export 'package:openlib/bookfinder/sources/sfacg_provider.dart';
 export 'package:openlib/bookfinder/sources/yabook_provider.dart';
 
 /// One searchable catalog the app can query.
-enum SearchProviderId { zlibrary, libgen, haodoo, kgbook, ixdzs8, welib, yabook }
+enum SearchProviderId {
+  zlibrary,
+  libgen,
+  haodoo,
+  kgbook,
+  ixdzs8,
+  welib,
+  yabook,
+  copymanga,
+  novelia,
+  sfacg,
+  linovelib,
+  xbiqugeInfo,
+  d8zw,
+  fsshu,
+  quanben,
+}
 
 /// A source of [BookData] results. Implementations own their fetching,
 /// parsing and error handling - the manager merges whatever comes back.
@@ -2447,14 +2471,36 @@ class WelibProvider implements SearchProvider {
 /// Fan-out search across the enabled providers, merging and de-duplicating
 /// results. One provider failing never takes the rest down.
 class SearchManager {
-  /// Default enabled sources for fresh installs: WeLib (captcha-gated) and
-  /// Yabook (cloud-drive login) default OFF so normal direct searches stay fast.
+  static const Set<SearchProviderId> lightNovelProviders = {
+    SearchProviderId.copymanga,
+    SearchProviderId.sfacg,
+    SearchProviderId.novelia,
+    SearchProviderId.linovelib,
+  };
+
+  static const Set<SearchProviderId> webNovelProviders = {
+    SearchProviderId.ixdzs8,
+    SearchProviderId.xbiqugeInfo,
+    SearchProviderId.d8zw,
+    SearchProviderId.fsshu,
+    SearchProviderId.quanben,
+  };
+
+  /// Default enabled sources for fresh installs: WeLib (captcha-gated),
+  /// Yabook (cloud-drive login) and Linovelib (intermittent CF) default OFF.
   static const Set<SearchProviderId> defaultEnabledProviders = {
     SearchProviderId.zlibrary,
     SearchProviderId.libgen,
     SearchProviderId.haodoo,
     SearchProviderId.kgbook,
     SearchProviderId.ixdzs8,
+    SearchProviderId.copymanga,
+    SearchProviderId.novelia,
+    SearchProviderId.sfacg,
+    SearchProviderId.xbiqugeInfo,
+    SearchProviderId.d8zw,
+    SearchProviderId.fsshu,
+    SearchProviderId.quanben,
   };
 
   SearchManager({
@@ -2479,6 +2525,58 @@ class SearchManager {
               YabookProvider(
                 baseUrl: InstanceManager().effectiveDirectSiteUrl('yabook'),
               ),
+              CopyMangaNovelProvider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('copymanga'),
+              ),
+              NoveliaProvider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('novelia'),
+              ),
+              SfacgProvider(
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('sfacg'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.linovelib,
+                displayName: '哔哩轻小说',
+                defaultBaseUrl: 'https://www.linovelib.com',
+                searchPath: '/S6/',
+                queryParam: 'searchkey',
+                usePost: true,
+                isLightNovel: true,
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('linovelib'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.xbiqugeInfo,
+                displayName: '新笔趣阁',
+                defaultBaseUrl: 'https://www.xbiquge.info',
+                searchPath: '/search/',
+                queryParam: 'searchkey',
+                baseUrl:
+                    InstanceManager().effectiveDirectSiteUrl('xbiqugeInfo'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.d8zw,
+                displayName: '第八中文网',
+                defaultBaseUrl: 'https://www.d8zw.com',
+                searchPath: '/search/',
+                queryParam: 'searchkey',
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('d8zw'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.fsshu,
+                displayName: '笔趣屋',
+                defaultBaseUrl: 'https://www.fsshu.com',
+                searchPath: '/search/',
+                queryParam: 'searchkey',
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('fsshu'),
+              ),
+              WebNovelHtmlProvider(
+                id: SearchProviderId.quanben,
+                displayName: '全本小说网',
+                defaultBaseUrl: 'https://www.quanben.io',
+                searchPath: '/index.php?c=book&a=search',
+                queryParam: 'keywords',
+                baseUrl: InstanceManager().effectiveDirectSiteUrl('quanben'),
+              ),
             ],
         _breaker = circuitBreaker ?? MirrorCircuitBreaker.instance;
 
@@ -2500,6 +2598,14 @@ class SearchManager {
       case SearchProviderId.kgbook:
       case SearchProviderId.ixdzs8:
       case SearchProviderId.yabook:
+      case SearchProviderId.copymanga:
+      case SearchProviderId.novelia:
+      case SearchProviderId.sfacg:
+      case SearchProviderId.linovelib:
+      case SearchProviderId.xbiqugeInfo:
+      case SearchProviderId.d8zw:
+      case SearchProviderId.fsshu:
+      case SearchProviderId.quanben:
         return null;
     }
   }
@@ -2572,6 +2678,23 @@ class SearchManager {
         return;
       }
 
+      final preferredIds = switch (query.content) {
+        'light_novel' => lightNovelProviders,
+        'web_novel' => webNovelProviders,
+        _ => const <SearchProviderId>{},
+      };
+      if (preferredIds.isNotEmpty) {
+        active.sort((a, b) {
+          final pa = preferredIds.contains(a.id) ? 0 : 1;
+          final pb = preferredIds.contains(b.id) ? 0 : 1;
+          return pa.compareTo(pb);
+        });
+      }
+      final preferredSourceNames = {
+        for (final p in active)
+          if (preferredIds.contains(p.id)) p.displayName,
+      };
+
       final logger = AppLogger();
       logger.info('Streaming search across sources', tag: 'SearchManager', metadata: {
         'query': query.text,
@@ -2601,6 +2724,7 @@ class SearchManager {
         final deduped = _dedupe(
           rawBooks,
           queryText: query.text,
+          preferredSources: preferredSourceNames,
         );
         final sourceLabel =
             resultSources.length == 1 ? resultSources.first : '';
@@ -2817,11 +2941,13 @@ class SearchManager {
     List<BookData> books, {
     String queryText = '',
     bool convertToSimplified = false,
+    Set<String> preferredSources = const {},
   }) {
     return SearchResultRanker.dedupeAndRank(
       books,
       queryText: queryText,
       convertToSimplified: convertToSimplified,
+      preferredSources: preferredSources,
     );
   }
 }

@@ -29,9 +29,7 @@ class _AboutPageState extends State<AboutPage> {
   Future<void> _loadVersion() async {
     try {
       final info = await PackageInfo.fromPlatform();
-      final version = info.buildNumber.isNotEmpty
-          ? '${info.version}+${info.buildNumber}'
-          : info.version;
+      final version = info.version;
       if (!mounted) return;
       setState(() {
         _version = version;

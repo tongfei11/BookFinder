@@ -1,0 +1,105 @@
+// Dart imports:
+import 'dart:convert';
+
+// Package imports:
+import 'package:dio/dio.dart';
+
+// Project imports:
+import 'package:openlib/core/book_models.dart';
+import 'package:openlib/services/logger.dart';
+import 'package:openlib/services/search_manager.dart';
+
+/// Light-novel catalog provider backed by CopyManga JSON API (`api.copy202601.com`).
+class CopyMangaNovelProvider implements SearchProvider {
+  CopyMangaNovelProvider({
+    Dio? dio,
+    String baseUrl = defaultBaseUrl,
+  })  : _dio = dio ??
+            createDioWithLogging(
+              options: BaseOptions(
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 15),
+                headers: const {
+                  'User-Agent': 'COPY/3.1.1',
+                  'platform': '1',
+                  'Accept': 'application/json',
+                },
+              ),
+            ),
+        _baseUrl = baseUrl.endsWith('/')
+            ? baseUrl.substring(0, baseUrl.length - 1)
+            : baseUrl;
+
+  static const String defaultBaseUrl = 'https://api.copy202601.com';
+  static const String fallbackBaseUrl = 'https://api.2026copy.com';
+
+  final Dio _dio;
+  final String _baseUrl;
+
+  @override
+  SearchProviderId get id => SearchProviderId.copymanga;
+
+  @override
+  String get displayName => 'CopyManga 轻小说';
+
+  @override
+  Future<List<BookData>> search(SearchQuery query) async {
+    final q = query.text.trim();
+    if (q.isEmpty) return const [];
+    final offset = (query.page - 1) * 20;
+    final candidates = [
+      _baseUrl,
+      if (_baseUrl != fallbackBaseUrl) fallbackBaseUrl,
+    ];
+    Object? lastError;
+    for (final host in candidates) {
+      try {
+        final resp = await _dio.get<dynamic>(
+          '$host/api/v3/search/book',
+          queryParameters: {'q': q, 'limit': 20, 'offset': offset},
+          options: Options(validateStatus: (_) => true),
+        );
+        if (resp.statusCode != 200 || resp.data == null) continue;
+        return parseSearchJson(resp.data, host);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (lastError != null) throw lastError;
+    return const [];
+  }
+
+  /// Parses CopyManga `/api/v3/search/book` JSON payload.
+  static List<BookData> parseSearchJson(dynamic payload, String baseUrl) {
+    final decoded = payload is String ? jsonDecode(payload) : payload;
+    if (decoded is! Map) return const [];
+    final results = decoded['results'];
+    final list = results is Map ? results['list'] : null;
+    if (list is! List) return const [];
+    final books = <BookData>[];
+    for (final raw in list) {
+      if (raw is! Map) continue;
+      final pathWord = raw['path_word']?.toString().trim() ?? '';
+      final name = raw['name']?.toString().trim() ?? '';
+      if (pathWord.isEmpty || name.isEmpty) continue;
+      final authors = raw['author'];
+      final authorName = authors is List && authors.isNotEmpty
+          ? authors
+              .map((a) => a is Map ? a['name']?.toString() ?? '' : '')
+              .where((s) => s.isNotEmpty)
+              .join(' / ')
+          : 'Unknown';
+      final cover = raw['cover']?.toString().trim();
+      books.add(BookData(
+        title: name,
+        author: authorName.isEmpty ? 'Unknown' : authorName,
+        thumbnail: (cover != null && cover.isNotEmpty) ? cover : null,
+        link: '$baseUrl/api/v3/book/$pathWord',
+        md5: 'copymanga:$pathWord',
+        info: '轻小说, 分章',
+        source: 'CopyManga 轻小说',
+      ));
+    }
+    return books;
+  }
+}

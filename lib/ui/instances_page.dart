@@ -62,6 +62,14 @@ class _InstancesPageState extends ConsumerState<InstancesPage> {
     (key: 'kgbook', name: '苦瓜书盘 (KGbook)', host: 'kgbook.com'),
     (key: 'ixdzs8', name: '爱下电子书 (Ixdzs8)', host: 'ixdzs8.com'),
     (key: 'yabook', name: '雅书 (Yabook)', host: 'yabook.blog'),
+    (key: 'copymanga', name: 'CopyManga 轻小说', host: 'api.copy202601.com'),
+    (key: 'novelia', name: '轻小说机翻机器人', host: 'n.novelia.cc'),
+    (key: 'sfacg', name: 'SF轻小说', host: 'book.sfacg.com'),
+    (key: 'linovelib', name: '哔哩轻小说', host: 'www.linovelib.com'),
+    (key: 'xbiqugeInfo', name: '新笔趣阁', host: 'www.xbiquge.info'),
+    (key: 'd8zw', name: '第八中文网', host: 'www.d8zw.com'),
+    (key: 'fsshu', name: '笔趣屋', host: 'www.fsshu.com'),
+    (key: 'quanben', name: '全本小说网', host: 'www.quanben.io'),
   ];
 
   static String _serviceSubtitle(AppLocalizations l10n, MirrorService service) {

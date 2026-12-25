@@ -168,7 +168,26 @@ class _SettingsSectionLabel extends StatelessWidget {
   }
 }
 
-/// Zero-scroll level-1 Settings page with 2×2 source cards and 3 concise sub-pages.
+const List<({SearchProviderId id, String title, String group})>
+    _allSourceEntries = [
+  (id: SearchProviderId.zlibrary, title: 'Z-Library', group: '通用书库'),
+  (id: SearchProviderId.libgen, title: 'LibGen', group: '通用书库'),
+  (id: SearchProviderId.haodoo, title: '好读网', group: '通用书库'),
+  (id: SearchProviderId.kgbook, title: '苦瓜书盘', group: '通用书库'),
+  (id: SearchProviderId.welib, title: 'WeLib', group: '通用书库'),
+  (id: SearchProviderId.yabook, title: '雅书', group: '通用书库'),
+  (id: SearchProviderId.copymanga, title: 'CopyManga 轻小说', group: '轻小说'),
+  (id: SearchProviderId.sfacg, title: 'SF轻小说', group: '轻小说'),
+  (id: SearchProviderId.novelia, title: '轻小说机翻机器人', group: '轻小说'),
+  (id: SearchProviderId.linovelib, title: '哔哩轻小说', group: '轻小说'),
+  (id: SearchProviderId.ixdzs8, title: '爱下电子书', group: '网文'),
+  (id: SearchProviderId.xbiqugeInfo, title: '新笔趣阁', group: '网文'),
+  (id: SearchProviderId.d8zw, title: '第八中文网', group: '网文'),
+  (id: SearchProviderId.fsshu, title: '笔趣屋', group: '网文'),
+  (id: SearchProviderId.quanben, title: '全本小说网', group: '网文'),
+];
+
+/// Zero-scroll level-1 Settings page showing only enabled source cards.
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
@@ -177,7 +196,6 @@ class SettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
-  bool _editingProviders = false;
   final Set<SearchProviderId> _probingSources = {};
 
   Future<void> _openMirrorTestPage({MirrorService? initialService}) async {
@@ -230,6 +248,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         case SearchProviderId.welib:
           await manager.probeService(MirrorService.welib);
           if (mounted) ref.invalidate(serviceInstancesProvider(MirrorService.welib));
+          break;
+        case SearchProviderId.copymanga:
+        case SearchProviderId.novelia:
+        case SearchProviderId.sfacg:
+        case SearchProviderId.linovelib:
+        case SearchProviderId.xbiqugeInfo:
+        case SearchProviderId.d8zw:
+        case SearchProviderId.fsshu:
+        case SearchProviderId.quanben:
+          await manager.probeDirectSite(id.name);
           break;
       }
       if (mounted) {
@@ -295,25 +323,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final enabledIds = ref.watch(searchProviderToggles).valueOrNull ??
         SearchManager.defaultEnabledProviders;
 
-    final sources = [
-      (SearchProviderId.zlibrary, 'Z-Library'),
-      (SearchProviderId.libgen, 'LibGen'),
-      (SearchProviderId.haodoo, '好读网'),
-      (SearchProviderId.kgbook, '苦瓜书盘'),
-      (SearchProviderId.ixdzs8, '爱下电子书'),
-      (SearchProviderId.welib, 'WeLib'),
-      (SearchProviderId.yabook, '雅书'),
-    ];
+    final enabledSources = _allSourceEntries
+        .where((e) => enabledIds.contains(e.id))
+        .toList(growable: false);
 
-    Widget buildCard((SearchProviderId, String) item) {
+    Widget buildCard(({SearchProviderId id, String title, String group}) item) {
       return _SourceSquareCard(
-        providerId: item.$1,
-        title: item.$2,
-        enabled: enabledIds.contains(item.$1),
-        editing: _editingProviders,
-        probing: _probingSources.contains(item.$1),
+        providerId: item.id,
+        title: item.title,
+        enabled: true,
+        editing: false,
+        probing: _probingSources.contains(item.id),
         onTapCard: () {
-          switch (item.$1) {
+          switch (item.id) {
             case SearchProviderId.zlibrary:
               _openMirrorTestPage(initialService: MirrorService.zlibrary);
               break;
@@ -327,15 +349,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             case SearchProviderId.kgbook:
             case SearchProviderId.ixdzs8:
             case SearchProviderId.yabook:
+            case SearchProviderId.copymanga:
+            case SearchProviderId.novelia:
+            case SearchProviderId.sfacg:
+            case SearchProviderId.linovelib:
+            case SearchProviderId.xbiqugeInfo:
+            case SearchProviderId.d8zw:
+            case SearchProviderId.fsshu:
+            case SearchProviderId.quanben:
               _openMirrorTestPage();
               break;
           }
         },
-        onProbe: () => _probeSource(item.$1),
-        onToggle: (on) => _toggleSource(item.$1, on, enabledIds),
+        onProbe: () => _probeSource(item.id),
+        onToggle: (on) => _toggleSource(item.id, on, enabledIds),
         onOpenZlibAccount:
-            item.$1 == SearchProviderId.zlibrary ? _openZlibAccount : null,
+            item.id == SearchProviderId.zlibrary ? _openZlibAccount : null,
       );
+    }
+
+    final gridRows = <Widget>[];
+    for (var i = 0; i < enabledSources.length; i += 2) {
+      if (i > 0) gridRows.add(const SizedBox(height: 8));
+      final left = enabledSources[i];
+      final right =
+          i + 1 < enabledSources.length ? enabledSources[i + 1] : null;
+      gridRows.add(Row(
+        children: [
+          Expanded(child: buildCard(left)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: right != null ? buildCard(right) : const SizedBox.shrink(),
+          ),
+        ],
+      ));
     }
 
     return Column(
@@ -364,31 +411,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
               ),
-              const SizedBox(width: 2),
-              if (_editingProviders)
-                FilledButton.tonalIcon(
-                  key: const Key('edit-providers-button'),
-                  onPressed: () => setState(() => _editingProviders = false),
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(l10n.done),
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  ),
-                )
-              else
-                TextButton.icon(
-                  key: const Key('edit-providers-button'),
-                  onPressed: () => setState(() => _editingProviders = true),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text(l10n.edit),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  ),
-                ),
             ],
           ),
         ),
@@ -400,43 +422,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               children: [
                 Column(
                   key: const Key('source-cards-grid'),
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: buildCard(sources[0])),
-                        const SizedBox(width: 8),
-                        Expanded(child: buildCard(sources[1])),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(child: buildCard(sources[2])),
-                        const SizedBox(width: 8),
-                        Expanded(child: buildCard(sources[3])),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(child: buildCard(sources[4])),
-                        const SizedBox(width: 8),
-                        Expanded(child: buildCard(sources[5])),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(child: buildCard(sources[6])),
-                        const SizedBox(width: 8),
-                        const Expanded(child: SizedBox.shrink()),
-                      ],
-                    ),
-                  ],
+                  children: gridRows,
                 ),
                 const SizedBox(height: 12),
                 _SettingsGroupCard(
                   children: [
+                    ListTile(
+                      key: const Key('settings-nav-sources'),
+                      leading: Icon(
+                        Icons.tune_rounded,
+                        color: einkMode ? Colors.black : scheme.primary,
+                      ),
+                      title: const Text(
+                        '书源管理',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        '已启用 ${enabledSources.length} / ${_allSourceEntries.length} 个书源',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SourceManagementPage(),
+                          ),
+                        );
+                        if (!mounted) return;
+                        // ignore: unused_result
+                        ref.refresh(searchProviderToggles);
+                      },
+                    ),
                     FutureBuilder<dynamic>(
                       future:
                           MyLibraryDb.instance.getPreference('bookStorageDirectory'),
@@ -544,7 +563,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       future: PackageInfo.fromPlatform(),
                       builder: (context, snapshot) {
                         final ver = snapshot.hasData
-                            ? 'v${snapshot.data!.version}+${snapshot.data!.buildNumber}'
+                            ? 'v${snapshot.data!.version}'
                             : l10n.exportLogs;
                         return ListTile(
                           key: const Key('settings-nav-about'),
@@ -630,6 +649,14 @@ class _SourceSquareCard extends ConsumerWidget {
       SearchProviderId.kgbook => manager.isProbingDirect('kgbook'),
       SearchProviderId.ixdzs8 => manager.isProbingDirect('ixdzs8'),
       SearchProviderId.yabook => manager.isProbingDirect('yabook'),
+      SearchProviderId.copymanga => manager.isProbingDirect('copymanga'),
+      SearchProviderId.novelia => manager.isProbingDirect('novelia'),
+      SearchProviderId.sfacg => manager.isProbingDirect('sfacg'),
+      SearchProviderId.linovelib => manager.isProbingDirect('linovelib'),
+      SearchProviderId.xbiqugeInfo => manager.isProbingDirect('xbiqugeInfo'),
+      SearchProviderId.d8zw => manager.isProbingDirect('d8zw'),
+      SearchProviderId.fsshu => manager.isProbingDirect('fsshu'),
+      SearchProviderId.quanben => manager.isProbingDirect('quanben'),
     };
     final effectiveProbing = probing || managerProbing;
 
@@ -655,10 +682,9 @@ class _SourceSquareCard extends ConsumerWidget {
     }
 
     final isZlib = providerId == SearchProviderId.zlibrary;
-    final isDirect = providerId == SearchProviderId.haodoo ||
-        providerId == SearchProviderId.kgbook ||
-        providerId == SearchProviderId.ixdzs8 ||
-        providerId == SearchProviderId.yabook;
+    final isDirect = providerId != SearchProviderId.zlibrary &&
+        providerId != SearchProviderId.libgen &&
+        providerId != SearchProviderId.welib;
 
     Widget footer;
     if (isZlib) {
@@ -724,13 +750,7 @@ class _SourceSquareCard extends ConsumerWidget {
         ),
       );
     } else if (isDirect) {
-      final host = switch (providerId) {
-        SearchProviderId.haodoo => manager.effectiveDirectSiteHost('haodoo'),
-        SearchProviderId.kgbook => manager.effectiveDirectSiteHost('kgbook'),
-        SearchProviderId.ixdzs8 => manager.effectiveDirectSiteHost('ixdzs8'),
-        SearchProviderId.yabook => manager.effectiveDirectSiteHost('yabook'),
-        _ => summary.host ?? '',
-      };
+      final host = manager.effectiveDirectSiteHost(providerId.name);
       footer = Row(
         children: [
           Expanded(
@@ -1279,6 +1299,79 @@ class _LanguageSelectorWidget extends ConsumerWidget {
             .savePreference('locale', val?.languageCode ?? '')
             .catchError((_) => 0);
       },
+    );
+  }
+}
+
+/// Dedicated source-toggle management page grouped by catalog type.
+class SourceManagementPage extends ConsumerWidget {
+  const SourceManagementPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final enabledIds = ref.watch(searchProviderToggles).valueOrNull ??
+        SearchManager.defaultEnabledProviders;
+    final groups = <String, List<({SearchProviderId id, String title, String group})>>{};
+    for (final entry in _allSourceEntries) {
+      groups.putIfAbsent(entry.group, () => []).add(entry);
+    }
+
+    Future<void> toggle(SearchProviderId id, bool enabled) async {
+      if (!enabled && enabledIds.length == 1) {
+        showSnackBar(context: context, message: l10n.atLeastOneSource);
+        return;
+      }
+      await SearchManager().setProviderEnabled(id, enabled);
+      // ignore: unused_result
+      ref.refresh(searchProviderToggles);
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('书源管理'),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const InstancesPage()),
+              );
+            },
+            icon: const Icon(Icons.dns_outlined, size: 18),
+            label: Text(l10n.mirrorNodesButton),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+            child: Text(
+              '开启的书源会展示在设置页顶部并参与搜索；关闭后不再查询，也不占用延迟卡片。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          for (final entry in groups.entries) ...[
+            _SettingsSectionLabel(entry.key),
+            _SettingsGroupCard(
+              children: [
+                for (final src in entry.value)
+                  SwitchListTile(
+                    key: Key('source-manage-switch-${src.id.name}'),
+                    title: Text(
+                      src.title,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    value: enabledIds.contains(src.id),
+                    onChanged: (val) => toggle(src.id, val),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

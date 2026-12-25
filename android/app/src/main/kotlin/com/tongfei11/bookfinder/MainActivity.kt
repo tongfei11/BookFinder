@@ -1,4 +1,4 @@
-package io.github.tongfei11.bookfinder
+package com.tongfei11.bookfinder
 
 import android.app.Activity
 import android.app.ActivityManager

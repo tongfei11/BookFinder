@@ -42,6 +42,7 @@ class SearchResultRanker {
     List<BookData> books, {
     String queryText = '',
     bool convertToSimplified = false,
+    Set<String> preferredSources = const {},
   }) {
     final result = <BookData>[];
     final md5Index = <String, int>{};
@@ -85,7 +86,7 @@ class SearchResultRanker {
     }
 
     final normQuery = normalizeForMatch(queryText);
-    if (normQuery.isEmpty || result.length <= 1) {
+    if ((normQuery.isEmpty && preferredSources.isEmpty) || result.length <= 1) {
       return result;
     }
 
@@ -94,7 +95,8 @@ class SearchResultRanker {
         (
           index: i,
           book: result[i],
-          score: relevanceScore(result[i], normQuery),
+          score: relevanceScore(result[i], normQuery) +
+              (preferredSources.contains(result[i].source) ? 400 : 0),
         ),
     ];
     indexed.sort((a, b) {

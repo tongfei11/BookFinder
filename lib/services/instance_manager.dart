@@ -150,6 +150,14 @@ class InstanceManager {
     'kgbook': 'https://kgbook.com',
     'ixdzs8': 'https://ixdzs8.com',
     'yabook': 'https://yabook.blog',
+    'copymanga': 'https://api.copy202601.com',
+    'novelia': 'https://n.novelia.cc',
+    'sfacg': 'https://book.sfacg.com',
+    'linovelib': 'https://www.linovelib.com',
+    'xbiqugeInfo': 'https://www.xbiquge.info',
+    'd8zw': 'https://www.d8zw.com',
+    'fsshu': 'https://www.fsshu.com',
+    'quanben': 'https://www.quanben.io',
   };
 
   static const String _autoModeKey = 'instance_auto_mode';

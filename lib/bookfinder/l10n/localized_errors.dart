@@ -149,14 +149,9 @@ class LocalizedErrors {
     if (!l10n.localeName.startsWith('zh')) return key;
     return const {
           'All': '全部',
-          'Any Books': '所有书籍',
-          'Unknown Books': '未分类书籍',
-          'Fiction Books': '小说文学',
-          'Non-fiction Books': '非虚构 / 社科',
-          'Comic Books': '漫画 / 绘本',
-          'Magazine': '杂志期刊',
-          'Standards Document': '标准规范',
-          'Journal Article': '学术论文',
+          'Light Novel': '轻小说',
+          'Web Novel': '网文',
+          'Published Books': '出版图书',
         }[key] ??
         key;
   }

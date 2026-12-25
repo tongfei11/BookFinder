@@ -64,5 +64,31 @@ void main() {
       final result = SearchResultRanker.dedupeAndRank(books);
       expect(result.length, 2);
     });
+
+    test('boosts preferredSources when content type targets light/web novels',
+        () {
+      final books = [
+        BookData(
+          title: '某轻小说',
+          author: 'A',
+          link: 'https://z/1',
+          md5: '1',
+          source: 'Z-Library',
+        ),
+        BookData(
+          title: '某轻小说',
+          author: 'B',
+          link: 'https://c/2',
+          md5: '2',
+          source: 'CopyManga 轻小说',
+        ),
+      ];
+      final ranked = SearchResultRanker.dedupeAndRank(
+        books,
+        queryText: '某轻小说',
+        preferredSources: {'CopyManga 轻小说'},
+      );
+      expect(ranked.first.source, 'CopyManga 轻小说');
+    });
   });
 }
