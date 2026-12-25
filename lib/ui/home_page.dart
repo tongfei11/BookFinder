@@ -23,9 +23,7 @@ class HomePage extends ConsumerWidget {
         ref.watch(selectedSortState) != 'Most Relevant' ||
         ref.watch(selectedFileTypeState) != 'All' ||
         ref.watch(selectedLanguageState) != 'All' ||
-        ref.watch(selectedYearState) != 'All' ||
-        ref.watch(searchAuthorProvider).isNotEmpty ||
-        ref.watch(searchPublisherProvider).isNotEmpty;
+        ref.watch(searchAuthorProvider).isNotEmpty;
 
     final barBg = einkMode ? Colors.white : scheme.surfaceContainerHigh;
     final barBorder = einkMode

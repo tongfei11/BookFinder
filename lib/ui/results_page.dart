@@ -375,14 +375,11 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     ref.read(app_state.selectedSortState.notifier).state = 'Most Relevant';
     ref.read(app_state.selectedFileTypeState.notifier).state = 'All';
     ref.read(app_state.selectedLanguageState.notifier).state = 'All';
-    ref.read(app_state.selectedYearState.notifier).state = 'All';
     ref.read(app_state.searchAuthorProvider.notifier).state = '';
-    ref.read(app_state.searchPublisherProvider.notifier).state = '';
     MyLibraryDb.instance.savePreference('filterType', 'All');
     MyLibraryDb.instance.savePreference('filterSort', 'Most Relevant');
     MyLibraryDb.instance.savePreference('filterFileType', 'All');
     MyLibraryDb.instance.savePreference('filterLanguage', 'All');
-    MyLibraryDb.instance.savePreference('filterYear', 'All');
     final key = _page1Key;
     _resetSearchResults();
     ref.invalidate(app_state.searchStreamProvider(key));
@@ -394,16 +391,12 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     final s = ref.watch(app_state.selectedSortState);
     final ft = ref.watch(app_state.selectedFileTypeState);
     final lang = ref.watch(app_state.selectedLanguageState);
-    final y = ref.watch(app_state.selectedYearState);
     final author = ref.watch(app_state.searchAuthorProvider);
-    final pub = ref.watch(app_state.searchPublisherProvider);
     if (t != 'All') parts.add(LocalizedErrors.filterType(l10n, t));
     if (ft != 'All') parts.add(ft);
     if (lang != 'All') parts.add(LocalizedErrors.filterLanguage(l10n, lang));
-    if (y != 'All') parts.add(LocalizedErrors.filterAllOrValue(l10n, y));
     if (s != 'Most Relevant') parts.add(LocalizedErrors.filterSort(l10n, s));
     if (author.isNotEmpty) parts.add('${l10n.author}: $author');
-    if (pub.isNotEmpty) parts.add('${l10n.publisher}: $pub');
     return parts.join(' · ');
   }
 

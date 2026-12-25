@@ -20,17 +20,14 @@ import 'package:openlib/state/state.dart'
         languageValues,
         reduceAnimationsProvider,
         searchAuthorProvider,
-        searchPublisherProvider,
         searchQueryProvider,
         selectedFileTypeState,
         selectedLanguageState,
         selectedSortState,
         selectedTypeState,
-        selectedYearState,
         sortValues,
         syncTraditionalSimplifiedProvider,
-        typeValues,
-        yearValues;
+        typeValues;
 import 'package:openlib/ui/components/snack_bar_widget.dart';
 import 'package:openlib/ui/results_page.dart';
 
@@ -126,14 +123,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     ref.read(selectedSortState.notifier).state = 'Most Relevant';
     ref.read(selectedFileTypeState.notifier).state = 'All';
     ref.read(selectedLanguageState.notifier).state = 'All';
-    ref.read(selectedYearState.notifier).state = 'All';
     ref.read(searchAuthorProvider.notifier).state = '';
-    ref.read(searchPublisherProvider.notifier).state = '';
     MyLibraryDb.instance.savePreference('filterType', 'All');
     MyLibraryDb.instance.savePreference('filterSort', 'Most Relevant');
     MyLibraryDb.instance.savePreference('filterFileType', 'All');
     MyLibraryDb.instance.savePreference('filterLanguage', 'All');
-    MyLibraryDb.instance.savePreference('filterYear', 'All');
   }
 
   Future<void> _openFiltersSheet() async {
@@ -151,9 +145,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (ref.watch(selectedSortState) != 'Most Relevant') count++;
     if (ref.watch(selectedFileTypeState) != 'All') count++;
     if (ref.watch(selectedLanguageState) != 'All') count++;
-    if (ref.watch(selectedYearState) != 'All') count++;
     if (ref.watch(searchAuthorProvider).isNotEmpty) count++;
-    if (ref.watch(searchPublisherProvider).isNotEmpty) count++;
     return count;
   }
 
@@ -403,21 +395,17 @@ class _SearchFiltersSheet extends ConsumerStatefulWidget {
 
 class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
   late final TextEditingController _authorController;
-  late final TextEditingController _publisherController;
 
   @override
   void initState() {
     super.initState();
     _authorController =
         TextEditingController(text: ref.read(searchAuthorProvider));
-    _publisherController =
-        TextEditingController(text: ref.read(searchPublisherProvider));
   }
 
   @override
   void dispose() {
     _authorController.dispose();
-    _publisherController.dispose();
     super.dispose();
   }
 
@@ -503,22 +491,6 @@ class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
       ),
       _dropdown(
         context: context,
-        label: l10n.filterYearLabel,
-        value: ref.watch(selectedYearState),
-        items: [
-          for (final value in yearValues)
-            DropdownMenuItem(
-              value: value,
-              child: Text(LocalizedErrors.filterAllOrValue(l10n, value)),
-            ),
-        ],
-        onChanged: (val) {
-          ref.read(selectedYearState.notifier).state = val ?? 'All';
-          MyLibraryDb.instance.savePreference('filterYear', val ?? 'All');
-        },
-      ),
-      _dropdown(
-        context: context,
         label: l10n.filterSortLabel,
         value: ref.watch(selectedSortState),
         items: [
@@ -557,7 +529,6 @@ class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
                   TextButton(
                     onPressed: () {
                       _authorController.clear();
-                      _publisherController.clear();
                       widget.onReset();
                     },
                     child: Text(l10n.clearFilters),
@@ -608,17 +579,6 @@ class _SearchFiltersSheetState extends ConsumerState<_SearchFiltersSheet> {
                 ),
                 onChanged: (value) => ref
                     .read(searchAuthorProvider.notifier)
-                    .state = value.trim(),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _publisherController,
-                decoration: InputDecoration(
-                  labelText: l10n.publisher,
-                  isDense: true,
-                ),
-                onChanged: (value) => ref
-                    .read(searchPublisherProvider.notifier)
                     .state = value.trim(),
               ),
             ],
