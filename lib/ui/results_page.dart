@@ -598,8 +598,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
           label = '$baseName · ${l10n.providerStatusSearching}';
           break;
         case ProviderSearchPhase.completed:
-          final displayCount = localCount > 0 ? localCount : status.resultCount;
-          label = '$baseName · $displayCount';
+          label = '$baseName · $localCount';
           break;
         case ProviderSearchPhase.challengeRequired:
           label = '$baseName · ${l10n.providerStatusChallenge}';

@@ -60,8 +60,12 @@ class SearchResultRanker {
           normAuthor != 'unknown' &&
           normAuthor != '佚名';
       final fmt = extractFormatHint(book.info);
-      final sigKey =
-          (normTitle.isNotEmpty && hasAuthor) ? '$normTitle|$normAuthor|$fmt' : '';
+      final srcKey = (book.source ?? '').trim().toLowerCase();
+      // Only collapse title+author duplicates within the same source so
+      // switching to another source tab never hides its own result.
+      final sigKey = (normTitle.isNotEmpty && hasAuthor)
+          ? '$srcKey|$normTitle|$normAuthor|$fmt'
+          : '';
 
       int? existingIdx;
       if (md5Key.isNotEmpty && md5Index.containsKey(md5Key)) {
