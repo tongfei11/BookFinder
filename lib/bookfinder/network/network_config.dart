@@ -11,6 +11,8 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
+import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/preference_store.dart';
 
 /// DNS over HTTPS preset endpoints.
@@ -138,6 +140,10 @@ class NetworkConfig {
     );
   }
 
+  /// Serializes non-sensitive network settings for SQLite preferences.
+  ///
+  /// [proxyPassword] is intentionally excluded and stored separately via
+  /// [SecureStorageBackend] (Android Keystore on Android).
   Map<String, dynamic> toJson() => {
         'preferIpv4': preferIpv4,
         'dohPreset': dohPreset.key,
@@ -146,10 +152,12 @@ class NetworkConfig {
         'proxyHost': proxyHost,
         'proxyPort': proxyPort,
         'proxyUsername': proxyUsername,
-        'proxyPassword': proxyPassword,
       };
 
-  static NetworkConfig fromJson(Map<String, dynamic> json) {
+  static NetworkConfig fromJson(
+    Map<String, dynamic> json, {
+    String? proxyPassword,
+  }) {
     final portRaw = json['proxyPort'];
     final port = portRaw is int
         ? portRaw
@@ -162,7 +170,7 @@ class NetworkConfig {
       proxyHost: json['proxyHost']?.toString() ?? '',
       proxyPort: port.clamp(1, 65535),
       proxyUsername: json['proxyUsername']?.toString() ?? '',
-      proxyPassword: json['proxyPassword']?.toString() ?? '',
+      proxyPassword: proxyPassword ?? '',
     );
   }
 
@@ -312,6 +320,12 @@ class NetworkConfigService {
   NetworkConfigService._internal();
 
   static const String storageKey = 'bookfinder_network_config';
+  static const String proxyPasswordSecureKey = 'network_proxy_password_v1';
+
+  final SecureStorageBackend _defaultSecureStore =
+      AndroidPlatformBridge.isAndroidSupported
+          ? const AndroidKeystoreBackend()
+          : MemorySecureStorageBackend();
 
   NetworkConfig _config = const NetworkConfig();
   final ValueNotifier<NetworkConfig> notifier =
@@ -321,16 +335,37 @@ class NetworkConfigService {
 
   NetworkConfig get config => _config;
 
-  Future<NetworkConfig> load({PreferenceStore? store}) async {
+  Future<NetworkConfig> load({
+    PreferenceStore? store,
+    SecureStorageBackend? secureStore,
+  }) async {
     final s = store ?? DbPreferenceStore();
+    final sec = secureStore ?? _defaultSecureStore;
     try {
       final raw = await s.read(storageKey);
       if (raw is String && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          _config = NetworkConfig.fromJson(decoded);
+          var password = await sec.read(proxyPasswordSecureKey) ?? '';
+          final hasLegacyPasswordField = decoded.containsKey('proxyPassword');
+          final legacyPassword = decoded['proxyPassword']?.toString() ?? '';
+
+          if (password.isEmpty && legacyPassword.isNotEmpty) {
+            password = legacyPassword;
+            await sec.write(proxyPasswordSecureKey, legacyPassword);
+          }
+
+          _config = NetworkConfig.fromJson(
+            decoded,
+            proxyPassword: password,
+          );
           notifier.value = _config;
           _reconfigureAttachedDios();
+
+          // Scrub any legacy plaintext proxyPassword from SQLite preferences.
+          if (hasLegacyPasswordField) {
+            await s.write(storageKey, jsonEncode(_config.toJson()));
+          }
         }
       }
     } catch (_) {
@@ -339,13 +374,23 @@ class NetworkConfigService {
     return _config;
   }
 
-  Future<void> save(NetworkConfig next, {PreferenceStore? store}) async {
+  Future<void> save(
+    NetworkConfig next, {
+    PreferenceStore? store,
+    SecureStorageBackend? secureStore,
+  }) async {
     _config = next;
     dohResolver.clearCache();
     notifier.value = next;
     _reconfigureAttachedDios();
     final s = store ?? DbPreferenceStore();
+    final sec = secureStore ?? _defaultSecureStore;
     await s.write(storageKey, jsonEncode(next.toJson()));
+    if (next.proxyPassword.isNotEmpty) {
+      await sec.write(proxyPasswordSecureKey, next.proxyPassword);
+    } else {
+      await sec.delete(proxyPasswordSecureKey);
+    }
   }
 
   /// Applies current proxy, IPv4-first, and DoH behavior to [dio] and

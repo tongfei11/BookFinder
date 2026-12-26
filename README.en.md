@@ -38,6 +38,8 @@ This is not an official Z-Library or catalog app. It does not host books or dist
 - **Persistent Download Queue & Hidden History Manifest**:
   - Active downloads (including chaptered books with persistent chapter disk cache) automatically restore and resume after crashes or in-place upgrades.
   - Maintains a hidden `.bookfinder_history.json` in the chosen storage folder (both filesystem and Android SAF) so history and chapter sync state survive re-installs.
+- **Secure Credentials & Quota Handling**:
+  - Z-Library session credentials and custom proxy passwords are encrypted via Android Keystore (never stored in plaintext SQLite preferences or logs, and cookies are never attached to CDN downloads).
 - **Dual-Display & MD3 Expressive Motion**:
   - **Color mode**: Material 3 Expressive capsule search bars, shared-element `Hero` cover & title transitions into detail screens, smooth list/tab transitions, and Android predictive back gestures.
   - **E-Ink mode**: High-contrast monochrome palette, zero motion & zero indeterminate progress animations, compact result cards, collapsed source chips, and horizontal/vertical swipe + hardware-key paging.

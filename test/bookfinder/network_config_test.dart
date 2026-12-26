@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/preference_store.dart';
@@ -35,7 +36,8 @@ void main() {
       expect(socks.findProxyDirective, 'SOCKS5 192.168.1.2:1080');
     });
 
-    test('serializes and restores config cleanly', () {
+    test('serializes non-sensitive fields and omits proxyPassword from JSON',
+        () {
       const original = NetworkConfig(
         preferIpv4: true,
         dohPreset: DohPreset.custom,
@@ -46,28 +48,97 @@ void main() {
         proxyUsername: 'u',
         proxyPassword: 'p',
       );
-      final roundTrip = NetworkConfig.fromJson(original.toJson());
+      final json = original.toJson();
+      expect(json.containsKey('proxyPassword'), isFalse);
+
+      final roundTrip = NetworkConfig.fromJson(json, proxyPassword: 'p');
       expect(roundTrip, equals(original));
       expect(roundTrip.hasDoh, isTrue);
       expect(roundTrip.effectiveDohUrl, 'https://dns.example.com/dns-query');
     });
 
-    test('saves and loads via NetworkConfigService with MemoryPreferenceStore',
+    test(
+        'stores proxyPassword in SecureStorageBackend instead of PreferenceStore',
         () async {
       final store = MemoryPreferenceStore();
+      final secureStore = MemorySecureStorageBackend();
       const next = NetworkConfig(
         preferIpv4: true,
         dohPreset: DohPreset.alidns,
+        proxyType: NetworkProxyType.http,
+        proxyHost: '127.0.0.1',
+        proxyPort: 7890,
+        proxyUsername: 'alice',
+        proxyPassword: 'super-secret-password',
       );
-      await NetworkConfigService.instance.save(next, store: store);
-      final loaded = await NetworkConfigService.instance.load(store: store);
+      await NetworkConfigService.instance.save(
+        next,
+        store: store,
+        secureStore: secureStore,
+      );
+
+      final rawPref = await store.read(NetworkConfigService.storageKey);
+      expect(rawPref, isA<String>());
+      expect(rawPref as String, isNot(contains('super-secret-password')));
+      expect(rawPref, isNot(contains('proxyPassword')));
+      expect(
+        await secureStore.read(NetworkConfigService.proxyPasswordSecureKey),
+        'super-secret-password',
+      );
+
+      final loaded = await NetworkConfigService.instance.load(
+        store: store,
+        secureStore: secureStore,
+      );
       expect(loaded, equals(next));
 
       final dio = Dio();
       NetworkConfigService.instance.configureDio(dio);
       final adapterBefore = dio.httpClientAdapter;
-      await NetworkConfigService.instance.save(const NetworkConfig(), store: store);
+      await NetworkConfigService.instance.save(
+        const NetworkConfig(),
+        store: store,
+        secureStore: secureStore,
+      );
       expect(identical(dio.httpClientAdapter, adapterBefore), isFalse);
+      expect(
+        await secureStore.read(NetworkConfigService.proxyPasswordSecureKey),
+        isNull,
+      );
+    });
+
+    test('migrates legacy plaintext proxyPassword out of PreferenceStore',
+        () async {
+      final store = MemoryPreferenceStore();
+      final secureStore = MemorySecureStorageBackend();
+      await store.write(
+        NetworkConfigService.storageKey,
+        jsonEncode({
+          'preferIpv4': false,
+          'dohPreset': 'off',
+          'customDohUrl': '',
+          'proxyType': 'http',
+          'proxyHost': '10.0.0.2',
+          'proxyPort': 8080,
+          'proxyUsername': 'bob',
+          'proxyPassword': 'legacy-plaintext-secret',
+        }),
+      );
+
+      final loaded = await NetworkConfigService.instance.load(
+        store: store,
+        secureStore: secureStore,
+      );
+      expect(loaded.proxyPassword, 'legacy-plaintext-secret');
+      expect(
+        await secureStore.read(NetworkConfigService.proxyPasswordSecureKey),
+        'legacy-plaintext-secret',
+      );
+
+      final scrubbedPref =
+          await store.read(NetworkConfigService.storageKey) as String;
+      expect(scrubbedPref, isNot(contains('legacy-plaintext-secret')));
+      expect(scrubbedPref, isNot(contains('proxyPassword')));
     });
   });
 
