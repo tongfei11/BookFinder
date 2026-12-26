@@ -36,17 +36,21 @@ void main() {
   test('moves book files and leaves non-book files alone', () async {
     final epub = writeFile(source.path, 'book.epub');
     final pdf = writeFile(source.path, 'other.pdf');
-    writeFile(source.path, 'notes.txt');
+    final txt = writeFile(source.path, 'novel.txt');
+    writeFile(source.path, 'notes.tmp');
 
     await moveLibraryFiles(source.path, destination.path);
 
     expect(File('${destination.path}/book.epub').existsSync(), isTrue,
         reason: 'epub must arrive in the new directory');
     expect(File('${destination.path}/other.pdf').existsSync(), isTrue);
-    expect(File('${destination.path}/notes.txt').existsSync(), isFalse,
+    expect(File('${destination.path}/novel.txt').existsSync(), isTrue,
+        reason: 'txt ebooks must arrive in the new directory');
+    expect(File('${destination.path}/notes.tmp').existsSync(), isFalse,
         reason: 'non-book files are not library content');
     expect(epub.existsSync(), isFalse, reason: 'source must be emptied');
     expect(pdf.existsSync(), isFalse);
+    expect(txt.existsSync(), isFalse);
   });
 
   test('does not overwrite an existing file at the destination', () async {

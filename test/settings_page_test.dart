@@ -159,21 +159,21 @@ void main() {
   });
 
   testWidgets(
-      'edit mode reveals per-card switches and top-right Nodes opens InstancesPage',
+      'sources sub-page shows source switches and top-right Speed Test opens InstancesPage',
       (tester) async {
     await pumpPage(tester);
 
-    expect(find.byKey(const Key('provider-switch-zlibrary')), findsNothing);
     expect(find.byKey(const Key('probe-source-zlibrary')), findsOneWidget);
+    expect(find.byKey(const Key('mirror-update-button')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('edit-providers-button')));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byKey(const Key('provider-switch-zlibrary')), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('settings-nav-sources')));
+    await tester.tap(find.byKey(const Key('settings-nav-sources')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceManagementPage), findsOneWidget);
+    expect(find.byType(Switch), findsWidgets);
 
-    await tester.tap(find.byKey(const Key('edit-providers-button')));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byKey(const Key('provider-switch-zlibrary')), findsNothing);
+    Navigator.of(tester.element(find.byType(SourceManagementPage))).pop();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('mirror-test-button')));
     await tester.pump(const Duration(milliseconds: 100));
@@ -260,7 +260,7 @@ void main() {
 
     final result = await manager.probeDirectSite('haodoo');
     expect(result.reachable, isTrue);
-    expect(probed, [InstanceManager.directSiteUrls['haodoo']]);
+    expect(probed, manager.effectiveDirectSiteUrls('haodoo'));
     expect(manager.directProbeResultFor('haodoo'), isNotNull);
     expect(manager.directProbeResultFor('kgbook'), isNull);
   });

@@ -124,9 +124,16 @@ void main() {
 
     test('no unused runtime assets or SVG illustrations are bundled', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, isNot(contains('- assets/icons/')));
       expect(pubspec, isNot(contains('- pubspec.yaml')));
-      expect(pubspec, isNot(contains('- assets/')));
+      final assetEntries = RegExp(r'^\s*-\s+(assets/\S*)', multiLine: true)
+          .allMatches(pubspec)
+          .map((m) => m.group(1)!)
+          .toList();
+      expect(
+        assetEntries,
+        everyElement(equals('assets/icons/sources/')),
+        reason: 'only compact source favicon assets may be bundled',
+      );
       for (final entity in Directory('assets').listSync(recursive: true)) {
         if (entity is! File) continue;
         expect(entity.path.endsWith('.svg'), isFalse,

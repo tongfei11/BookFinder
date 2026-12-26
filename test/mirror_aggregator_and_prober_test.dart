@@ -491,8 +491,8 @@ ${rows.toString()}
 
       await first.probeService(MirrorService.zlibrary);
       expect(probeLog, ['m1', 'm3', 'm2']);
-      // Start + 3 progressive mirror callbacks + finish = 5 notifications.
-      expect(revisions.length, 5);
+      // Start + finish = 2 batched notifications (prevents per-mirror UI flicker).
+      expect(revisions.length, 2);
       expect(
         await first.lastWorkingHosts(MirrorService.zlibrary),
         [
