@@ -709,10 +709,10 @@ abstract class AppLocalizations {
   /// **'Get pre-release versions'**
   String get getPreReleaseVersions;
 
-  /// Settings tile title
+  /// About page tile title to check GitHub releases for app updates
   ///
   /// In en, this message translates to:
-  /// **'Check for Updates'**
+  /// **'Check for updates'**
   String get checkForUpdates;
 
   /// Snackbar after successful backup export
@@ -2184,6 +2184,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide cover thumbnails in lists only (book details always show covers)'**
   String get einkHideCoversSubtitle;
+
+  /// Settings switch title enabling <1.5 GB RAM and weak-CPU optimizations
+  ///
+  /// In en, this message translates to:
+  /// **'Low-Spec Performance Mode'**
+  String get lowSpecModeTitle;
+
+  /// Settings switch subtitle explaining low-spec performance mode
+  ///
+  /// In en, this message translates to:
+  /// **'Cap image cache to 10 MB, limit search concurrency, skip startup mirror probing, and disable background WebView'**
+  String get lowSpecModeSubtitle;
+
+  /// Helper note showing ultra-low-RAM automatic rule
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled automatically for devices under 1.5 GB RAM'**
+  String get lowSpecModeAutoRam;
+
+  /// Section title for switching between Lite and Full UI versions
+  ///
+  /// In en, this message translates to:
+  /// **'Interface Version'**
+  String get uiVersionTitle;
+
+  /// Button label for native E-Ink Lite version
+  ///
+  /// In en, this message translates to:
+  /// **'Lite'**
+  String get uiVersionLite;
+
+  /// Button label for full Flutter UI version
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get uiVersionFull;
+
+  /// Onboarding button label switching to native E-Ink Lite mode
+  ///
+  /// In en, this message translates to:
+  /// **'Lite Mode (E-Ink / Low-RAM)'**
+  String get uiVersionLiteOption;
+
+  /// About page tile subtitle for checking updates
+  ///
+  /// In en, this message translates to:
+  /// **'Check GitHub Releases for a newer version'**
+  String get checkForUpdatesSubtitle;
+
+  /// Status text shown while checking for app updates
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates...'**
+  String get checkingForUpdates;
+
+  /// Snackbar message when no newer release is available
+  ///
+  /// In en, this message translates to:
+  /// **'You are already on the latest version ({version})'**
+  String upToDateMessage(String version);
+
+  /// Dialog title when a newer GitHub release is found
+  ///
+  /// In en, this message translates to:
+  /// **'New version available: {version}'**
+  String newVersionAvailable(String version);
+
+  /// Error message shown when update check fails
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to check for updates: {error}'**
+  String updateCheckFailed(String error);
+
+  /// Dialog action button opening the GitHub release download URL
+  ///
+  /// In en, this message translates to:
+  /// **'Open Download Page'**
+  String get downloadUpdate;
 
   /// Pagination footer text in E-Ink results view
   ///

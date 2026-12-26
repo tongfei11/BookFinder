@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
+import 'package:openlib/bookfinder/update/app_update_service.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/logger.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
@@ -19,6 +20,7 @@ class AboutPage extends StatefulWidget {
 
 class _AboutPageState extends State<AboutPage> {
   String _version = '';
+  bool _checkingUpdate = false;
 
   @override
   void initState() {
@@ -29,7 +31,9 @@ class _AboutPageState extends State<AboutPage> {
   Future<void> _loadVersion() async {
     try {
       final info = await PackageInfo.fromPlatform();
-      final version = info.version;
+      final rawBuild = int.tryParse(info.buildNumber) ?? 0;
+      final build = rawBuild >= 1000 ? rawBuild % 1000 : rawBuild;
+      final version = build > 0 ? '${info.version}+$build' : info.version;
       if (!mounted) return;
       setState(() {
         _version = version;
@@ -39,6 +43,60 @@ class _AboutPageState extends State<AboutPage> {
       setState(() {
         _version = AppLocalizations.of(context).unknown;
       });
+    }
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final res = await AppUpdateService.checkForUpdate();
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      if (!res.hasUpdate) {
+        showSnackBar(
+          context: context,
+          message: l10n.upToDateMessage(res.currentVersion),
+        );
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l10n.newVersionAvailable(res.latestVersion)),
+          content: SingleChildScrollView(
+            child: Text(
+              res.releaseNotes.isNotEmpty
+                  ? res.releaseNotes
+                  : '${res.currentVersion} → ${res.latestVersion}',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await AndroidPlatformBridge.openUrl(
+                  res.releaseUrl,
+                );
+              },
+              child: Text(l10n.downloadUpdate),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      showSnackBar(
+        context: context,
+        message: l10n.updateCheckFailed('$e'),
+      );
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
     }
   }
 
@@ -88,6 +146,29 @@ class _AboutPageState extends State<AboutPage> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
+                ListTile(
+                  leading: Icon(Icons.system_update_outlined,
+                      color: scheme.primary),
+                  title: Text(
+                    l10n.checkForUpdates,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    _checkingUpdate
+                        ? l10n.checkingForUpdates
+                        : l10n.checkForUpdatesSubtitle,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  trailing: _checkingUpdate
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right),
+                  onTap: _checkingUpdate ? null : _checkForUpdates,
+                ),
+                Divider(height: 1, color: scheme.outlineVariant),
                 ListTile(
                   leading: Icon(Icons.bug_report_outlined, color: scheme.primary),
                   title: Text(

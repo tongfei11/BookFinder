@@ -10,6 +10,11 @@ import 'package:flutter/services.dart';
 /// default unless the user explicitly overrides the preference.
 const int kLowRamThresholdBytes = 6 * 1024 * 1024 * 1024;
 
+/// 1.5 GiB threshold: devices with less than 1.5 GiB RAM (e.g. 512 MB / 1 GB
+/// E-Ink readers like KPW3 on Android 8.1) enable low-spec performance mode
+/// automatically unless the user explicitly overrides it.
+const int kUltraLowRamThresholdBytes = 1536 * 1024 * 1024;
+
 /// Decides whether UI animations should be suppressed automatically.
 bool shouldAutoReduceAnimations({
   required int? totalRamBytes,
@@ -18,6 +23,16 @@ bool shouldAutoReduceAnimations({
   if (userOverride != null) return userOverride;
   if (totalRamBytes == null || totalRamBytes <= 0) return false;
   return totalRamBytes < kLowRamThresholdBytes;
+}
+
+/// Decides whether ultra-low-RAM / weak-CPU optimizations should be enabled.
+bool shouldAutoEnableLowSpecMode({
+  required int? totalRamBytes,
+  bool? userOverride,
+}) {
+  if (userOverride != null) return userOverride;
+  if (totalRamBytes == null || totalRamBytes <= 0) return false;
+  return totalRamBytes < kUltraLowRamThresholdBytes;
 }
 
 /// Metadata for a book file living under an Android SAF document tree.
@@ -59,6 +74,17 @@ class AndroidPlatformBridge {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Switches the Android app into the pure-native E-Ink LiteActivity.
+  static Future<bool> openLiteMode() async {
+    if (!isAndroidSupported) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openLiteMode');
+      return ok ?? false;
+    } catch (_) {
+      return false;
     }
   }
 

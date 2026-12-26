@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/account/zlib_login_page.dart';
+import 'package:openlib/bookfinder/display/display_settings.dart';
 import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/network/network_settings_page.dart';
@@ -31,6 +32,7 @@ import 'package:openlib/state/state.dart'
         einkModeProvider,
         instanceManagerProvider,
         localeOverrideProvider,
+        lowSpecModeProvider,
         mirrorStatusRevisionProvider,
         libraryBooksProvider,
         myLibraryProvider,
@@ -1141,12 +1143,16 @@ class DisplaySettingsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeModeProvider);
     final einkMode = ref.watch(einkModeProvider);
+    final lowSpecMode = ref.watch(lowSpecModeProvider);
     final einkHideCovers = ref.watch(einkHideCoversProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
     final totalRamBytes = ref.watch(deviceTotalRamBytesProvider);
     final isLowRamDevice = totalRamBytes != null &&
         totalRamBytes > 0 &&
         totalRamBytes < kLowRamThresholdBytes;
+    final isUltraLowRamDevice = totalRamBytes != null &&
+        totalRamBytes > 0 &&
+        totalRamBytes < kUltraLowRamThresholdBytes;
     final dataBase = MyLibraryDb.instance;
 
     return Scaffold(
@@ -1232,6 +1238,41 @@ class DisplaySettingsPage extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (Platform.isAndroid)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.uiVersionTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              key: const Key('settings-ui-version-lite'),
+                              onPressed: () {
+                                AndroidPlatformBridge.openLiteMode();
+                              },
+                              child: Text(l10n.uiVersionLite),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              key: const Key('settings-ui-version-full'),
+                              onPressed: () {},
+                              child: Text(l10n.uiVersionFull),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               SwitchListTile(
                 title: Text(
                   l10n.einkModeTitle,
@@ -1244,16 +1285,17 @@ class DisplaySettingsPage extends ConsumerWidget {
                 value: einkMode,
                 onChanged: (val) {
                   ref.read(einkModeProvider.notifier).state = val;
-                  DownloadManager().einkThrottleEnabled = val;
+                  DownloadManager().einkThrottleEnabled = val || lowSpecMode;
                   dataBase.savePreference('einkMode', val ? 1 : 0);
                   if (val) {
                     ref.read(reduceAnimationsProvider.notifier).state = true;
                     dataBase.savePreference('reduceAnimations', 1);
                   } else {
-                    final restored = shouldAutoReduceAnimations(
-                      totalRamBytes: totalRamBytes,
-                      userOverride: null,
-                    );
+                    final restored = lowSpecMode ||
+                        shouldAutoReduceAnimations(
+                          totalRamBytes: totalRamBytes,
+                          userOverride: null,
+                        );
                     ref.read(reduceAnimationsProvider.notifier).state =
                         restored;
                     dataBase.savePreference(
@@ -1261,7 +1303,36 @@ class DisplaySettingsPage extends ConsumerWidget {
                   }
                 },
               ),
-              if (einkMode)
+              SwitchListTile(
+                title: Text(
+                  l10n.lowSpecModeTitle,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  isUltraLowRamDevice
+                      ? '${l10n.lowSpecModeSubtitle}\n${l10n.lowSpecModeAutoRam}'
+                      : l10n.lowSpecModeSubtitle,
+                  style: theme.textTheme.bodySmall,
+                ),
+                value: lowSpecMode,
+                onChanged: (val) {
+                  ref.read(lowSpecModeProvider.notifier).state = val;
+                  configureImageCacheForDevice(lowSpecMode: val);
+                  DownloadManager().einkThrottleEnabled = einkMode || val;
+                  dataBase.savePreference('lowSpecMode', val ? 1 : 0);
+                  if (val) {
+                    ref.read(reduceAnimationsProvider.notifier).state = true;
+                    dataBase.savePreference('reduceAnimations', 1);
+                    ref.read(einkHideCoversProvider.notifier).state = true;
+                    dataBase.savePreference('einkHideCovers', 1);
+                    ref.read(backgroundVerificationProvider.notifier).state =
+                        false;
+                    WebviewChallengeSolver.headlessEnabled = false;
+                    dataBase.savePreference('backgroundVerification', 0);
+                  }
+                },
+              ),
+              if (einkMode || lowSpecMode)
                 SwitchListTile(
                   title: Text(
                     l10n.einkHideCoversTitle,
@@ -1276,8 +1347,8 @@ class DisplaySettingsPage extends ConsumerWidget {
                     ref.read(einkHideCoversProvider.notifier).state = val;
                     dataBase.savePreference('einkHideCovers', val ? 1 : 0);
                   },
-                )
-              else
+                ),
+              if (!einkMode)
                 SwitchListTile(
                   title: Text(
                     l10n.reduceAnimationsTitle,

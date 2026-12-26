@@ -253,7 +253,7 @@ ThemeData einkTheme = ThemeData(
   canvasColor: Colors.white,
   splashFactory: NoSplash.splashFactory,
   splashColor: Colors.transparent,
-  highlightColor: Colors.transparent,
+  highlightColor: Colors.black12,
   hoverColor: Colors.transparent,
   colorScheme: const ColorScheme.light(
     primary: Colors.black,
@@ -521,7 +521,9 @@ ThemeData applyReducedMotion(ThemeData base) {
   return base.copyWith(
     splashFactory: NoSplash.splashFactory,
     splashColor: Colors.transparent,
-    highlightColor: Colors.transparent,
+    highlightColor: base.brightness == Brightness.dark
+        ? Colors.white12
+        : Colors.black12,
     hoverColor: Colors.transparent,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {

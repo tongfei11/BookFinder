@@ -13,6 +13,7 @@ import 'package:openlib/state/state.dart'
         checkIdExists,
         einkHideCoversProvider,
         einkModeProvider,
+        lowSpecModeProvider,
         reduceAnimationsProvider,
         resultCoverProvider;
 import 'package:openlib/ui/components/md3_transitions.dart';
@@ -76,8 +77,10 @@ class BookInfoCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final einkMode = ref.watch(einkModeProvider);
-    final noMotion = einkMode || ref.watch(reduceAnimationsProvider);
-    final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
+    final lowSpecMode = ref.watch(lowSpecModeProvider);
+    final flatRender = einkMode || lowSpecMode;
+    final noMotion = flatRender || ref.watch(reduceAnimationsProvider);
+    final hideCovers = flatRender && ref.watch(einkHideCoversProvider);
     final String? fileType = getFileType(info);
     final String? language = getLanguage(info);
 
@@ -94,33 +97,44 @@ class BookInfoCard extends ConsumerWidget {
     final primaryTextColor = einkMode ? Colors.black : scheme.onSurface;
     final secondaryTextColor =
         einkMode ? Colors.black : scheme.onSurfaceVariant;
-    final coverRadius = BorderRadius.circular(einkMode ? 4 : 10);
+    final coverRadius =
+        flatRender ? BorderRadius.zero : BorderRadius.circular(10);
 
     final coverWidth = einkMode ? 62.0 : 92.0;
     final coverHeight = einkMode ? 88.0 : 140.0;
+    final decodeScale = lowSpecMode ? 1 : 2;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onClick,
-        onLongPress: onLongPress,
-        child: SizedBox(
-          width: double.infinity,
-          height: hideCovers ? null : coverHeight,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              if (!hideCovers)
-                Stack(
-                  children: [
-                    maybeBookHero(
-                      tag: heroKey != null ? bookCoverHeroTag(heroKey!) : null,
-                      noMotion: noMotion,
-                      child: CachedNetworkImage(
-                        height: coverHeight,
-                        width: coverWidth,
-                        imageUrl: coverUrl ?? "",
+    return RepaintBoundary(
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: flatRender ? Clip.none : Clip.antiAlias,
+        child: InkWell(
+          onTap: onClick,
+          onLongPress: onLongPress,
+          child: SizedBox(
+            width: double.infinity,
+            height: hideCovers ? null : coverHeight,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                if (!hideCovers)
+                  Stack(
+                    children: [
+                      maybeBookHero(
+                        tag: heroKey != null ? bookCoverHeroTag(heroKey!) : null,
+                        noMotion: noMotion,
+                        child: CachedNetworkImage(
+                          height: coverHeight,
+                          width: coverWidth,
+                          memCacheWidth: (coverWidth * decodeScale).round(),
+                          memCacheHeight: (coverHeight * decodeScale).round(),
+                          fadeInDuration: noMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          fadeOutDuration: noMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          imageUrl: coverUrl ?? "",
                         httpHeaders: _coverHeaders(coverUrl),
                         imageBuilder: (context, imageProvider) => Container(
                           decoration: BoxDecoration(
@@ -397,6 +411,7 @@ class BookInfoCard extends ConsumerWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

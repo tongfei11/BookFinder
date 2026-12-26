@@ -1172,6 +1172,54 @@ class AppLocalizationsEs extends AppLocalizations {
       'Ocultar miniaturas solo en listas (los detalles siempre muestran la portada)';
 
   @override
+  String get lowSpecModeTitle => 'Low-Spec Performance Mode';
+
+  @override
+  String get lowSpecModeSubtitle =>
+      'Cap image cache to 10 MB, limit search concurrency, skip startup mirror probing, and disable background WebView';
+
+  @override
+  String get lowSpecModeAutoRam =>
+      'Enabled automatically for devices under 1.5 GB RAM';
+
+  @override
+  String get uiVersionTitle => 'Interface Version';
+
+  @override
+  String get uiVersionLite => 'Lite';
+
+  @override
+  String get uiVersionFull => 'Full';
+
+  @override
+  String get uiVersionLiteOption => 'Lite Mode (E-Ink / Low-RAM)';
+
+  @override
+  String get checkForUpdatesSubtitle =>
+      'Check GitHub Releases for a newer version';
+
+  @override
+  String get checkingForUpdates => 'Checking for updates...';
+
+  @override
+  String upToDateMessage(String version) {
+    return 'You are already on the latest version ($version)';
+  }
+
+  @override
+  String newVersionAvailable(String version) {
+    return 'New version available: $version';
+  }
+
+  @override
+  String updateCheckFailed(String error) {
+    return 'Failed to check for updates: $error';
+  }
+
+  @override
+  String get downloadUpdate => 'Open Download Page';
+
+  @override
   String einkPageIndicator(int current, int total) {
     return 'Página $current / $total';
   }

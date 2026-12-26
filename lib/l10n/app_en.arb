@@ -1561,6 +1561,77 @@
   "@einkHideCoversSubtitle": {
     "description": "Settings switch subtitle for E-Ink cover hiding"
   },
+  "lowSpecModeTitle": "Low-Spec Performance Mode",
+  "@lowSpecModeTitle": {
+    "description": "Settings switch title enabling <1.5 GB RAM and weak-CPU optimizations"
+  },
+  "lowSpecModeSubtitle": "Cap image cache to 10 MB, limit search concurrency, skip startup mirror probing, and disable background WebView",
+  "@lowSpecModeSubtitle": {
+    "description": "Settings switch subtitle explaining low-spec performance mode"
+  },
+  "lowSpecModeAutoRam": "Enabled automatically for devices under 1.5 GB RAM",
+  "@lowSpecModeAutoRam": {
+    "description": "Helper note showing ultra-low-RAM automatic rule"
+  },
+  "uiVersionTitle": "Interface Version",
+  "@uiVersionTitle": {
+    "description": "Section title for switching between Lite and Full UI versions"
+  },
+  "uiVersionLite": "Lite",
+  "@uiVersionLite": {
+    "description": "Button label for native E-Ink Lite version"
+  },
+  "uiVersionFull": "Full",
+  "@uiVersionFull": {
+    "description": "Button label for full Flutter UI version"
+  },
+  "uiVersionLiteOption": "Lite Mode (E-Ink / Low-RAM)",
+  "@uiVersionLiteOption": {
+    "description": "Onboarding button label switching to native E-Ink Lite mode"
+  },
+  "checkForUpdates": "Check for updates",
+  "@checkForUpdates": {
+    "description": "About page tile title to check GitHub releases for app updates"
+  },
+  "checkForUpdatesSubtitle": "Check GitHub Releases for a newer version",
+  "@checkForUpdatesSubtitle": {
+    "description": "About page tile subtitle for checking updates"
+  },
+  "checkingForUpdates": "Checking for updates...",
+  "@checkingForUpdates": {
+    "description": "Status text shown while checking for app updates"
+  },
+  "upToDateMessage": "You are already on the latest version ({version})",
+  "@upToDateMessage": {
+    "description": "Snackbar message when no newer release is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "newVersionAvailable": "New version available: {version}",
+  "@newVersionAvailable": {
+    "description": "Dialog title when a newer GitHub release is found",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckFailed": "Failed to check for updates: {error}",
+  "@updateCheckFailed": {
+    "description": "Error message shown when update check fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadUpdate": "Open Download Page",
+  "@downloadUpdate": {
+    "description": "Dialog action button opening the GitHub release download URL"
+  },
   "einkPageIndicator": "Page {current} / {total}",
   "@einkPageIndicator": {
     "description": "Pagination footer text in E-Ink results view",

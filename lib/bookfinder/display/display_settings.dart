@@ -35,3 +35,21 @@ class NoTransitionsBuilder extends PageTransitionsBuilder {
     return child;
   }
 }
+
+/// Configures Flutter's global decoded image cache budget based on device tier.
+/// On <1.5 GiB RAM devices, keeping the default 100 MB / 1000-entry cache
+/// rapidly triggers LMK / ZRAM thrashing.
+void configureImageCacheForDevice({required bool lowSpecMode}) {
+  final cache = PaintingBinding.instance.imageCache;
+  if (lowSpecMode) {
+    cache.maximumSize = 20;
+    cache.maximumSizeBytes = 10 * 1024 * 1024; // 10 MiB
+    if (cache.currentSizeBytes > cache.maximumSizeBytes ||
+        cache.currentSize > cache.maximumSize) {
+      cache.clear();
+    }
+  } else {
+    cache.maximumSize = 1000;
+    cache.maximumSizeBytes = 100 * 1024 * 1024; // 100 MiB (Flutter default)
+  }
+}

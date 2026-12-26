@@ -99,6 +99,18 @@ class MainActivity : FlutterActivity() {
                         result.success(Build.VERSION.SDK_INT)
                     }
 
+                    "openLiteMode" -> {
+                        LiteModePrefs.setUiMode(this, LiteModePrefs.MODE_LITE)
+                        LiteModePrefs.setLiteOnboardingDone(this, true)
+                        val intent = Intent(this, LiteActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                        }
+                        startActivity(intent)
+                        overridePendingTransition(0, 0)
+                        finish()
+                        result.success(true)
+                    }
+
                     "openUrl" -> {
                         val rawUrl = call.argument<String>("url")
                         val uri = if (!rawUrl.isNullOrBlank()) runCatching { Uri.parse(rawUrl) }.getOrNull() else null

@@ -9,7 +9,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/display/display_settings.dart';
 import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
+import 'package:openlib/bookfinder/lite/lite_bridge.dart';
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/l10n/app_localizations.dart';
@@ -33,6 +35,7 @@ import 'package:openlib/state/state.dart'
         einkModeProvider,
         installedReadersProvider,
         localeOverrideProvider,
+        lowSpecModeProvider,
         mirrorStatusRevisionProvider,
         reduceAnimationsProvider,
         selectedFileTypeState,
@@ -55,6 +58,13 @@ import 'package:openlib/ui/rankings_page.dart';
 import 'package:openlib/ui/settings_page.dart';
 import 'package:openlib/ui/themes.dart';
 
+/// Headless Dart entrypoint used by native Android [LiteActivity] on
+/// <1.5 GiB RAM / SwiftShader E-Ink devices so no FlutterView is attached.
+@pragma('vm:entry-point')
+Future<void> liteMain() async {
+  await runLiteBridge();
+}
+
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -74,12 +84,23 @@ void main(List<String> args) async {
       ? false
       : true;
 
-  const bool syncTraditionalSimplified = true;
-
   final totalRamBytes = await AndroidPlatformBridge.getTotalRamBytes();
   final einkPrefRaw =
       await dataBase.getPreference('einkMode').catchError((e) => null);
   final bool einkMode = einkPrefRaw == 1 || einkPrefRaw == true;
+
+  final lowSpecPrefRaw =
+      await dataBase.getPreference('lowSpecMode').catchError((e) => null);
+  final bool? lowSpecOverride = lowSpecPrefRaw == null
+      ? null
+      : (lowSpecPrefRaw == 1 || lowSpecPrefRaw == true);
+  final bool lowSpecMode = shouldAutoEnableLowSpecMode(
+    totalRamBytes: totalRamBytes,
+    userOverride: lowSpecOverride,
+  );
+  configureImageCacheForDevice(lowSpecMode: lowSpecMode);
+
+  final bool syncTraditionalSimplified = !lowSpecMode;
 
   final reduceAnimPrefRaw =
       await dataBase.getPreference('reduceAnimations').catchError((e) => null);
@@ -87,6 +108,7 @@ void main(List<String> args) async {
       ? null
       : (reduceAnimPrefRaw == 1 || reduceAnimPrefRaw == true);
   final bool reduceAnimations = einkMode ||
+      lowSpecMode ||
       shouldAutoReduceAnimations(
         totalRamBytes: totalRamBytes,
         userOverride: reduceOverride,
@@ -94,17 +116,20 @@ void main(List<String> args) async {
 
   final hideCoversRaw =
       await dataBase.getPreference('einkHideCovers').catchError((e) => null);
-  final bool einkHideCovers = hideCoversRaw == 1 || hideCoversRaw == true;
+  final bool einkHideCovers = hideCoversRaw == null
+      ? lowSpecMode
+      : (hideCoversRaw == 1 || hideCoversRaw == true);
 
-  DownloadManager().einkThrottleEnabled = einkMode;
+  DownloadManager().einkThrottleEnabled = einkMode || lowSpecMode;
 
-  // Stored as 0 = off; anything else (or missing) = headless on.
-  bool backgroundVerification = await dataBase
-              .getPreference('backgroundVerification')
-              .catchError((e) => null) ==
-          0
-      ? false
-      : true;
+  // Stored as 0 = off; 1 = on; missing defaults to OFF on ultra-low-RAM
+  // devices (Chromium HeadlessWebView eats 150-250 MB) and ON otherwise.
+  final bgVerifyRaw = await dataBase
+      .getPreference('backgroundVerification')
+      .catchError((e) => null);
+  bool backgroundVerification = bgVerifyRaw == null
+      ? !lowSpecMode
+      : (bgVerifyRaw != 0 && bgVerifyRaw != false);
   WebviewChallengeSolver.headlessEnabled = backgroundVerification;
 
   String browserUserAgent = await dataBase.getBrowserOptions('userAgent');
@@ -189,6 +214,7 @@ void main(List<String> args) async {
             .overrideWith((ref) => syncTraditionalSimplified),
         deviceTotalRamBytesProvider.overrideWith((ref) => totalRamBytes),
         einkModeProvider.overrideWith((ref) => einkMode),
+        lowSpecModeProvider.overrideWith((ref) => lowSpecMode),
         reduceAnimationsProvider.overrideWith((ref) => reduceAnimations),
         einkHideCoversProvider.overrideWith((ref) => einkHideCovers),
       ],
@@ -237,14 +263,15 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final einkMode = ref.watch(einkModeProvider);
+    final lowSpecMode = ref.watch(lowSpecModeProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
-    final effectiveReduceMotion = einkMode || reduceAnimations;
+    final effectiveReduceMotion = einkMode || lowSpecMode || reduceAnimations;
     final activeLight = einkMode
         ? einkTheme
-        : (reduceAnimations ? applyReducedMotion(lightTheme) : lightTheme);
+        : (effectiveReduceMotion ? applyReducedMotion(lightTheme) : lightTheme);
     final activeDark = einkMode
         ? einkTheme
-        : (reduceAnimations ? applyReducedMotion(darkTheme) : darkTheme);
+        : (effectiveReduceMotion ? applyReducedMotion(darkTheme) : darkTheme);
     final effectiveThemeMode =
         einkMode ? ThemeMode.light : ref.watch(themeModeProvider);
 
@@ -320,6 +347,14 @@ class _MainScreenState extends ConsumerState<MainScreen>
   }
 
   @override
+  void didHaveMemoryPressure() {
+    super.didHaveMemoryPressure();
+    final cache = PaintingBinding.instance.imageCache;
+    cache.clear();
+    cache.clearLiveImages();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Android suspends the process soon after the user leaves the app,
     // which cuts sockets mid-download ("Connection closed while
@@ -344,6 +379,10 @@ class _MainScreenState extends ConsumerState<MainScreen>
   }
 
   Future<void> _refreshMirrorsOnStartup() async {
+    // On <1.5 GiB / weak-CPU devices, skip eager startup mirror probing so
+    // the single-core CPU stays free for user input; mirrors load lazily on
+    // first search or manual refresh.
+    if (ref.read(lowSpecModeProvider)) return;
     // Small delay to let the UI settle first.
     await Future.delayed(const Duration(seconds: 1));
     if (!mounted) return;
@@ -427,8 +466,10 @@ class _MainScreenState extends ConsumerState<MainScreen>
   Widget build(BuildContext context) {
     final selectedIndex =
         ref.watch(selectedIndexProvider).clamp(0, _widgetOptions.length - 1);
-    final noMotion =
-        ref.watch(einkModeProvider) || ref.watch(reduceAnimationsProvider);
+    final lowSpecMode = ref.watch(lowSpecModeProvider);
+    final noMotion = ref.watch(einkModeProvider) ||
+        lowSpecMode ||
+        ref.watch(reduceAnimationsProvider);
     _visitedTabs.add(selectedIndex);
     return Scaffold(
       body: SafeArea(

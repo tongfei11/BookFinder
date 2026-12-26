@@ -58,6 +58,43 @@ void main() {
     );
   });
 
+  test('shouldAutoEnableLowSpecMode checks 1.5 GiB boundary and manual override',
+      () {
+    const oneMiB = 1024 * 1024;
+    expect(shouldAutoEnableLowSpecMode(totalRamBytes: 512 * oneMiB), isTrue);
+    expect(shouldAutoEnableLowSpecMode(totalRamBytes: 1024 * oneMiB), isTrue);
+    expect(shouldAutoEnableLowSpecMode(totalRamBytes: 1536 * oneMiB), isFalse);
+    expect(shouldAutoEnableLowSpecMode(totalRamBytes: 2048 * oneMiB), isFalse);
+    expect(shouldAutoEnableLowSpecMode(totalRamBytes: null), isFalse);
+
+    expect(
+      shouldAutoEnableLowSpecMode(
+          totalRamBytes: 512 * oneMiB, userOverride: false),
+      isFalse,
+    );
+    expect(
+      shouldAutoEnableLowSpecMode(
+          totalRamBytes: 4096 * oneMiB, userOverride: true),
+      isTrue,
+    );
+  });
+
+  testWidgets('configureImageCacheForDevice caps cache in lowSpecMode',
+      (tester) async {
+    configureImageCacheForDevice(lowSpecMode: true);
+    expect(PaintingBinding.instance.imageCache.maximumSize, 20);
+    expect(
+      PaintingBinding.instance.imageCache.maximumSizeBytes,
+      10 * 1024 * 1024,
+    );
+    configureImageCacheForDevice(lowSpecMode: false);
+    expect(PaintingBinding.instance.imageCache.maximumSize, 1000);
+    expect(
+      PaintingBinding.instance.imageCache.maximumSizeBytes,
+      100 * 1024 * 1024,
+    );
+  });
+
   test('einkTheme is pure black & white with zero splash or page transitions',
       () {
     expect(einkTheme.scaffoldBackgroundColor, Colors.white);

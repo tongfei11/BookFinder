@@ -80,12 +80,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('E-Ink theme adds top monochrome border without ripples',
+  testWidgets('E-Ink theme uses lightweight static bar without ripples',
       (tester) async {
-    await pumpBar(tester, [], theme: einkTheme);
-    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(navBar.animationDuration, Duration.zero);
-    expect(find.byType(DecoratedBox), findsWidgets);
+    final selected = <int>[];
+    await pumpBar(tester, selected, theme: einkTheme);
+    expect(find.byType(NavigationBar), findsNothing);
+    final inkWells = tester.widgetList<InkWell>(find.byType(InkWell)).toList();
+    expect(inkWells.length, 3);
+    for (final w in inkWells) {
+      expect(w.splashFactory, NoSplash.splashFactory);
+    }
+    await tester.tap(find.text('Rankings'));
+    await tester.pump();
+    expect(selected, [1]);
     expect(tester.takeException(), isNull);
   });
 }

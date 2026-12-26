@@ -579,31 +579,35 @@ Future<List<TrendingBookData>> fetchTrendingForLanguage(
       ]);
 
   final primary = await (isChinese ? fetchDomestic() : fetchOverseas());
-  var merged = _interleaveAndDedupe(primary);
+  final primaryMerged = _interleaveAndDedupe(primary);
 
-  if (merged.isEmpty) {
-    final fallback = await (isChinese ? fetchOverseas() : fetchDomestic());
-    merged = _interleaveAndDedupe(fallback);
-  }
-
-  if (merged.isNotEmpty) {
+  if (primaryMerged.isNotEmpty) {
     if (store != null) {
       try {
-        await store.write(cacheKey, _encodeTrendingCache(merged));
+        await store.write(cacheKey, _encodeTrendingCache(primaryMerged));
       } catch (_) {
         // Best-effort cache write must never break trending display.
       }
     }
-    return merged;
+    return primaryMerged;
   }
 
+  // Primary region feed failed/empty: prefer same-language cache BEFORE falling
+  // back to the opposite region so Chinese users don't get English books on a
+  // brief Wi-Fi hiccup (and never pollute the Chinese cache with English books).
   if (store != null) {
     try {
       final cached = _decodeTrendingCache(await store.read(cacheKey));
       if (cached.isNotEmpty) return cached;
     } catch (_) {
-      // Ignore cache read failures and report unavailable below.
+      // Fall through to opposite-region fallback below.
     }
+  }
+
+  final fallback = await (isChinese ? fetchOverseas() : fetchDomestic());
+  final fallbackMerged = _interleaveAndDedupe(fallback);
+  if (fallbackMerged.isNotEmpty) {
+    return fallbackMerged;
   }
 
   throw Exception('No trending recommendations available');

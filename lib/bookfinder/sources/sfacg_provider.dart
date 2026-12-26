@@ -217,9 +217,19 @@ class SfacgProvider implements SearchProvider {
       throw Exception('HTTP ${resp.statusCode}');
     }
     final doc = html_parser.parse(resp.data!);
-    final body =
-        doc.querySelector('#ChapterBody, div.yuedu.Content_Frame');
-    if (body == null) throw Exception('未匹配到章节正文');
+    final body = doc.querySelector(
+      '#ChapterBody, .ChapterBody, div.yuedu.Content_Frame, .yuedu_content',
+    );
+    if (body == null) {
+      final rawHtml = resp.data!;
+      if (rawHtml.contains('vip') ||
+          rawHtml.contains('VIP') ||
+          rawHtml.contains('订阅') ||
+          rawHtml.contains('购买')) {
+        throw Exception('该章节为 SF 轻小说 VIP 收费章节，无法免费抓取');
+      }
+      throw Exception('未匹配到章节正文');
+    }
     final lines = body
         .querySelectorAll('p')
         .map((p) => p.text.trim())

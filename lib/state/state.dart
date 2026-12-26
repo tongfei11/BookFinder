@@ -190,6 +190,7 @@ final syncTraditionalSimplifiedProvider = StateProvider<bool>((ref) => true);
 
 // E-Ink & Display adaptation state
 final einkModeProvider = StateProvider<bool>((ref) => false);
+final lowSpecModeProvider = StateProvider<bool>((ref) => false);
 final reduceAnimationsProvider = StateProvider<bool>((ref) => false);
 final einkHideCoversProvider = StateProvider<bool>((ref) => false);
 final deviceTotalRamBytesProvider = StateProvider<int?>((ref) => null);
@@ -469,6 +470,7 @@ final searchStreamProvider = StreamProvider.family
   }
 
   final manager = ref.watch(searchManagerProvider);
+  final lowSpecMode = ref.watch(lowSpecModeProvider);
   final query = SearchQuery(
     text: key.query,
     content: ref.watch(getTypeValue),
@@ -481,7 +483,11 @@ final searchStreamProvider = StreamProvider.family
     filtersEnabled: ref.watch(enableFiltersState),
     page: key.page,
     source: key.source,
-    syncTraditionalSimplified: ref.watch(syncTraditionalSimplifiedProvider),
+    syncTraditionalSimplified:
+        lowSpecMode ? false : ref.watch(syncTraditionalSimplifiedProvider),
+    maxConcurrency: lowSpecMode ? 2 : null,
+    emitThrottle:
+        lowSpecMode ? const Duration(milliseconds: 450) : Duration.zero,
   );
 
   final enabledCount = (await manager.enabledProviders()).length;

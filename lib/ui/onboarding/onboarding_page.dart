@@ -538,6 +538,19 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 ],
               ),
             ),
+            if (Platform.isAndroid) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('onboarding-mode-lite'),
+                onPressed: () async {
+                  await MyLibraryDb.instance
+                      .savePreference('onboardingCompleted', 1);
+                  await AndroidPlatformBridge.openLiteMode();
+                },
+                icon: const Icon(Icons.bolt_outlined),
+                label: Text(l10n.uiVersionLiteOption),
+              ),
+            ],
             if (!einkMode) ...[
               const SizedBox(height: 28),
               Text(

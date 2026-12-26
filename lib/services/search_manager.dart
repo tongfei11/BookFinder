@@ -114,6 +114,14 @@ class SearchQuery {
   /// WebView fallback during search.
   final bool allowVisibleFallback;
 
+  /// Optional upper bound on concurrent provider requests (e.g. 2 on
+  /// single-core / <1.5 GiB RAM devices). Null means unlimited fan-out.
+  final int? maxConcurrency;
+
+  /// Optional throttle interval coalescing intermediate stream updates to
+  /// reduce main-thread deduplication and UI redraws on weak CPUs.
+  final Duration emitThrottle;
+
   const SearchQuery({
     required this.text,
     this.content = '',
@@ -128,6 +136,8 @@ class SearchQuery {
     this.source,
     this.syncTraditionalSimplified = true,
     this.allowVisibleFallback = true,
+    this.maxConcurrency,
+    this.emitThrottle = Duration.zero,
   });
 
   SearchQuery copyWith({
@@ -136,6 +146,8 @@ class SearchQuery {
     SearchProviderId? source,
     bool? syncTraditionalSimplified,
     bool? allowVisibleFallback,
+    int? maxConcurrency,
+    Duration? emitThrottle,
   }) {
     return SearchQuery(
       text: text ?? this.text,
@@ -153,6 +165,8 @@ class SearchQuery {
           syncTraditionalSimplified ?? this.syncTraditionalSimplified,
       allowVisibleFallback:
           allowVisibleFallback ?? this.allowVisibleFallback,
+      maxConcurrency: maxConcurrency ?? this.maxConcurrency,
+      emitThrottle: emitThrottle ?? this.emitThrottle,
     );
   }
 
@@ -2799,7 +2813,10 @@ class SearchManager {
       final resultSources = <String>{};
       String? usedAlternateQuery;
 
-      void emit({bool isComplete = false}) {
+      Timer? throttleTimer;
+      bool pendingEmit = false;
+
+      void emitNow({bool isComplete = false}) {
         if (controller.isClosed) return;
         final deduped = _dedupe(
           rawBooks,
@@ -2820,7 +2837,30 @@ class SearchManager {
         ));
       }
 
-      emit(isComplete: false);
+      void emit({bool isComplete = false}) {
+        if (controller.isClosed) return;
+        if (isComplete || query.emitThrottle <= Duration.zero) {
+          throttleTimer?.cancel();
+          throttleTimer = null;
+          pendingEmit = false;
+          emitNow(isComplete: isComplete);
+          return;
+        }
+        if (throttleTimer != null) {
+          pendingEmit = true;
+          return;
+        }
+        emitNow(isComplete: false);
+        throttleTimer = Timer(query.emitThrottle, () {
+          throttleTimer = null;
+          if (pendingEmit && !controller.isClosed) {
+            pendingEmit = false;
+            emitNow(isComplete: false);
+          }
+        });
+      }
+
+      emitNow(isComplete: false);
 
       Object? explicitError;
       final providerQuery =
@@ -2968,7 +3008,24 @@ class SearchManager {
         }
       }
 
-      await Future.wait([for (final p in active) runProvider(p)]);
+      final maxConc = query.maxConcurrency;
+      if (maxConc != null && maxConc > 0 && active.length > maxConc) {
+        var nextIndex = 0;
+        Future<void> worker() async {
+          while (nextIndex < active.length) {
+            final provider = active[nextIndex++];
+            await runProvider(provider);
+            // Yield briefly so touch events can be processed on single-core CPUs.
+            await Future<void>.delayed(Duration.zero);
+          }
+        }
+
+        await Future.wait([for (var i = 0; i < maxConc; i++) worker()]);
+      } else {
+        await Future.wait([for (final p in active) runProvider(p)]);
+      }
+      throttleTimer?.cancel();
+      throttleTimer = null;
 
       if (query.source != null && explicitError != null) {
         if (!controller.isClosed) {

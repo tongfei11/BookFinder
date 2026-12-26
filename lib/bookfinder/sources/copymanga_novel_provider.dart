@@ -162,46 +162,82 @@ class CopyMangaNovelProvider implements SearchProvider {
     );
   }
 
-  /// Fetches all volume entries for a CopyManga light novel.
-  Future<List<ChapterRef>> fetchVolumes(String bookUrl) async {
-    final clean = bookUrl.replaceAll(RegExp(r'/+$'), '');
-    final resp = await _dio.get<dynamic>(
-      '$clean/volumes',
-      options: Options(validateStatus: (_) => true),
-    );
-    if (resp.statusCode != 200 || resp.data == null) return const [];
-    final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
-    if (decoded is! Map) return const [];
-    final list = (decoded['results'] is Map) ? decoded['results']['list'] : null;
-    if (list is! List) return const [];
-    final out = <ChapterRef>[];
-    for (final raw in list) {
-      if (raw is! Map) continue;
-      final vid = raw['id']?.toString().trim() ?? '';
-      final name = raw['name']?.toString().trim() ?? '';
-      if (vid.isEmpty) continue;
-      out.add(ChapterRef(
-        title: name.isEmpty ? '第 ${out.length + 1} 卷' : name,
-        url: '$clean/volume/$vid',
-      ));
+  List<String> _candidateUrlsFor(String rawUrl) {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null || uri.path.isEmpty) return [rawUrl];
+    final pathAndQuery = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+    final out = <String>[rawUrl];
+    for (final host in [_baseUrl, ...presetApiUrls]) {
+      final cleanHost =
+          host.endsWith('/') ? host.substring(0, host.length - 1) : host;
+      final candidate = '$cleanHost$pathAndQuery';
+      if (!out.contains(candidate)) out.add(candidate);
     }
     return out;
   }
 
+  /// Fetches all volume entries for a CopyManga light novel.
+  Future<List<ChapterRef>> fetchVolumes(String bookUrl) async {
+    final clean = bookUrl.replaceAll(RegExp(r'/+$'), '');
+    for (final candidate in _candidateUrlsFor('$clean/volumes')) {
+      try {
+        final resp = await _dio.get<dynamic>(
+          candidate,
+          options: Options(validateStatus: (_) => true),
+        );
+        if (resp.statusCode != 200 || resp.data == null) continue;
+        final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
+        if (decoded is! Map) continue;
+        final list =
+            (decoded['results'] is Map) ? decoded['results']['list'] : null;
+        if (list is! List || list.isEmpty) continue;
+        final baseBookUrl = candidate.replaceFirst(RegExp(r'/volumes$'), '');
+        final out = <ChapterRef>[];
+        for (final raw in list) {
+          if (raw is! Map) continue;
+          final vid = raw['id']?.toString().trim() ?? '';
+          final name = raw['name']?.toString().trim() ?? '';
+          if (vid.isEmpty) continue;
+          out.add(ChapterRef(
+            title: name.isEmpty ? '第 ${out.length + 1} 卷' : name,
+            url: '$baseBookUrl/volume/$vid',
+          ));
+        }
+        if (out.isNotEmpty) return out;
+      } catch (_) {
+        // Try next CopyManga API mirror.
+      }
+    }
+    return const [];
+  }
+
   /// Fetches and decodes one CopyManga volume's full TXT content.
   Future<String> fetchVolumeText(String volumeApiUrl) async {
-    final resp = await _dio.get<dynamic>(
-      volumeApiUrl,
-      options: Options(validateStatus: (_) => true),
-    );
-    if (resp.statusCode != 200 || resp.data == null) {
-      throw Exception('HTTP ${resp.statusCode}');
+    Map<dynamic, dynamic>? volume;
+    Object? lastError;
+    for (final candidate in _candidateUrlsFor(volumeApiUrl)) {
+      try {
+        final resp = await _dio.get<dynamic>(
+          candidate,
+          options: Options(validateStatus: (_) => true),
+        );
+        if (resp.statusCode != 200 || resp.data == null) {
+          lastError = Exception('HTTP ${resp.statusCode}');
+          continue;
+        }
+        final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
+        final v = (decoded is Map && decoded['results'] is Map)
+            ? decoded['results']['volume']
+            : null;
+        if (v is Map) {
+          volume = v;
+          break;
+        }
+      } catch (e) {
+        lastError = e;
+      }
     }
-    final decoded = resp.data is String ? jsonDecode(resp.data) : resp.data;
-    final volume = (decoded is Map && decoded['results'] is Map)
-        ? decoded['results']['volume']
-        : null;
-    if (volume is! Map) throw Exception('未返回卷内容');
+    if (volume == null) throw lastError ?? Exception('未返回卷内容');
     final txtAddr = volume['txt_addr']?.toString().trim() ?? '';
     if (txtAddr.isEmpty) throw Exception('该卷暂无可下载正文');
     final encoding = (volume['txt_encoding']?.toString().trim() ?? 'GB18030');

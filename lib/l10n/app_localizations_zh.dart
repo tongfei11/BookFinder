@@ -1126,6 +1126,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get einkHideCoversSubtitle => '仅在搜索结果与榜单列表中隐藏封面小图（详情页始终显示封面）';
 
   @override
+  String get lowSpecModeTitle => '低配设备性能模式';
+
+  @override
+  String get lowSpecModeSubtitle =>
+      '限制图片缓存至 10 MB、降低搜索并发、跳过启动自动测速并禁用后台 WebView';
+
+  @override
+  String get lowSpecModeAutoRam => '检测到低于 1.5 GB 运行内存，已自动启用低配性能模式';
+
+  @override
+  String get uiVersionTitle => '界面版本';
+
+  @override
+  String get uiVersionLite => '极速版';
+
+  @override
+  String get uiVersionFull => '完整版';
+
+  @override
+  String get uiVersionLiteOption => '极速版（墨水屏 / 低内存推荐）';
+
+  @override
+  String get checkForUpdatesSubtitle => '从 GitHub Releases 检查是否有新版本';
+
+  @override
+  String get checkingForUpdates => '正在检查更新…';
+
+  @override
+  String upToDateMessage(String version) {
+    return '当前已是最新版本（$version）';
+  }
+
+  @override
+  String newVersionAvailable(String version) {
+    return '发现新版本：$version';
+  }
+
+  @override
+  String updateCheckFailed(String error) {
+    return '检查更新失败：$error';
+  }
+
+  @override
+  String get downloadUpdate => '前往下载';
+
+  @override
   String einkPageIndicator(int current, int total) {
     return '第 $current / $total 页';
   }

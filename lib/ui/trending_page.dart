@@ -16,6 +16,7 @@ import 'package:openlib/state/state.dart'
         einkModeProvider,
         enableFiltersState,
         getTrendingBooks,
+        lowSpecModeProvider,
         reduceAnimationsProvider;
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/results_page.dart';
@@ -47,13 +48,16 @@ class _TrendingPageState extends ConsumerState<TrendingPage> {
     final scheme = theme.colorScheme;
     final trendingBooks = ref.watch(getTrendingBooks);
     final einkMode = ref.watch(einkModeProvider);
-    final hideCovers = einkMode && ref.watch(einkHideCoversProvider);
+    final lowSpecMode = ref.watch(lowSpecModeProvider);
+    final flatRender = einkMode || lowSpecMode;
+    final hideCovers = flatRender && ref.watch(einkHideCoversProvider);
     final reduceAnimations = ref.watch(reduceAnimationsProvider);
+    final noMotion = flatRender || reduceAnimations;
 
     return trendingBooks.when(
       skipLoadingOnRefresh: false,
       data: (data) {
-        if (einkMode) {
+        if (flatRender) {
           return LayoutBuilder(
             builder: (context, constraints) {
               const footerReserve = 62.0;
@@ -129,16 +133,26 @@ class _TrendingPageState extends ConsumerState<TrendingPage> {
                                       height: 62,
                                       decoration: BoxDecoration(
                                         color: Colors.white,
-                                        borderRadius: BorderRadius.circular(4),
+                                        borderRadius: flatRender
+                                            ? BorderRadius.zero
+                                            : BorderRadius.circular(4),
                                         border: Border.all(
                                           color: Colors.black,
                                           width: 1,
                                         ),
                                       ),
-                                      clipBehavior: Clip.antiAlias,
+                                      clipBehavior: flatRender
+                                          ? Clip.none
+                                          : Clip.antiAlias,
                                       child: coverUrl.isNotEmpty
                                           ? CachedNetworkImage(
                                               imageUrl: coverUrl,
+                                              memCacheWidth:
+                                                  lowSpecMode ? 44 : 88,
+                                              memCacheHeight:
+                                                  lowSpecMode ? 62 : 124,
+                                              fadeInDuration: Duration.zero,
+                                              fadeOutDuration: Duration.zero,
                                               httpHeaders: item.coverHeaders,
                                               fit: BoxFit.cover,
                                               placeholder: (_, __) =>
@@ -281,6 +295,14 @@ class _TrendingPageState extends ConsumerState<TrendingPage> {
                               CachedNetworkImage(
                                 height: _imageHeight,
                                 width: _imageWidth,
+                                memCacheWidth: (_imageWidth * 2).round(),
+                                memCacheHeight: (_imageHeight * 2).round(),
+                                fadeInDuration: noMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 200),
+                                fadeOutDuration: noMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 200),
                                 imageUrl: coverUrl,
                                 httpHeaders: item.coverHeaders,
                                 imageBuilder: (context, imageProvider) =>
