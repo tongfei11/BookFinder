@@ -74,6 +74,33 @@ class AppUpdateService {
     ];
   }
 
+  /// Strips common GitHub Release Markdown syntax (`#`, `**`, `` ` ``,
+  /// `[label](url)`, `- `) into clean readable plain text for update dialogs.
+  static String formatReleaseNotes(String raw) {
+    final normalized = raw.replaceAll('\r\n', '\n').trim();
+    if (normalized.isEmpty) return '';
+    final lines = <String>[];
+    for (var line in normalized.split('\n')) {
+      var s = line.trimRight();
+      // Headings: `## Title` -> `Title`
+      s = s.replaceFirst(RegExp(r'^\s{0,3}#{1,6}\s+'), '');
+      // Bullet list items: `- item` / `* item` -> `• item`
+      s = s.replaceFirst(RegExp(r'^\s*[-*+]\s+'), '• ');
+      // Links: `[label](url)` -> `label`
+      s = s.replaceAllMapped(
+        RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+        (m) => m.group(1) ?? '',
+      );
+      // Bold / italic / inline code markers
+      s = s
+          .replaceAll('**', '')
+          .replaceAll('__', '')
+          .replaceAll('`', '');
+      lines.add(s);
+    }
+    return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  }
+
   static Future<AppUpdateResult> checkForUpdate({Dio? dio}) async {
     final pkg = await PackageInfo.fromPlatform();
     final currentVer = pkg.version;
@@ -112,7 +139,7 @@ class AppUpdateService {
     }
     final htmlUrl =
         decoded['html_url']?.toString().trim() ?? releasesPageUrl;
-    final body = decoded['body']?.toString().trim() ?? '';
+    final body = formatReleaseNotes(decoded['body']?.toString() ?? '');
 
     String? apkUrl;
     final assets = decoded['assets'];
