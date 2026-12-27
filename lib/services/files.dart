@@ -1,5 +1,4 @@
 // Dart imports:
-import 'dart:async' show unawaited;
 import 'dart:convert' show latin1, utf8;
 import 'dart:io';
 
@@ -523,11 +522,16 @@ Future<bool> isFileExists(String filePath) async {
 
 Future<void> deleteFile(String filePath) async {
   if (filePath.startsWith('content://')) {
-    await AndroidPlatformBridge.deleteSafDocument(filePath);
+    if (!await AndroidPlatformBridge.deleteSafDocument(filePath)) {
+      throw FileSystemException('无法删除文件，请检查目录授权', filePath);
+    }
     return;
   }
-  if (await isFileExists(filePath) == true) {
+  try {
     await File(filePath).delete();
+  } on PathNotFoundException {
+    // A book removed outside the app may still have a library entry.
+    if (!await File(filePath).parent.exists()) rethrow;
   }
 }
 
@@ -547,31 +551,38 @@ Future<String> getFilePath(String fileName) async {
   throw "File Not Exists";
 }
 
-Future<void> deleteFileWithDbData(Ref ref, String md5, String format,
-    {String? fileName}) async {
-  try {
-    // Use provided fileName or fall back to md5.format
-    String actualFileName = fileName ?? '$md5.$format';
-    if (actualFileName.startsWith('content://')) {
-      await deleteFile(actualFileName);
-    } else {
-      final bookStorageDirectory =
-          await dataBase.getPreference('bookStorageDirectory');
-      await deleteFile('$bookStorageDirectory/$actualFileName');
+/// Returns whether the history manifest was refreshed after deletion.
+Future<bool> deleteLibraryBook(String id, String format, {String? fileName}) async {
+  final name = fileName == null || fileName.isEmpty ? '$id.$format' : fileName;
+  if (name.startsWith('content://')) {
+    await deleteFile(name);
+  } else {
+    if (name.contains('/') || name.contains(r'\') || name == '..') {
+      throw const FileSystemException('无效的书籍文件名');
     }
-    await dataBase.delete(md5);
-    await dataBase.deleteBookState(actualFileName);
-    unawaited(exportLibraryHistoryManifest());
-    // ignore: unused_result
-    ref.refresh(myLibraryProvider);
-    // ignore: unused_result
-    ref.refresh(libraryBooksProvider);
-    // ignore: unused_result
-    ref.refresh(libraryTagsProvider);
-  } catch (e) {
-    // print(e);
-    rethrow;
+    final directory =
+        (await dataBase.getPreference('bookStorageDirectory'))?.toString() ?? '';
+    if (directory.isEmpty || directory.startsWith('content://') ||
+        !await Directory(directory).exists()) {
+      throw const FileSystemException('书籍目录不可用，请检查目录授权');
+    }
+    await deleteFile('$directory/$name');
   }
+  await dataBase.delete(id);
+  await dataBase.deleteBookState(name);
+  return exportLibraryHistoryManifest(db: dataBase);
+}
+
+Future<bool> deleteFileWithDbData(Ref ref, String md5, String format,
+    {String? fileName}) async {
+  final synced = await deleteLibraryBook(md5, format, fileName: fileName);
+  // ignore: unused_result
+  ref.refresh(myLibraryProvider);
+  // ignore: unused_result
+  ref.refresh(libraryBooksProvider);
+  // ignore: unused_result
+  ref.refresh(libraryTagsProvider);
+  return synced;
 }
 
 // Syncs the library database with actual files on disk

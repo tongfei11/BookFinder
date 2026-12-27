@@ -784,9 +784,14 @@ final getBookByIdProvider =
 });
 
 final deleteFileFromMyLib =
-    FutureProvider.family<void, FileName>((ref, fileName) async {
-  return await deleteFileWithDbData(ref, fileName.md5, fileName.format,
-      fileName: fileName.fileName);
+    FutureProvider.autoDispose.family<bool, FileName>((ref, fileName) async {
+  final link = ref.keepAlive();
+  try {
+    return await deleteFileWithDbData(ref, fileName.md5, fileName.format,
+        fileName: fileName.fileName);
+  } finally {
+    link.close();
+  }
 });
 
 final filePathProvider =

@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/state/state.dart' show FileName, deleteFileFromMyLib;
-import 'package:openlib/ui/components/snack_bar_widget.dart';
 
 class ShowDeleteDialog extends ConsumerWidget {
   final String id;
@@ -53,11 +52,27 @@ class ShowDeleteDialog extends ConsumerWidget {
             backgroundColor: isEink ? Colors.black : scheme.error,
             foregroundColor: isEink ? Colors.white : scheme.onError,
           ),
-          onPressed: () {
-            ref.read(deleteFileFromMyLib(
-                FileName(md5: id, format: format, fileName: fileName)));
+          onPressed: () async {
+            final request = deleteFileFromMyLib(
+                FileName(md5: id, format: format, fileName: fileName));
+            final messenger = ScaffoldMessenger.of(context);
+            final deletion = ref.read(request.future);
             Navigator.of(context).pop();
-            showSnackBar(context: context, message: l10n.bookDeleted);
+            final bool synced;
+            try {
+              synced = await deletion;
+            } catch (_) {
+              if (messenger.mounted) {
+                messenger.showSnackBar(
+                    SnackBar(content: Text(l10n.libraryDeleteFailed)));
+              }
+              return;
+            }
+            if (messenger.mounted) {
+              messenger.showSnackBar(SnackBar(
+                  content: Text(
+                      synced ? l10n.bookDeleted : l10n.historySyncFailed)));
+            }
             onDelete();
           },
           child: Text(l10n.delete),
