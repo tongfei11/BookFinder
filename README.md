@@ -3,7 +3,7 @@
 
 面向中文读者与墨水屏设备的**多书源电子书检索与下载客户端**，当前包含两个版本：
 
-- **Android 版（`v0.2.0`，构建 `0064`）**：基于 Flutter / OpenlibExtended 深度改造，采用 Material 3 Expressive 视觉与动效，同一套安装包兼顾彩屏手机/平板与黑白/彩色墨水屏阅读器，聚焦「找书 → 下载 → 外部阅读器打开」。
+- **Android 版（`v0.2.1`，构建 `0074`）**：基于 Flutter / OpenlibExtended 深度改造，同一套安装包内置「完整版（Material 3 Expressive）」与「极速版（纯原生 Android 2D 墨水屏界面 + 后台无头 FlutterEngine）」，兼顾彩屏手机/平板、现代墨水屏以及 512MB～1GB 老旧墨水屏阅读器（KPW3/4/5、Kobo 刷安卓、Nook GlowLight 等），聚焦「找书 → 下载 → 外部阅读器打开」。
 - **阅星瞳 X4 Pro 版（XTApp 构建 `0031`）**：独立 Lua 实现，适配阅星瞳 X4 Pro 墨水屏触控与实体按键。
 
 本项目不是 Z-Library 或任何书库的官方应用，不提供电子书文件或共享账号，请仅获取和使用你有权访问的资源。
@@ -12,7 +12,7 @@
 
 ---
 
-## Android 版（`v0.2.0` · 构建 `0064`）
+## Android 版（`v0.2.1` · 构建 `0074`）
 
 ### 界面预览
 
@@ -44,20 +44,22 @@
   - 在存储目录维护隐藏清单 `.bookfinder_history.json`（兼容普通目录与 Android SAF），卸载换签重装后重新选回原目录即可找回历史与分章进度。
 - **Z-Library 账号、代理凭据与额度管理**：
   - Android Keystore 加密保存 Z-Library 会话凭据与自定义代理密码（不存 SQLite 明文、不入日志、CDN 下载不携带 Cookie）；针对 `429` 限流、`517` 防火墙、人机验证提供一键切换或浏览器手动过盾入口。
-- **彩屏 / 墨水屏双屏适配与 MD3E 动效**：
-  - **彩屏模式**：Material 3 Expressive 统一胶囊搜索框，列表打开详情支持封面与书名 `Hero` 共享元素飞入过渡、列表/榜单切换淡入滑移、底栏 `Fade-Through` 与 Android 预测性返回手势。
-  - **墨水屏模式**：纯白底黑字高对比、零过渡动画与不确定进度条动画、紧凑列表排版、顶部书源标签默认收起、榜单与搜索结果均支持上下/左右滑动与实体键整页翻页。
+- **彩屏 / 墨水屏 / 超低配极速版三形态适配**：
+  - **彩屏模式（完整版）**：Material 3 Expressive 统一胶囊搜索框，列表打开详情支持封面与书名 `Hero` 共享元素飞入过渡、列表/榜单切换淡入滑移、底栏 `Fade-Through` 与 Android 预测性返回手势。
+  - **墨水屏模式（完整版）**：纯白底黑字高对比、零过渡动画与不确定进度条动画、紧凑列表排版、顶部书源标签默认收起、榜单与搜索结果均支持上下/左右滑动与实体键整页翻页。
+  - **原生极速版（`< 1.5 GB` 内存 / 无 GPU 设备自动启用）**：针对 KPW3/4/5、Kobo 刷安卓、1GB Nook GlowLight 等 `swiftshader` 软渲染或低内存设备，采用纯原生 Android 2D 视图 + 后台无头 `FlutterEngine` 架构，100% 复用全部 17 个书源、下载与书库逻辑，冷启动低于 2 秒、点击瞬时反馈、支持音量键/PageUp/PageDown 实体翻页键，并可在首次引导与设置页一键互切「极速版 / 完整版」。
+  - **低配性能模式 & 应用内检查更新**：低内存设备自动收紧图片缓存至 10 MB / 20 张、封面降采样、搜索限制 2 并发与 450 ms 节流、跳过启动测速并默认关闭后台 WebView；完整版「设置 → 关于」与极速版「设置 → 关于与检查更新」均支持从 GitHub Releases 检查更新。
   - 支持 Android SAF 选择公共下载目录（无需强求全盘权限），下载后可直接调用系统/外部阅读器打开。
 
 ### 下载与安装
 
-前往 [Releases · android-v0.2.0](https://github.com/tongfei11/BookFinder/releases/tag/android-v0.2.0) 按设备架构下载：
+前往 [Releases · v0.2.1](https://github.com/tongfei11/BookFinder/releases/tag/v0.2.1) 按设备架构下载：
 
 | 安装包 | 适用设备 |
 | --- | --- |
-| `BookFinder-android-v0.2.0-arm64-v8a.apk` | **推荐**，绝大多数现代 Android 手机、平板与 64 位墨水屏阅读器 |
-| `BookFinder-android-v0.2.0-armeabi-v7a.apk` | 旧款 32 位 Android 设备与老款墨水屏阅读器 |
-| `BookFinder-android-v0.2.0-x86_64.apk` | x86_64 模拟器或平板设备 |
+| `BookFinder-0.2.1+74-arm64-v8a.apk` | **推荐**，绝大多数现代 Android 手机、平板与 64 位墨水屏阅读器 |
+| `BookFinder-0.2.1+74-armeabi-v7a.apk` | 旧款 32 位 Android 设备与老款墨水屏阅读器（KPW3、Kobo、Nook 等） |
+| `BookFinder-0.2.1+74-x86_64.apk` | x86_64 模拟器或平板设备 |
 | `SHA256SUMS.txt` | 各安装包 SHA-256 校验值 |
 
 > `v0.2.0` 起启用新正式签名证书；从 `v0.1.x` 或 Debug 测试版升级请先卸载旧版（已下载的电子书保留在存储目录中，重新选择原目录即可自动扫描导入），后续正式版均可直接覆盖升级。
