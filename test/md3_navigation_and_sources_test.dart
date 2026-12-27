@@ -53,6 +53,15 @@ void main() {
         ProviderHealthLevel.untested,
       );
 
+      expect(
+        ProviderMirrorSummary.fromInstances(
+          SearchProviderId.libgen,
+          const [],
+          probeCompleted: true,
+        ).level,
+        ProviderHealthLevel.unavailable,
+      );
+
       final reachable = ProviderMirrorSummary.fromInstances(
         SearchProviderId.zlibrary,
         [

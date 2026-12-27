@@ -42,12 +42,15 @@ class ProviderMirrorSummary {
   /// `Library Genesis`, `Z-Library`).
   factory ProviderMirrorSummary.fromInstances(
     SearchProviderId id,
-    List<InstanceView> views,
-  ) {
+    List<InstanceView> views, {
+    bool probeCompleted = false,
+  }) {
     if (views.isEmpty) {
       return ProviderMirrorSummary(
         providerId: id,
-        level: ProviderHealthLevel.untested,
+        level: probeCompleted
+            ? ProviderHealthLevel.unavailable
+            : ProviderHealthLevel.untested,
       );
     }
 

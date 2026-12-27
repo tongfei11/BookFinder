@@ -395,6 +395,12 @@ ${rows.toString()}
       await manager.probeService(MirrorService.zlibrary);
       final urls = await manager.enabledUrls(MirrorService.zlibrary);
 
+      // The fixture has no LibGen mirrors. A completed empty probe is not
+      // the same as never testing that service.
+      expect(manager.hasCompletedProbe(MirrorService.libgen), isFalse);
+      expect(await manager.probeService(MirrorService.libgen), isEmpty);
+      expect(manager.hasCompletedProbe(MirrorService.libgen), isTrue);
+
       // Custom mirror stays pinned first despite 517; blocked catalogue mirror
       // is excluded; redirecting catalogue mirror resolves to finalOrigin.
       expect(urls, [

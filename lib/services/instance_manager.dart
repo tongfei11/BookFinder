@@ -134,6 +134,10 @@ class InstanceManager {
   final Map<String, ProbeResult> _probeResults = {};
   final Map<String, ProbeResult> _directProbeResults = {};
   final Set<MirrorService> _probingServices = {};
+  final Set<MirrorService> _completedProbes = {};
+
+  // An empty batch is a completed check with no candidate mirrors.
+  bool hasCompletedProbe(MirrorService service) => _completedProbes.contains(service);
   final Set<String> _probingDirect = {};
   final Map<MirrorService, Future<Map<String, ProbeResult>>>
       _inFlightServiceProbes = {};
@@ -711,6 +715,7 @@ class InstanceManager {
             _probeResults[_probeKey(service, key)] = result;
           },
         );
+        _completedProbes.add(service);
         final reachableEntries = batch.entries
             .where((entry) => entry.value.reachable)
             .toList()
