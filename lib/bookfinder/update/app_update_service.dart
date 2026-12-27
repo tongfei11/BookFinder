@@ -17,7 +17,6 @@ class AppUpdateResult {
     required this.latestVersion,
     required this.releaseUrl,
     this.releaseNotes = '',
-    this.downloadUrl,
   });
 
   final bool hasUpdate;
@@ -25,7 +24,6 @@ class AppUpdateResult {
   final String latestVersion;
   final String releaseUrl;
   final String releaseNotes;
-  final String? downloadUrl;
 }
 
 class AppUpdateService {
@@ -141,19 +139,6 @@ class AppUpdateService {
         decoded['html_url']?.toString().trim() ?? releasesPageUrl;
     final body = formatReleaseNotes(decoded['body']?.toString() ?? '');
 
-    String? apkUrl;
-    final assets = decoded['assets'];
-    if (assets is List) {
-      for (final asset in assets) {
-        if (asset is! Map) continue;
-        final name = asset['name']?.toString().toLowerCase() ?? '';
-        final url = asset['browser_download_url']?.toString() ?? '';
-        if (name.endsWith('.apk') && url.isNotEmpty) {
-          apkUrl ??= url;
-        }
-      }
-    }
-
     final hasUpdate = compareVersions(currentVer, rawBuild, tagName) > 0;
     return AppUpdateResult(
       hasUpdate: hasUpdate,
@@ -161,7 +146,6 @@ class AppUpdateService {
       latestVersion: tagName,
       releaseUrl: htmlUrl,
       releaseNotes: body,
-      downloadUrl: apkUrl,
     );
   }
 }
