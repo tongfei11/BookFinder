@@ -2,16 +2,45 @@
 
 [中文](README.md)
 
-A multi-source e-book search and download client built for Chinese readers and E-Ink devices, shipping in two editions:
+BookFinder searches multiple e-book catalogs and downloads books for use with external readers. It is available for Android and as a separate XTApp for the Xteink X4 Pro.
 
-- **Android Edition (`v0.2.1`, build `0074`)**: Flutter client derived from OpenlibExtended (AGPL-3.0) shipping both the full Material 3 Expressive UI and a pure-native Android 2D E-Ink **Lite Mode** backed by a headless `FlutterEngine`, covering modern phones/tablets as well as 512 MB–1 GB low-RAM / GPU-less E-Ink readers (KPW3/4/5, Kobo on Android, Nook GlowLight, etc.).
-- **Xteink X4 Pro Edition (XTApp build `0031`)**: Standalone Lua implementation (MIT) tailored for the Xteink X4 Pro with touch and hardware-key navigation.
+BookFinder is independent of the listed catalogs. It provides no books or shared accounts. Access only material you are authorized to use.
 
-This is not an official Z-Library or catalog app. It does not host books or distribute shared accounts. Only access material you are entitled to use.
+## Android · v0.2.1 (build 0074)
 
----
+**Requires Android 7.0 (API 24) or later.** Kindle and Kobo e-readers require a compatible Android ROM. Their stock firmware cannot run the APK. Compatibility varies by model and ROM.
 
-## Android Edition (`v0.2.1` · build `0074`)
+### Installation
+
+Choose an APK from [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.2.1) that matches your Android system architecture. Each APK includes both interfaces.
+
+| Artifact | Architecture |
+| --- | --- |
+| `BookFinder-0.2.1+74-arm64-v8a.apk` | 64-bit ARM |
+| `BookFinder-0.2.1+74-armeabi-v7a.apk` | 32-bit ARM |
+| `BookFinder-0.2.1+74-x86_64.apk` | 64-bit x86 |
+| `SHA256SUMS.txt` | SHA-256 checksums for all APKs |
+
+### Display modes
+
+All three modes are available in the same APK. Choose Full for color or E Ink mode, or select Lite for the native Android interface.
+
+| Mode | Display and controls |
+| --- | --- |
+| Color (Full) | Material 3 interface with cover art and animated transitions for phones and tablets. |
+| E Ink (Full) | High contrast, reduced animation, and full-page navigation by swipe or hardware keys. |
+| Lite | Native Android lists for low-memory devices. Use on-screen buttons, volume keys or Page Up/Down to turn pages. |
+
+Full mode supports Simplified Chinese, Traditional Chinese and English. Choose a language in Settings or follow the system language. Lite mode follows the system language.
+
+### Features
+
+- **Search** — Query 17 configurable sources, including Z-Library, Library Genesis and SF Light Novels. Search simplified and traditional Chinese in parallel and filter results by source.
+- **Discovery** — Browse recommendations and rankings from WeRead, Douban Books (including Top 250), Fanqie and other services.
+- **Downloads** — Download complete books or combine chapters into EPUB or TXT files. Full mode also supports incremental chapter updates.
+- **Library** — Manage downloads, view source information and open books in external readers. Full mode can restore history from the original download folder.
+- **Sources and accounts** — Refresh mirror lists, test latency, manage Z-Library sign-in and view the remaining download quota.
+- **Updates** — Check GitHub Releases from About and open the download page.
 
 ### Screenshots
 
@@ -24,40 +53,6 @@ This is not an official Z-Library or catalog app. It does not host books or dist
     <td align="center"><img src="docs/screenshots/settings.png" width="180" alt="Settings" /><br /><sub>Sources & Settings</sub></td>
   </tr>
 </table>
-
-### Highlights
-
-- **Concurrent Multi-Source Search (Full Files + Chapter-Merged EPUB/TXT)**:
-  - Enabled by default on fresh install: **Z-Library**, **Library Genesis**, **CopyManga**, **SFACG**, **Biquge (multi-mirror)**, and **Quanben**.
-  - Optional (Settings -> Sources): **Haodoo**, **KGbook**, **WeLib**, **Yabook**, **Wenku8**, **Novelia**, **Ixdzs8**, **Dingdian888**, **Sudugu**, **Shuhaige**, and **Linovelib**.
-  - Simplified/Traditional Chinese sync search enabled by default, tappable source filter chips on both Search Results and Download History, live countdown + auto-retry on rate-limited sources, and batch/in-place chapter update checks.
-- **Full Paginated Rankings & Source Recommendations**:
-  - WeRead, Douban (full **Top 250**), Fanqie, SFACG (Month/Reward/Sales), CopyManga, Novelia (Hot/Wenku), JJWXC, 17K, Qimao, Zongheng, and direct source recommendations, paginated at 20 items/page (up to 250 for Top 250, 100 for other rankings).
-- **Separate Mirror Updates & Speed Testing**:
-  - Dedicated **Mirror Updates** (Z-Library / LibGen / WeLib) and **Speed Test** pages with persisted last-working-host priority, circuit breaking, and safe cross-origin `302` redirect handling.
-- **Persistent Download Queue & Hidden History Manifest**:
-  - Active downloads (including chaptered books with persistent chapter disk cache) automatically restore and resume after crashes or in-place upgrades.
-  - Maintains a hidden `.bookfinder_history.json` in the chosen storage folder (both filesystem and Android SAF) so history and chapter sync state survive re-installs.
-- **Secure Credentials & Quota Handling**:
-  - Z-Library session credentials and custom proxy passwords are encrypted via Android Keystore (never stored in plaintext SQLite preferences or logs, and cookies are never attached to CDN downloads).
-- **Color, E-Ink & Native Lite Mode**:
-  - **Color mode (Full)**: Material 3 Expressive capsule search bars, shared-element `Hero` cover & title transitions into detail screens, smooth list/tab transitions, and Android predictive back gestures.
-  - **E-Ink mode (Full)**: High-contrast monochrome palette, zero motion & zero indeterminate progress animations, compact result cards, collapsed source chips, and horizontal/vertical swipe + hardware-key paging.
-  - **Native E-Ink Lite Mode (auto-enabled on `< 1.5 GB` RAM / `isLowRamDevice` / SwiftShader GPU-less devices)**: Pure Android 2D Views + headless `FlutterEngine` sharing 100% of search, download, Z-Library account, and library logic — sub-2s cold start, instant tap feedback, Volume/PageUp/PageDown hardware paging, and one-tap switching between **Lite** and **Full** in onboarding & Settings.
-  - **Low-Spec Performance Mode & In-App Update Checker**: Tighter 10 MB / 20-item image cache, downsampled covers, 2-source search concurrency with 450 ms UI throttling, lazy startup probing, disabled background WebView by default on low-RAM devices, and GitHub Releases update checking in About / Settings.
-
-### Download and Install
-
-Download the APK matching your device ABI from [Releases · v0.2.1](https://github.com/tongfei11/BookFinder/releases/tag/v0.2.1):
-
-| Artifact | Target Devices |
-| --- | --- |
-| `BookFinder-0.2.1+74-arm64-v8a.apk` | **Recommended** for most modern Android phones, tablets, and 64-bit E-Ink readers |
-| `BookFinder-0.2.1+74-armeabi-v7a.apk` | Older 32-bit Android devices and E-Ink readers (KPW3, Kobo, Nook, etc.) |
-| `BookFinder-0.2.1+74-x86_64.apk` | x86_64 emulators or tablets |
-| `SHA256SUMS.txt` | SHA-256 checksums for all APKs |
-
-> `v0.2.0` introduces a new release signing certificate. Uninstall `v0.1.x` or Debug builds before installing; re-selecting your previous storage folder automatically re-imports existing books.
 
 ### Build & Test (Android)
 
