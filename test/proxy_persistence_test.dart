@@ -1,0 +1,97 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openlib/bookfinder/account/secure_credential_store.dart';
+import 'package:openlib/bookfinder/network/network_config.dart';
+import 'package:openlib/services/preference_store.dart';
+
+class _Secure extends MemorySecureStorageBackend {
+  bool reject = false;
+  @override
+  Future<bool> write(String key, String value) async =>
+      reject ? false : await super.write(key, value);
+  @override
+  Future<bool> delete(String key) async =>
+      reject ? false : await super.delete(key);
+}
+
+class _RejectRollback extends MemorySecureStorageBackend {
+  bool failRestore = false;
+  @override
+  Future<bool> write(String key, String value) async {
+    if (failRestore && value == 'original') return false;
+    return super.write(key, value);
+  }
+}
+
+class _FailingStore extends MemoryPreferenceStore {
+  @override
+  Future<void> write(String key, Object? value) async =>
+      throw StateError('unavailable');
+}
+
+void main() {
+  final service = NetworkConfigService.instance;
+  const old = NetworkConfig(proxyHost: 'old', proxyPassword: 'original');
+  const next = NetworkConfig(proxyHost: 'new', proxyPassword: 'changed');
+  const key = NetworkConfigService.storageKey;
+  const secret = NetworkConfigService.proxyPasswordSecureKey;
+  test(
+      'failed secure writes and deletes leave preferences and active settings unchanged',
+      () async {
+    final prefs = MemoryPreferenceStore();
+    final secure = _Secure();
+    await service.save(old, store: prefs, secureStore: secure);
+    secure.reject = true;
+    for (final config in [next, const NetworkConfig()]) {
+      await expectLater(service.save(config, store: prefs, secureStore: secure),
+          throwsStateError);
+      expect(service.config, old);
+      expect(await service.load(store: prefs, secureStore: secure), old);
+    }
+  });
+  test('preference failure restores previous secret', () async {
+    final secure = _Secure();
+    await service.save(old,
+        store: MemoryPreferenceStore(), secureStore: secure);
+    await expectLater(
+        service.save(next, store: _FailingStore(), secureStore: secure),
+        throwsStateError);
+    expect(await secure.read(secret), 'original');
+    expect(service.config, old);
+  });
+  test('rollback failure disables the proxy across reloads until saved again',
+      () async {
+    final secure = _RejectRollback();
+    final prefs = MemoryPreferenceStore();
+    final active = old.copyWith(proxyType: NetworkProxyType.http);
+    await service.save(active, store: prefs, secureStore: secure);
+    secure.failRestore = true;
+    await expectLater(
+        service.save(next, store: _FailingStore(), secureStore: secure),
+        throwsStateError);
+    expect(service.recoveryRequired, isTrue);
+    expect(service.config.hasProxy, isFalse);
+    expect(
+        (await service.load(store: prefs, secureStore: secure)).proxyPassword,
+        isEmpty);
+    secure.failRestore = false;
+    await service.save(active, store: prefs, secureStore: secure);
+    expect(service.recoveryRequired, isFalse);
+    expect(await service.load(store: prefs, secureStore: secure), active);
+  });
+
+  test('failed migration retains the only copy and retries later', () async {
+    final prefs = MemoryPreferenceStore();
+    final secure = _Secure()..reject = true;
+    final legacy = jsonEncode({'proxyPassword': 'legacy'});
+    await prefs.write(key, legacy);
+    await service.load(store: prefs, secureStore: secure);
+    expect(await prefs.read(key), legacy);
+    expect(service.migrationPending, true);
+    secure.reject = false;
+    await service.load(store: prefs, secureStore: secure);
+    expect(await secure.read(secret), 'legacy');
+    expect(await prefs.read(key), isNot(contains('legacy')));
+    expect(service.migrationPending, false);
+  });
+}

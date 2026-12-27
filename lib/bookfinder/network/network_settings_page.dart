@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/network/network_config.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 
 /// Settings sub-page for IPv4 preference, DNS over HTTPS (DoH), and proxy.
 class NetworkSettingsPage extends StatefulWidget {
@@ -68,7 +69,17 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
       if (!mounted) return;
       setState(() => _config = next);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('网络设置已保存并立即生效')),
+        SnackBar(content: Text(NetworkConfigService.instance.sessionOnlyPassword &&
+                next.proxyPassword.isNotEmpty
+            ? '网络设置已保存，代理密码仅在本次运行期间有效'
+            : '网络设置已保存并立即生效')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(NetworkConfigService.instance.recoveryRequired
+            ? AppLocalizations.of(context).proxyRecoveryFailed
+            : '保存失败，请检查安全存储后重试')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -130,6 +141,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          if (NetworkConfigService.instance.recoveryRequired)
+            ListTile(
+              leading: const Icon(Icons.warning_amber),
+              title: Text(AppLocalizations.of(context).proxyRecoveryFailed),
+            ),
           Card(
             clipBehavior: Clip.antiAlias,
             child: SwitchListTile(
@@ -341,7 +357,13 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                           child: TextField(
                             controller: _passController,
                             obscureText: true,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
+                              helperText: NetworkConfigService.instance.sessionOnlyPassword
+                                  ? '重启后需重新输入密码'
+                                  : null,
+                              errorText: NetworkConfigService.instance.migrationPending
+                                  ? '旧密码迁移失败，请重新保存'
+                                  : null,
                               labelText: '密码（可选）',
                               isDense: true,
                             ),

@@ -14,10 +14,11 @@ abstract class PreferenceStore {
 
 /// Production store: the app's preferences table.
 class DbPreferenceStore implements PreferenceStore {
-  DbPreferenceStore({MyLibraryDb? database})
+  DbPreferenceStore({MyLibraryDb? database, this.strictWrites = false})
       : _database = database ?? MyLibraryDb.instance;
 
   final MyLibraryDb _database;
+  final bool strictWrites;
 
   @override
   Future<Object?> read(String key) async {
@@ -33,6 +34,7 @@ class DbPreferenceStore implements PreferenceStore {
     try {
       await _database.savePreference(key, value);
     } catch (_) {
+      if (strictWrites) rethrow;
       // Preferences are best-effort; losing one must not break a search.
     }
   }

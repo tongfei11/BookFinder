@@ -316,6 +316,16 @@ class DohResolver {
 /// [configureDio], including `createDioWithLogging`, `MirrorProber`, and
 /// `DownloadManager`.
 class NetworkConfigService {
+  static const _pendingKey = 'network_proxy_save_pending';
+  bool recoveryRequired = false;
+
+  void _disableInconsistentProxy() {
+    recoveryRequired = true;
+    _config = _config.copyWith(proxyType: NetworkProxyType.none, proxyPassword: '');
+    notifier.value = _config;
+    _reconfigureAttachedDios();
+  }
+
   static final NetworkConfigService instance = NetworkConfigService._internal();
   NetworkConfigService._internal();
 
@@ -334,14 +344,24 @@ class NetworkConfigService {
   final List<WeakReference<Dio>> _attachedDios = [];
 
   NetworkConfig get config => _config;
+  bool get sessionOnlyPassword => _defaultSecureStore is MemorySecureStorageBackend;
+  bool migrationPending = false;
+  bool _saving = false;
 
   Future<NetworkConfig> load({
     PreferenceStore? store,
     SecureStorageBackend? secureStore,
   }) async {
-    final s = store ?? DbPreferenceStore();
+    migrationPending = false;
+    final s = store ?? DbPreferenceStore(strictWrites: true);
     final sec = secureStore ?? _defaultSecureStore;
     try {
+      // Never pair a partially saved secret with a different proxy after restart.
+      if (await sec.read(_pendingKey) != null) {
+        _disableInconsistentProxy();
+        return _config;
+      }
+      recoveryRequired = false;
       final raw = await s.read(storageKey);
       if (raw is String && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
@@ -352,7 +372,11 @@ class NetworkConfigService {
 
           if (password.isEmpty && legacyPassword.isNotEmpty) {
             password = legacyPassword;
-            await sec.write(proxyPasswordSecureKey, legacyPassword);
+            try {
+              migrationPending = !await sec.write(proxyPasswordSecureKey, legacyPassword);
+            } catch (_) {
+              migrationPending = true;
+            }
           }
 
           _config = NetworkConfig.fromJson(
@@ -363,8 +387,10 @@ class NetworkConfigService {
           _reconfigureAttachedDios();
 
           // Scrub any legacy plaintext proxyPassword from SQLite preferences.
-          if (hasLegacyPasswordField) {
+          if (hasLegacyPasswordField && !migrationPending) {
+            migrationPending = true;
             await s.write(storageKey, jsonEncode(_config.toJson()));
+            migrationPending = false;
           }
         }
       }
@@ -379,17 +405,55 @@ class NetworkConfigService {
     PreferenceStore? store,
     SecureStorageBackend? secureStore,
   }) async {
-    _config = next;
-    dohResolver.clearCache();
-    notifier.value = next;
-    _reconfigureAttachedDios();
-    final s = store ?? DbPreferenceStore();
-    final sec = secureStore ?? _defaultSecureStore;
-    await s.write(storageKey, jsonEncode(next.toJson()));
-    if (next.proxyPassword.isNotEmpty) {
-      await sec.write(proxyPasswordSecureKey, next.proxyPassword);
-    } else {
-      await sec.delete(proxyPasswordSecureKey);
+    if (_saving) throw StateError('Network settings save already in progress');
+    _saving = true;
+    try {
+      final s = store ?? DbPreferenceStore(strictWrites: true);
+      final sec = secureStore ?? _defaultSecureStore;
+      final previous = await sec.read(proxyPasswordSecureKey);
+      Future<void> persist(String? password) async {
+        final ok = password == null || password.isEmpty
+            ? await sec.delete(proxyPasswordSecureKey)
+            : await sec.write(proxyPasswordSecureKey, password);
+        if (!ok) throw StateError('Secure storage unavailable');
+      }
+
+      final recovering = recoveryRequired || await sec.read(_pendingKey) != null;
+      if (!await sec.write(_pendingKey, '1')) {
+        throw StateError('Cannot start proxy settings save');
+      }
+      Future<void> finish() async {
+        if (!await sec.delete(_pendingKey)) {
+          throw StateError('Cannot finalize proxy settings save');
+        }
+      }
+
+      try {
+        await persist(next.proxyPassword);
+        await s.write(storageKey, jsonEncode(next.toJson()));
+      } catch (_) {
+        try {
+          await persist(previous);
+          if (!recovering) await finish();
+        } catch (_) {
+          _disableInconsistentProxy();
+        }
+        rethrow;
+      }
+      try {
+        await finish();
+      } catch (_) {
+        _disableInconsistentProxy();
+        rethrow;
+      }
+      recoveryRequired = false;
+      migrationPending = false;
+      _config = next;
+      dohResolver.clearCache();
+      notifier.value = next;
+      _reconfigureAttachedDios();
+    } finally {
+      _saving = false;
     }
   }
 
