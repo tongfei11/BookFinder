@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:openlib/bookfinder/account/lite_password_login.dart';
 import 'package:openlib/bookfinder/account/zlib_account_service.dart';
 import 'package:openlib/bookfinder/downloads/chapter_book_builder.dart';
 import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
@@ -20,7 +21,7 @@ import 'package:openlib/services/database.dart';
 import 'package:openlib/services/download_manager.dart';
 import 'package:openlib/services/download_target.dart';
 import 'package:openlib/services/files.dart'
-    show deleteFile, generateBookFileName, getFilePath;
+    show deleteLibraryBook, generateBookFileName, getFilePath;
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/libgen_service.dart';
 import 'package:openlib/services/reader_apps.dart';
@@ -135,8 +136,11 @@ Future<dynamic> _handleCall(MethodCall call) async {
     case 'setSourceEnabled':
       return _handleSetSourceEnabled(call.arguments as Map?);
     case 'refreshMirrors':
-      await InstanceManager().refreshOnStartup();
-      return true;
+      final refreshed = await InstanceManager().refresh();
+      if (!refreshed.hasMirrorList) {
+        await InstanceManager().probeAll();
+      }
+      return refreshed.hasMirrorList;
     case 'probeAll':
       await InstanceManager().probeAll();
       return true;
@@ -256,7 +260,8 @@ Future<Map<String, dynamic>> _handleGetRankingBooks(Map? args) async {
   final tag = (args?['tag'] as String? ?? '').trim();
   final page = (args?['page'] as num?)?.toInt() ?? 0;
   if (tag.isEmpty) return {'items': const <Map<String, dynamic>>[], 'hasMore': false};
-  final res = await fetchCategoryPageForTag(tag, page: page);
+  final pageSize = (args?['pageSize'] as int? ?? 20).clamp(1, 50);
+  final res = await fetchCategoryPageForTag(tag, page: page, pageSize: pageSize);
   return {
     'items': [
       for (final b in res.items)
@@ -672,33 +677,9 @@ Future<bool> _handleOpenBook(Map? args) async {
 
 Future<bool> _handleDeleteBook(Map? args) async {
   final id = (args?['id'] as String? ?? '').trim();
-  final fileName = (args?['fileName'] as String? ?? '').trim();
-  if (id.isEmpty) return false;
-  if (fileName.isNotEmpty) {
-    try {
-      final path = await getFilePath(fileName);
-      await deleteFile(path);
-    } catch (_) {}
-  }
-  await MyLibraryDb.instance.delete(id);
-  return true;
-}
-
-String _formatSummaryStatus(ProviderMirrorSummary s) {
-  switch (s.level) {
-    case ProviderHealthLevel.reachable:
-      return s.bestLatencyMs != null ? '可用 · ${s.bestLatencyMs}ms' : '本地可用';
-    case ProviderHealthLevel.online:
-      return s.onlineMirrors > 0 ? '在线 · ${s.onlineMirrors} 节点' : '在线';
-    case ProviderHealthLevel.challenge:
-      return '需验证';
-    case ProviderHealthLevel.unavailable:
-      return '不可用';
-    case ProviderHealthLevel.untested:
-      return '待测速';
-    case ProviderHealthLevel.disabled:
-      return '已禁用';
-  }
+  final book = await MyLibraryDb.instance.getId(id);
+  if (book == null) throw StateError('书库记录不存在');
+  return deleteLibraryBook(id, book.format ?? 'epub', fileName: book.fileName);
 }
 
 Future<List<Map<String, dynamic>>> _handleGetSources() async {
@@ -708,35 +689,35 @@ Future<List<Map<String, dynamic>>> _handleGetSources() async {
 
   for (final id in SearchProviderId.values) {
     final isEnabled = enabled.contains(id);
-    String statusLabel = '待测速';
+    ProviderMirrorSummary? summary;
     String host = '';
-    if (!isEnabled) {
-      statusLabel = '已禁用';
-    } else if (id == SearchProviderId.zlibrary ||
+    if (isEnabled && (id == SearchProviderId.zlibrary ||
         id == SearchProviderId.libgen ||
-        id == SearchProviderId.welib) {
+        id == SearchProviderId.welib)) {
       final svc = id == SearchProviderId.zlibrary
           ? MirrorService.zlibrary
           : (id == SearchProviderId.libgen
               ? MirrorService.libgen
               : MirrorService.welib);
       final views = await im.cachedInstances(svc);
-      final summary = ProviderMirrorSummary.fromInstances(id, views);
-      statusLabel = _formatSummaryStatus(summary);
+      summary = ProviderMirrorSummary.fromInstances(
+        id, views, probeCompleted: im.hasCompletedProbe(svc),
+      );
       final firstUp = views.where((v) => v.enabled && !v.isDown).firstOrNull;
-      host = firstUp?.host ?? (views.isEmpty ? '' : '${views.length} 节点');
-    } else {
+      host = firstUp?.host ?? views.where((v) => v.enabled).firstOrNull?.host ?? '';
+    } else if (isEnabled) {
       host = im.effectiveDirectSiteHost(id.name);
       final probe = im.directProbeResultFor(id.name);
-      final summary = ProviderMirrorSummary.fromDirectProbe(id, host, probe);
-      statusLabel = _formatSummaryStatus(summary);
+      summary = ProviderMirrorSummary.fromDirectProbe(id, host, probe);
     }
 
     out.add({
       'id': id.name,
       'name': _providerDisplayNames[id] ?? id.name,
       'enabled': isEnabled,
-      'status': statusLabel,
+      'status': summary?.level.name ?? 'disabled',
+      'latency': summary?.bestLatencyMs,
+      'online': summary?.onlineMirrors ?? 0,
       'host': host,
     });
   }
@@ -778,18 +759,23 @@ Future<Map<String, dynamic>> _handleLoginZlibPassword(Map? args) async {
   if (email.isEmpty || password.isEmpty) {
     throw ArgumentError('请输入邮箱和密码');
   }
-  var mirrors = await InstanceManager().enabledUrls(MirrorService.zlibrary);
-  if (mirrors.isEmpty) {
-    await InstanceManager().refreshOnStartup();
-    mirrors = await InstanceManager().enabledUrls(MirrorService.zlibrary);
-  }
-  if (mirrors.isEmpty) {
-    throw Exception('暂无可用 Z-Library 镜像，请先点击「镜像更新」');
-  }
-
-  Object? lastError;
-  for (final origin in mirrors.take(6)) {
-    try {
+  final manager = InstanceManager();
+  const service = MirrorService.zlibrary;
+  return runLitePasswordLogin(
+    onWaiting: () => _sendEvent({'type': 'login_waiting_mirrors'}),
+    enabled: () => manager.enabledUrls(service),
+    confirmed: (args?['confirmedOrigins'] as List?)?.cast<String>(),
+    probe: () async {
+      final batch = await manager.probeService(service);
+      final reachable = loginOrigins([
+        for (final probe in batch.values)
+          if (probe.reachable) probe.finalOrigin ?? probe.url,
+      ]).toSet();
+      return loginOrigins(await manager.enabledUrls(service))
+          .where(reachable.contains)
+          .toList();
+    },
+    authenticate: (origin) async {
       final res = await ZlibraryAccountService.instance.loginWithPassword(
         email: email,
         password: password,
@@ -802,18 +788,8 @@ Future<Map<String, dynamic>> _handleLoginZlibPassword(Map? args) async {
         'remaining': res.quota?.remaining,
         'dailyLimit': res.quota?.limit,
       };
-    } on ZlibraryAuthException catch (e) {
-      // Stop immediately on real credential errors; retry next mirror on HTTP/network errors.
-      final msg = e.message.toLowerCase();
-      if (!msg.contains('http ') && !msg.contains('invalid login response')) {
-        rethrow;
-      }
-      lastError = e;
-    } catch (e) {
-      lastError = e;
-    }
-  }
-  throw Exception('Z-Library 登录失败：$lastError');
+    },
+  );
 }
 
 Future<Map<String, dynamic>> _handleLoginZlibToken(Map? args) async {

@@ -78,6 +78,10 @@ class LiteActivity : Activity() {
     private lateinit var rankingBooksPrevBtn: TextView
     private lateinit var rankingBooksNextBtn: TextView
     private var rankingBooksTag = ""
+    private var rankingGeneration = 0L
+    private var rankingPageSize = 20
+    // A server batch can end with a partial screen. Never refill an already viewed page.
+    private val rankingPageStarts = mutableListOf<Int>()
     private var rankingBooksServerPage = 0
     private var rankingBooksHasMore = false
     private var rankingBooksLoadingMore = false
@@ -172,7 +176,14 @@ class LiteActivity : Activity() {
         }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        LiteEngineHost.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
+        passwordLoginBusy = false
+        rankingGeneration++
         LiteEngineHost.setEventListener(null)
         LiteEngineHost.detachActivity(this)
         super.onDestroy()
@@ -195,6 +206,7 @@ class LiteActivity : Activity() {
                 }
             }
             Screen.RANKING_BOOKS, Screen.LIBRARY, Screen.SOURCES -> {
+                rankingGeneration++
                 currentScreen = Screen.TABS
                 showTab(currentTab)
             }
@@ -234,7 +246,7 @@ class LiteActivity : Activity() {
                 }
             }
             Screen.RANKING_BOOKS -> {
-                val total = totalPages(rankingBooksList.size, homePerPage())
+                val total = rankingPageStarts.size.coerceAtLeast(1)
                 if (delta > 0 && rankingBooksPageIndex + 1 >= total && rankingBooksHasMore) {
                     loadMoreRankingBooks()
                 } else {
@@ -323,7 +335,7 @@ class LiteActivity : Activity() {
             )
         }
 
-        val labels = listOf("首页", "榜单", "设置")
+        val labels = listOf(getString(R.string.lite_home), getString(R.string.lite_rankings), getString(R.string.lite_settings))
         tabButtons.clear()
         labels.forEachIndexed { idx, label ->
             val btn = TextView(this).apply {
@@ -399,14 +411,14 @@ class LiteActivity : Activity() {
             setPadding(dp(24), dp(24), dp(24), dp(24))
         }
         root.addView(TextView(this).apply {
-            text = "选择界面版本"
+            text = getString(R.string.lite_choose_ui)
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             typeface = Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "检测到低内存或墨水屏设备（${LiteModePrefs.describeDevice(this@LiteActivity)}），推荐选择极速版，之后可在「设置」随时切换。"
+            text = getString(R.string.lite_recommend_lite, LiteModePrefs.describeDevice(this@LiteActivity))
             gravity = Gravity.CENTER
             setTextColor(Color.DKGRAY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -440,8 +452,8 @@ class LiteActivity : Activity() {
         }
 
         root.addView(makeChoiceCard(
-            "极速版（推荐）",
-            "原生墨水屏界面，点击即响应、省内存、支持实体翻页键，共用全部书源与下载功能",
+            getString(R.string.lite_lite_recommended),
+            getString(R.string.lite_lite_description),
             primary = true
         ) {
             LiteModePrefs.setUiMode(this, LiteModePrefs.MODE_LITE)
@@ -450,8 +462,8 @@ class LiteActivity : Activity() {
         })
 
         root.addView(makeChoiceCard(
-            "完整版",
-            "完整 Material 3 界面，支持更多高级配置，适合中高端手机与平板",
+            getString(R.string.lite_full),
+            getString(R.string.lite_full_description),
             primary = false
         ) {
             LiteModePrefs.setUiMode(this, LiteModePrefs.MODE_FULL)
@@ -482,7 +494,7 @@ class LiteActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(8))
         }
         homeSearchInput = EditText(this).apply {
-            hint = "输入书名、作者、ISBN 或关键词…"
+            hint = getString(R.string.lite_search_hint)
             setHintTextColor(Color.DKGRAY)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -498,12 +510,12 @@ class LiteActivity : Activity() {
                 } else false
             }
         }
-        val searchBtn = makeActionButton("搜索", primary = true) {
+        val searchBtn = makeActionButton(getString(R.string.lite_search), primary = true) {
             startSearch(homeSearchInput.text.toString(), fromScreen = Screen.TABS)
         }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(58), dp(44)).apply { leftMargin = dp(6) }
         }
-        homeLibraryBtn = makeActionButton("书库", primary = false) {
+        homeLibraryBtn = makeActionButton(getString(R.string.lite_library), primary = false) {
             openLibraryScreen()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(58), dp(44)).apply { leftMargin = dp(6) }
@@ -541,12 +553,12 @@ class LiteActivity : Activity() {
             val st = it["status"]?.toString() ?: ""
             st != "completed" && st != "cancelled" && st != "failed"
         }
-        homeLibraryBtn.text = if (activeCount > 0) "书库($activeCount)" else "书库"
+        homeLibraryBtn.text = if (activeCount > 0) getString(R.string.lite_library_count, activeCount) else getString(R.string.lite_library)
     }
 
     private fun loadTrending() {
         homeListContainer.removeAllViews()
-        homeListContainer.addView(makeEmptyText("正在加载中文推荐书单…"))
+        homeListContainer.addView(makeEmptyText(getString(R.string.lite_loading_recs)))
         LiteEngineHost.invoke(
             "getTrending",
             mapOf("lang" to "zh"),
@@ -561,8 +573,8 @@ class LiteActivity : Activity() {
                 trendingLoaded = true
                 trendingItems = emptyList()
                 homeListContainer.removeAllViews()
-                homeListContainer.addView(makeEmptyText("推荐加载失败：$msg"))
-                homeListContainer.addView(makeActionButton("点击重试", primary = false) {
+                homeListContainer.addView(makeEmptyText(getString(R.string.lite_recs_error, msg)))
+                homeListContainer.addView(makeActionButton(getString(R.string.lite_tap_retry), primary = false) {
                     loadTrending()
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(dp(120), dp(40)).apply {
@@ -577,9 +589,9 @@ class LiteActivity : Activity() {
         homeListContainer.removeAllViews()
         if (trendingItems.isEmpty()) {
             homeListContainer.addView(
-                makeEmptyText(if (trendingLoaded) "暂无推荐，请在上方输入书名搜索" else "正在初始化引擎…")
+                makeEmptyText(if (trendingLoaded) getString(R.string.lite_no_recs) else getString(R.string.lite_starting))
             )
-            homePageLabel.text = "第 1 / 1 页"
+            homePageLabel.text = getString(R.string.lite_first_page)
             homePrevBtn.isEnabled = false
             homeNextBtn.isEnabled = false
             return
@@ -599,7 +611,7 @@ class LiteActivity : Activity() {
             })
             homeListContainer.addView(makeDivider())
         }
-        homePageLabel.text = "第 ${homePageIndex + 1} / $total 页"
+        homePageLabel.text = getString(R.string.lite_page, homePageIndex + 1, total)
         homePrevBtn.isEnabled = homePageIndex > 0
         homeNextBtn.isEnabled = homePageIndex + 1 < total
     }
@@ -614,7 +626,7 @@ class LiteActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         root.addView(TextView(this).apply {
-            text = "榜单"
+            text = getString(R.string.lite_rankings)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Typeface.DEFAULT_BOLD
@@ -640,7 +652,7 @@ class LiteActivity : Activity() {
 
     private fun loadRankings() {
         rankingsContainer.removeAllViews()
-        rankingsContainer.addView(makeEmptyText("正在加载榜单…"))
+        rankingsContainer.addView(makeEmptyText(getString(R.string.lite_loading_rankings)))
         LiteEngineHost.invoke(
             "getRankings",
             null,
@@ -652,7 +664,7 @@ class LiteActivity : Activity() {
             },
             onError = { msg ->
                 rankingsContainer.removeAllViews()
-                rankingsContainer.addView(makeEmptyText("加载榜单失败：$msg"))
+                rankingsContainer.addView(makeEmptyText(getString(R.string.lite_rankings_error, msg)))
             }
         )
     }
@@ -660,7 +672,7 @@ class LiteActivity : Activity() {
     private fun renderRankings() {
         rankingsContainer.removeAllViews()
         if (rankingGroups.isEmpty()) {
-            rankingsContainer.addView(makeEmptyText("暂无榜单"))
+            rankingsContainer.addView(makeEmptyText(getString(R.string.lite_no_rankings)))
             return
         }
         for (group in rankingGroups) {
@@ -739,11 +751,11 @@ class LiteActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        val backBtn = makeActionButton("返回", primary = false) { onBackPressed() }.apply {
+        val backBtn = makeActionButton(getString(R.string.lite_back), primary = false) { onBackPressed() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(66), dp(40))
         }
         rankingBooksTitle = TextView(this).apply {
-            text = "榜单"
+            text = getString(R.string.lite_rankings)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             typeface = Typeface.DEFAULT_BOLD
@@ -781,7 +793,14 @@ class LiteActivity : Activity() {
     private fun openRankingBoard(title: String, tag: String) {
         currentScreen = Screen.RANKING_BOOKS
         rankingBooksTitle.text = title
+        val generation = ++rankingGeneration
         rankingBooksTag = tag
+        rankingPageStarts.clear()
+        val rows = homePerPage()
+        rankingPageSize = if (tag.startsWith("douban:")) {
+            (20 / rows).coerceAtLeast(1) * rows
+        } else 20
+        rankingBooksNextBtn.text = getString(R.string.lite_next)
         rankingBooksServerPage = 0
         rankingBooksHasMore = false
         rankingBooksLoadingMore = false
@@ -790,16 +809,16 @@ class LiteActivity : Activity() {
         rankingBooksLoaded = false
         showScreen(rankingBooksView, showBottomBar = false)
         rankingBooksContainer.removeAllViews()
-        rankingBooksContainer.addView(makeEmptyText("正在加载《$title》…"))
-        rankingBooksPageLabel.text = "第 1 / 1 页"
+        rankingBooksContainer.addView(makeEmptyText(getString(R.string.lite_loading_title, title)))
+        rankingBooksPageLabel.text = getString(R.string.lite_first_page)
         rankingBooksPrevBtn.isEnabled = false
         rankingBooksNextBtn.isEnabled = false
 
         LiteEngineHost.invoke(
             "getRankingBooks",
-            mapOf("tag" to tag, "page" to 0),
+            mapOf("tag" to tag, "page" to 0, "pageSize" to rankingPageSize),
             onSuccess = { res ->
-                if (rankingBooksTag != tag) return@invoke
+                if (generation != rankingGeneration) return@invoke
                 rankingBooksLoaded = true
                 @Suppress("UNCHECKED_CAST")
                 val map = res as? Map<String, Any?> ?: emptyMap()
@@ -807,14 +826,15 @@ class LiteActivity : Activity() {
                 val items = (map["items"] as? List<Map<String, Any?>>) ?: emptyList()
                 rankingBooksHasMore = map["hasMore"] == true
                 rankingBooksList = items.toMutableList()
+                rankingPageStarts.addAll(items.indices step homePerPage())
                 rankingBooksPageIndex = 0
                 renderRankingBooksPage()
             },
             onError = { msg ->
-                if (rankingBooksTag != tag) return@invoke
+                if (generation != rankingGeneration) return@invoke
                 rankingBooksLoaded = true
                 rankingBooksContainer.removeAllViews()
-                rankingBooksContainer.addView(makeEmptyText("加载失败：$msg"))
+                rankingBooksContainer.addView(makeEmptyText(getString(R.string.lite_load_error, msg)))
             }
         )
     }
@@ -822,37 +842,41 @@ class LiteActivity : Activity() {
     private fun loadMoreRankingBooks() {
         if (rankingBooksLoadingMore || !rankingBooksHasMore || rankingBooksTag.isEmpty()) return
         rankingBooksLoadingMore = true
-        rankingBooksNextBtn.text = "加载中…"
+        rankingBooksNextBtn.text = getString(R.string.lite_loading)
         rankingBooksNextBtn.isEnabled = false
+        val generation = rankingGeneration
+        val requestedFrom = rankingBooksPageIndex
         val tag = rankingBooksTag
         val nextServerPage = rankingBooksServerPage + 1
         LiteEngineHost.invoke(
             "getRankingBooks",
-            mapOf("tag" to tag, "page" to nextServerPage),
+            mapOf("tag" to tag, "page" to nextServerPage, "pageSize" to rankingPageSize),
             onSuccess = { res ->
+                if (generation != rankingGeneration) return@invoke
                 rankingBooksLoadingMore = false
-                rankingBooksNextBtn.text = "下一页"
-                if (rankingBooksTag != tag) return@invoke
+                rankingBooksNextBtn.text = getString(R.string.lite_next)
                 @Suppress("UNCHECKED_CAST")
                 val map = res as? Map<String, Any?> ?: emptyMap()
                 @Suppress("UNCHECKED_CAST")
                 val items = (map["items"] as? List<Map<String, Any?>>) ?: emptyList()
-                rankingBooksServerPage = nextServerPage
-                rankingBooksHasMore = map["hasMore"] == true
-                val prevTotal = totalPages(rankingBooksList.size, homePerPage())
-                if (items.isNotEmpty()) {
+                if (items.isEmpty()) {
+                    Toast.makeText(this, getString(R.string.lite_no_new_books), Toast.LENGTH_SHORT).show()
+                } else {
+                    rankingBooksServerPage = nextServerPage
+                    rankingBooksHasMore = map["hasMore"] == true
+                    val nextPage = rankingPageStarts.size
+                    val first = rankingBooksList.size
                     rankingBooksList.addAll(items)
-                    val newTotal = totalPages(rankingBooksList.size, homePerPage())
-                    if (newTotal > prevTotal) {
-                        rankingBooksPageIndex = prevTotal
-                    }
+                    rankingPageStarts.addAll(first until rankingBooksList.size step homePerPage())
+                    if (rankingBooksPageIndex == requestedFrom) rankingBooksPageIndex = nextPage
                 }
                 renderRankingBooksPage()
             },
             onError = { msg ->
+                if (generation != rankingGeneration) return@invoke
                 rankingBooksLoadingMore = false
-                rankingBooksNextBtn.text = "下一页"
-                Toast.makeText(this, "加载更多失败：$msg", Toast.LENGTH_SHORT).show()
+                rankingBooksNextBtn.text = getString(R.string.lite_next)
+                Toast.makeText(this, getString(R.string.lite_more_error, msg), Toast.LENGTH_SHORT).show()
                 renderRankingBooksPage()
             }
         )
@@ -861,17 +885,15 @@ class LiteActivity : Activity() {
     private fun renderRankingBooksPage() {
         rankingBooksContainer.removeAllViews()
         if (rankingBooksList.isEmpty()) {
-            rankingBooksContainer.addView(makeEmptyText(if (rankingBooksLoaded) "暂无书目" else "加载中…"))
-            rankingBooksPageLabel.text = "第 1 / 1 页"
+            rankingBooksContainer.addView(makeEmptyText(if (rankingBooksLoaded) getString(R.string.lite_no_books) else getString(R.string.lite_loading)))
+            rankingBooksPageLabel.text = getString(R.string.lite_first_page)
             rankingBooksPrevBtn.isEnabled = false
             rankingBooksNextBtn.isEnabled = false
             return
         }
-        val perPage = homePerPage()
-        val total = totalPages(rankingBooksList.size, perPage)
-        rankingBooksPageIndex = rankingBooksPageIndex.coerceIn(0, total - 1)
-        val start = rankingBooksPageIndex * perPage
-        val end = min(start + perPage, rankingBooksList.size)
+        val total = rankingPageStarts.size
+        val start = rankingPageStarts[rankingBooksPageIndex]
+        val end = rankingPageStarts.getOrNull(rankingBooksPageIndex + 1) ?: rankingBooksList.size
         for (i in start until end) {
             val item = rankingBooksList[i]
             val title = item["title"]?.toString() ?: ""
@@ -883,9 +905,9 @@ class LiteActivity : Activity() {
             rankingBooksContainer.addView(makeDivider())
         }
         val suffix = if (rankingBooksHasMore) "+" else ""
-        rankingBooksPageLabel.text = "第 ${rankingBooksPageIndex + 1} / $total$suffix 页"
+        rankingBooksPageLabel.text = getString(R.string.lite_page_more, rankingBooksPageIndex + 1, total, suffix)
         rankingBooksPrevBtn.isEnabled = rankingBooksPageIndex > 0
-        rankingBooksNextBtn.isEnabled = (rankingBooksPageIndex + 1 < total) || rankingBooksHasMore
+        rankingBooksNextBtn.isEnabled = (rankingBooksPageIndex + 1 < total) || (rankingBooksHasMore && !rankingBooksLoadingMore)
     }
 
     // =========================================================================
@@ -904,36 +926,37 @@ class LiteActivity : Activity() {
             setPadding(dp(14), dp(10), dp(14), dp(8))
         }
         topRow.addView(TextView(this).apply {
-            text = "设置"
+            text = getString(R.string.lite_settings)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        topRow.addView(makeActionButton("镜像更新", primary = false) {
-            Toast.makeText(this, "正在刷新镜像列表…", Toast.LENGTH_SHORT).show()
+        topRow.addView(makeActionButton(getString(R.string.lite_mirrors), primary = false) {
+            Toast.makeText(this, getString(R.string.lite_updating_mirrors), Toast.LENGTH_SHORT).show()
             LiteEngineHost.invoke(
                 "refreshMirrors",
                 null,
-                onSuccess = {
+                onSuccess = { refreshed ->
                     loadSources()
-                    Toast.makeText(this, "镜像列表已更新", Toast.LENGTH_SHORT).show()
+                    val label = if (refreshed == true) R.string.lite_mirrors_updated else R.string.lite_no_catalogue
+                    Toast.makeText(this, getString(label), Toast.LENGTH_SHORT).show()
                 },
-                onError = { msg -> Toast.makeText(this, "刷新失败：$msg", Toast.LENGTH_SHORT).show() }
+                onError = { msg -> Toast.makeText(this, getString(R.string.lite_refresh_error, msg), Toast.LENGTH_SHORT).show() }
             )
         }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(82), dp(36)).apply { rightMargin = dp(6) }
         })
-        topRow.addView(makeActionButton("测速", primary = false) {
-            Toast.makeText(this, "正在测速所有书源节点…", Toast.LENGTH_SHORT).show()
+        topRow.addView(makeActionButton(getString(R.string.lite_probe), primary = false) {
+            Toast.makeText(this, getString(R.string.lite_probing), Toast.LENGTH_SHORT).show()
             LiteEngineHost.invoke(
                 "probeAll",
                 null,
                 onSuccess = {
                     loadSources()
-                    Toast.makeText(this, "测速完成", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.lite_probed), Toast.LENGTH_SHORT).show()
                 },
-                onError = { msg -> Toast.makeText(this, "测速失败：$msg", Toast.LENGTH_SHORT).show() }
+                onError = { msg -> Toast.makeText(this, getString(R.string.lite_probe_error, msg), Toast.LENGTH_SHORT).show() }
             )
         }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(58), dp(36))
@@ -959,13 +982,13 @@ class LiteActivity : Activity() {
         body.addView(settingsSourceGrid)
 
         // Compact group card matching latest SettingsPage
-        val sourcesRow = makeSettingsNavRow("书源管理", "正在加载…") {
+        val sourcesRow = makeSettingsNavRow(getString(R.string.lite_sources), getString(R.string.lite_wait)) {
             openSourcesScreen()
         }
         settingsSourcesCountLabel = sourcesRow.second
         body.addView(sourcesRow.first)
 
-        body.addView(makeSettingsNavRow("我的书库与下载", "查看已下载电子书与下载进度") {
+        body.addView(makeSettingsNavRow(getString(R.string.lite_library_downloads), getString(R.string.lite_library_summary)) {
             openLibraryScreen()
         }.first)
 
@@ -974,7 +997,7 @@ class LiteActivity : Activity() {
             val build = pi.versionCode.let { if (it >= 1000) it % 1000 else it }
             "${pi.versionName}+$build"
         }.getOrDefault("")
-        body.addView(makeSettingsNavRow("关于与检查更新", "当前版本 $pkgVer · 点击检查新版本") {
+        body.addView(makeSettingsNavRow(getString(R.string.lite_about), getString(R.string.lite_version, pkgVer)) {
             checkForUpdates()
         }.first)
 
@@ -989,7 +1012,7 @@ class LiteActivity : Activity() {
             ).apply { topMargin = dp(10) }
         }
         modeBox.addView(TextView(this).apply {
-            text = "外观与墨水屏"
+            text = getString(R.string.lite_appearance)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
@@ -1001,13 +1024,13 @@ class LiteActivity : Activity() {
             setPadding(0, dp(3), 0, dp(8))
         })
         val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        modeRow.addView(makeActionButton("极速版", primary = true) {
+        modeRow.addView(makeActionButton(getString(R.string.lite_lite), primary = true) {
             LiteModePrefs.setUiMode(this, LiteModePrefs.MODE_LITE)
-            Toast.makeText(this, "当前已为极速版", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.lite_already_lite), Toast.LENGTH_SHORT).show()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) }
         })
-        modeRow.addView(makeActionButton("完整版", primary = false) {
+        modeRow.addView(makeActionButton(getString(R.string.lite_full), primary = false) {
             LiteModePrefs.setUiMode(this, LiteModePrefs.MODE_FULL)
             startActivity(Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -1064,11 +1087,15 @@ class LiteActivity : Activity() {
         return Pair(box, subView)
     }
 
+    private var sourceRequest = 0L
+
     private fun loadSources() {
+        val request = ++sourceRequest
         LiteEngineHost.invoke(
             "getSources",
             null,
             onSuccess = { res ->
+                if (request != sourceRequest) return@invoke
                 sourcesLoaded = true
                 @Suppress("UNCHECKED_CAST")
                 sourcesList = (res as? List<Map<String, Any?>>) ?: emptyList()
@@ -1079,7 +1106,7 @@ class LiteActivity : Activity() {
     }
 
     private fun checkForUpdates() {
-        Toast.makeText(this, "正在检查更新…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.lite_checking_updates), Toast.LENGTH_SHORT).show()
         LiteEngineHost.invoke(
             "checkUpdate",
             null,
@@ -1092,24 +1119,24 @@ class LiteActivity : Activity() {
                 val url = map["releaseUrl"]?.toString() ?: ""
                 val notes = map["releaseNotes"]?.toString() ?: ""
                 if (!hasUpdate) {
-                    Toast.makeText(this, "当前已是最新版本（$current）", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.lite_latest, current), Toast.LENGTH_SHORT).show()
                 } else {
                     AlertDialog.Builder(this)
-                        .setTitle("发现新版本：$latest")
+                        .setTitle(getString(R.string.lite_update_available, latest))
                         .setMessage(notes.ifBlank { "$current → $latest" })
-                        .setPositiveButton("前往下载") { _, _ ->
+                        .setPositiveButton(getString(R.string.lite_download)) { _, _ ->
                             if (url.isNotBlank()) {
                                 runCatching {
                                     startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
                                 }
                             }
                         }
-                        .setNegativeButton("取消", null)
+                        .setNegativeButton(getString(R.string.lite_cancel), null)
                         .show()
                 }
             },
             onError = { msg ->
-                Toast.makeText(this, "检查更新失败：$msg", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.lite_update_error, msg), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1128,18 +1155,32 @@ class LiteActivity : Activity() {
         )
     }
 
+    private var loginProgress: AlertDialog? = null
+    private var passwordLoginBusy = false
+        set(value) {
+            field = value
+            if (!value) {
+                loginProgress?.dismiss()
+                loginProgress = null
+            }
+        }
+
     private fun showZlibAccountDialog() {
+        if (passwordLoginBusy) {
+            Toast.makeText(this, getString(R.string.lite_signing_in), Toast.LENGTH_SHORT).show()
+            return
+        }
         val loggedIn = zlibAccount["loggedIn"] == true
         if (loggedIn) {
             val email = zlibAccount["email"]?.toString() ?: ""
             val rem = (zlibAccount["remaining"] as? Number)?.toInt()
             val lim = (zlibAccount["dailyLimit"] as? Number)?.toInt()
-            val quotaLine = if (rem != null && lim != null) "今日剩余额度：$rem / $lim" else "今日额度：点击刷新"
+            val quotaLine = if (rem != null && lim != null) getString(R.string.lite_quota, rem, lim) else getString(R.string.lite_quota_hint)
             AlertDialog.Builder(this)
-                .setTitle("Z-Library 账号")
-                .setMessage("当前账号：$email\n$quotaLine")
-                .setPositiveButton("刷新额度") { _, _ ->
-                    Toast.makeText(this, "正在刷新额度…", Toast.LENGTH_SHORT).show()
+                .setTitle(getString(R.string.lite_account))
+                .setMessage(getString(R.string.lite_account_summary, email, quotaLine))
+                .setPositiveButton(getString(R.string.lite_refresh_quota)) { _, _ ->
+                    Toast.makeText(this, getString(R.string.lite_refreshing_quota), Toast.LENGTH_SHORT).show()
                     LiteEngineHost.invoke(
                         "refreshZlibQuota",
                         null,
@@ -1147,19 +1188,21 @@ class LiteActivity : Activity() {
                             @Suppress("UNCHECKED_CAST")
                             zlibAccount = (res as? Map<String, Any?>) ?: emptyMap()
                             renderSettingsSummary()
-                            Toast.makeText(this, "额度已更新", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, getString(R.string.lite_quota_updated), Toast.LENGTH_SHORT).show()
                         },
-                        onError = { msg -> Toast.makeText(this, "刷新失败：$msg", Toast.LENGTH_SHORT).show() }
+                        onError = { msg -> Toast.makeText(this, getString(R.string.lite_refresh_error, msg), Toast.LENGTH_SHORT).show() }
                     )
                 }
-                .setNegativeButton("退出登录") { _, _ ->
+                .setNegativeButton(getString(R.string.lite_sign_out)) { _, _ ->
                     LiteEngineHost.invoke("logoutZlib", null, onSuccess = {
                         zlibAccount = mapOf("loggedIn" to false)
                         renderSettingsSummary()
-                        Toast.makeText(this, "已退出 Z-Library", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.lite_signed_out), Toast.LENGTH_SHORT).show()
+                    }, onError = {
+                        Toast.makeText(this, getString(R.string.lite_logout_failed), Toast.LENGTH_LONG).show()
                     })
                 }
-                .setNeutralButton("关闭", null)
+                .setNeutralButton(getString(R.string.lite_close), null)
                 .show()
             return
         }
@@ -1169,11 +1212,11 @@ class LiteActivity : Activity() {
             setPadding(dp(18), dp(12), dp(18), dp(4))
         }
         val emailInput = EditText(this).apply {
-            hint = "Z-Library 邮箱"
+            hint = getString(R.string.lite_email)
             isSingleLine = true
         }
         val pwdInput = EditText(this).apply {
-            hint = "密码"
+            hint = getString(R.string.lite_password)
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -1182,33 +1225,58 @@ class LiteActivity : Activity() {
         box.addView(pwdInput)
 
         AlertDialog.Builder(this)
-            .setTitle("登录 Z-Library")
+            .setTitle(getString(R.string.lite_sign_in_title))
             .setView(box)
-            .setPositiveButton("登录") { _, _ ->
+            .setPositiveButton(getString(R.string.lite_sign_in)) { _, _ ->
                 val email = emailInput.text.toString().trim()
                 val pwd = pwdInput.text.toString()
                 if (email.isEmpty() || pwd.isEmpty()) {
-                    Toast.makeText(this, "请输入邮箱和密码", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.lite_missing_credentials), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                Toast.makeText(this, "正在登录 Z-Library…", Toast.LENGTH_SHORT).show()
-                LiteEngineHost.invoke(
-                    "loginZlibPassword",
-                    mapOf("email" to email, "password" to pwd),
-                    onSuccess = { res ->
-                        @Suppress("UNCHECKED_CAST")
-                        zlibAccount = (res as? Map<String, Any?>) ?: emptyMap()
-                        renderSettingsSummary()
-                        Toast.makeText(this, "Z-Library 登录成功", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { msg ->
-                        Toast.makeText(this, "登录失败：$msg", Toast.LENGTH_LONG).show()
-                    }
-                )
+                loginWithMirrors(email, pwd)
             }
-            .setNeutralButton("Token 登录") { _, _ -> showZlibTokenDialog() }
-            .setNegativeButton("取消", null)
+            .setNeutralButton(getString(R.string.lite_use_token)) { _, _ -> showZlibTokenDialog() }
+            .setNegativeButton(getString(R.string.lite_cancel), null)
             .show()
+    }
+
+    private fun loginWithMirrors(email: String, password: String, confirmed: List<String>? = null) {
+        passwordLoginBusy = true
+        val message = if (confirmed == null) getString(R.string.lite_checking_mirrors) else getString(R.string.lite_retrying)
+        loginProgress = AlertDialog.Builder(this).setMessage(message)
+            .setNegativeButton(getString(R.string.lite_close), null).show()
+        LiteEngineHost.invoke(
+            "loginZlibPassword",
+            mapOf("email" to email, "password" to password, "confirmedOrigins" to confirmed),
+            onSuccess = { res ->
+                passwordLoginBusy = false
+                if (isFinishing || isDestroyed) return@invoke
+                @Suppress("UNCHECKED_CAST")
+                val reply = res as? Map<String, Any?> ?: emptyMap()
+                val origins = (reply["retryOrigins"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+                if (origins.isNotEmpty() && confirmed == null) {
+                    val first = reply["failedOrigin"]
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.lite_confirm_mirrors))
+                        .setMessage(getString(R.string.lite_mirrors_warning, first) +
+                            origins.joinToString("\n"))
+                        .setPositiveButton(getString(R.string.lite_retry_mirrors)) { _, _ -> loginWithMirrors(email, password, origins) }
+                        .setNegativeButton(getString(R.string.lite_cancel), null)
+                        .show()
+                } else if (reply["loggedIn"] == true) {
+                    zlibAccount = reply
+                    renderSettingsSummary()
+                    Toast.makeText(this, getString(R.string.lite_signed_in_zlib), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onError = { msg ->
+                passwordLoginBusy = false
+                if (!isFinishing && !isDestroyed) {
+                    Toast.makeText(this, getString(R.string.lite_login_error, msg), Toast.LENGTH_LONG).show()
+                }
+            }
+        )
     }
 
     private fun showZlibTokenDialog() {
@@ -1228,16 +1296,16 @@ class LiteActivity : Activity() {
         box.addView(keyInput)
 
         AlertDialog.Builder(this)
-            .setTitle("Token 登录 Z-Library")
+            .setTitle(getString(R.string.lite_token_title))
             .setView(box)
-            .setPositiveButton("保存并登录") { _, _ ->
+            .setPositiveButton(getString(R.string.lite_save_token)) { _, _ ->
                 val uid = idInput.text.toString().trim()
                 val ukey = keyInput.text.toString().trim()
                 if (uid.isEmpty() || ukey.isEmpty()) {
-                    Toast.makeText(this, "请输入 userid 和 userkey", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.lite_missing_token), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                Toast.makeText(this, "正在验证 Token…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.lite_checking_token), Toast.LENGTH_SHORT).show()
                 LiteEngineHost.invoke(
                     "loginZlibToken",
                     mapOf("userId" to uid, "userKey" to ukey),
@@ -1245,20 +1313,20 @@ class LiteActivity : Activity() {
                         @Suppress("UNCHECKED_CAST")
                         zlibAccount = (res as? Map<String, Any?>) ?: emptyMap()
                         renderSettingsSummary()
-                        Toast.makeText(this, "Token 登录成功", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.lite_token_ok), Toast.LENGTH_SHORT).show()
                     },
                     onError = { msg ->
-                        Toast.makeText(this, "验证失败：$msg", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, getString(R.string.lite_token_failed, msg), Toast.LENGTH_LONG).show()
                     }
                 )
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.lite_cancel), null)
             .show()
     }
 
     private fun renderSettingsSummary() {
         val enabled = sourcesList.filter { it["enabled"] == true }
-        settingsSourcesCountLabel.text = "已启用 ${enabled.size} / ${sourcesList.size} 个书源"
+        settingsSourcesCountLabel.text = getString(R.string.lite_enabled_sources, enabled.size, sourcesList.size)
         settingsSourceGrid.removeAllViews()
         var i = 0
         while (i < enabled.size) {
@@ -1274,26 +1342,41 @@ class LiteActivity : Activity() {
                 if (idx < enabled.size) {
                     val srcId = enabled[idx]["id"]?.toString() ?: ""
                     val name = enabled[idx]["name"]?.toString() ?: ""
-                    val statusText = enabled[idx]["status"]?.toString()?.ifEmpty { "待测速" } ?: "待测速"
+                    val latency = enabled[idx]["latency"] as? Number
+                    val online = (enabled[idx]["online"] as? Number)?.toInt() ?: 0
+                    val statusText = when (enabled[idx]["status"]) {
+                        "reachable" -> getString(R.string.lite_available) +
+                            (latency?.let { " · " + it + "ms" } ?: "")
+                        "online" -> if (online > 0) getString(R.string.lite_nodes, online)
+                            else getString(R.string.lite_online)
+                        "challenge" -> getString(R.string.lite_verification).trim()
+                        "unavailable" -> getString(R.string.lite_unavailable)
+                        else -> getString(R.string.lite_untested)
+                    }
                     val hostText = enabled[idx]["host"]?.toString() ?: ""
                     val isZlib = srcId == "zlibrary"
                     val subLine = if (isZlib) {
                         val acct = if (zlibAccount["loggedIn"] == true) {
                             val rem = (zlibAccount["remaining"] as? Number)?.toInt()
                             val lim = (zlibAccount["dailyLimit"] as? Number)?.toInt()
-                            if (rem != null && lim != null) "剩余 $rem/$lim" else "已登录"
+                            if (rem != null && lim != null) getString(R.string.lite_remaining, rem, lim) else getString(R.string.lite_signed_in)
                         } else {
-                            "未登录 · 点击登录"
+                            getString(R.string.lite_login_hint)
                         }
                         "$statusText\n$acct"
                     } else {
-                        if (hostText.isNotEmpty()) "$statusText\n$hostText" else statusText
+                        when {
+                            hostText.isNotEmpty() -> "$statusText\n$hostText"
+                            enabled[idx]["status"] == "unavailable" ->
+                                "$statusText\n" + getString(R.string.lite_no_mirrors)
+                            else -> statusText
+                        }
                     }
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         background = if (isZlib) makeButtonBg(selected = false, bordered = true) else makeBorderedBox(Color.WHITE)
                         setPadding(dp(10), dp(8), dp(10), dp(8))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                             if (col == 0) rightMargin = dp(4) else leftMargin = dp(4)
                         }
                         if (isZlib) {
@@ -1310,6 +1393,9 @@ class LiteActivity : Activity() {
                     })
                     card.addView(TextView(this).apply {
                         text = subLine
+                        minLines = 2
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
                         setTextColor(if (isZlib) Color.BLACK else Color.DKGRAY)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                         setPadding(0, dp(2), 0, 0)
@@ -1338,11 +1424,11 @@ class LiteActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        topRow.addView(makeActionButton("返回", primary = false) { onBackPressed() }.apply {
+        topRow.addView(makeActionButton(getString(R.string.lite_back), primary = false) { onBackPressed() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(66), dp(40))
         })
         topRow.addView(TextView(this).apply {
-            text = "书源管理"
+            text = getString(R.string.lite_sources)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
@@ -1412,18 +1498,18 @@ class LiteActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        topRow.addView(makeActionButton("返回", primary = false) { onBackPressed() }.apply {
+        topRow.addView(makeActionButton(getString(R.string.lite_back), primary = false) { onBackPressed() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(66), dp(40))
         })
         topRow.addView(TextView(this).apply {
-            text = "我的书库与下载"
+            text = getString(R.string.lite_library_downloads)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(10), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        topRow.addView(makeActionButton("刷新", primary = false) { loadLibrary() }.apply {
+        topRow.addView(makeActionButton(getString(R.string.lite_refresh), primary = false) { loadLibrary() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(64), dp(38))
         })
         root.addView(topRow)
@@ -1470,7 +1556,7 @@ class LiteActivity : Activity() {
                 if (currentScreen == Screen.LIBRARY) renderLibraryPage()
             },
             onError = { msg ->
-                if (!silent) Toast.makeText(this, "读取书库失败：$msg", Toast.LENGTH_SHORT).show()
+                if (!silent) Toast.makeText(this, getString(R.string.lite_library_error, msg), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1494,14 +1580,14 @@ class LiteActivity : Activity() {
                 setBackgroundColor(Color.parseColor("#F0F0F0"))
             }
             row.addView(TextView(this).apply {
-                text = if (status == "failed") "失败：$title ($err)" else "下载中 $progress%：$title"
+                text = if (status == "failed") getString(R.string.lite_failed, title, err) else getString(R.string.lite_downloading_title, progress, title)
                 setTextColor(Color.BLACK)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            row.addView(makeActionButton("取消", primary = false) {
+            row.addView(makeActionButton(getString(R.string.lite_cancel), primary = false) {
                 LiteEngineHost.invoke("cancelDownload", mapOf("taskId" to id), onSuccess = { loadLibrary() })
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(dp(60), dp(34)).apply { leftMargin = dp(8) }
@@ -1512,8 +1598,8 @@ class LiteActivity : Activity() {
 
         libraryListContainer.removeAllViews()
         if (libraryBooks.isEmpty()) {
-            libraryListContainer.addView(makeEmptyText("暂无已下载书籍"))
-            libraryPageLabel.text = "第 1 / 1 页"
+            libraryListContainer.addView(makeEmptyText(getString(R.string.lite_empty_library)))
+            libraryPageLabel.text = getString(R.string.lite_first_page)
             libraryPrevBtn.isEnabled = false
             libraryNextBtn.isEnabled = false
             return
@@ -1560,15 +1646,15 @@ class LiteActivity : Activity() {
                 ellipsize = TextUtils.TruncateAt.END
             })
             row.addView(col)
-            row.addView(makeActionButton("删除", primary = false) {
-                confirmDeleteBook(id, title, fileName)
+            row.addView(makeActionButton(getString(R.string.lite_delete), primary = false) {
+                confirmDeleteBook(id, title)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(dp(58), dp(34)).apply { leftMargin = dp(8) }
             })
             libraryListContainer.addView(row)
             libraryListContainer.addView(makeDivider())
         }
-        libraryPageLabel.text = "第 ${libraryPageIndex + 1} / $total 页"
+        libraryPageLabel.text = getString(R.string.lite_page, libraryPageIndex + 1, total)
         libraryPrevBtn.isEnabled = libraryPageIndex > 0
         libraryNextBtn.isEnabled = libraryPageIndex + 1 < total
     }
@@ -1577,18 +1663,24 @@ class LiteActivity : Activity() {
         LiteEngineHost.invoke(
             "openBook",
             mapOf("id" to id, "title" to title, "format" to format, "fileName" to fileName),
-            onError = { msg -> Toast.makeText(this, "打开失败：$msg", Toast.LENGTH_SHORT).show() }
+            onError = { msg -> Toast.makeText(this, getString(R.string.lite_open_error, msg), Toast.LENGTH_SHORT).show() }
         )
     }
 
-    private fun confirmDeleteBook(id: String, title: String, fileName: String) {
+    private fun confirmDeleteBook(id: String, title: String) {
         AlertDialog.Builder(this)
-            .setTitle("删除书籍")
-            .setMessage("确认删除《$title》？")
-            .setPositiveButton("删除") { _, _ ->
-                LiteEngineHost.invoke("deleteBook", mapOf("id" to id, "fileName" to fileName), onSuccess = { loadLibrary() })
+            .setTitle(getString(R.string.lite_delete_book))
+            .setMessage(getString(R.string.lite_confirm_delete, title))
+            .setPositiveButton(getString(R.string.lite_delete)) { _, _ ->
+                LiteEngineHost.invoke("deleteBook", mapOf("id" to id),
+                    onSuccess = { synced ->
+                        loadLibrary()
+                        if (synced != true) Toast.makeText(this, getString(R.string.lite_history_failed), Toast.LENGTH_LONG).show()
+                    },
+                    onError = { msg -> Toast.makeText(this, getString(R.string.lite_delete_error, msg), Toast.LENGTH_LONG).show() }
+                )
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.lite_cancel), null)
             .show()
     }
 
@@ -1606,11 +1698,11 @@ class LiteActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        topRow.addView(makeActionButton("返回", primary = false) { onBackPressed() }.apply {
+        topRow.addView(makeActionButton(getString(R.string.lite_back), primary = false) { onBackPressed() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(64), dp(42))
         })
         resultsSearchInput = EditText(this).apply {
-            hint = "搜索书名/作者"
+            hint = getString(R.string.lite_search_short)
             setHintTextColor(Color.DKGRAY)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -1630,7 +1722,7 @@ class LiteActivity : Activity() {
             }
         }
         topRow.addView(resultsSearchInput)
-        topRow.addView(makeActionButton("搜索", primary = true) {
+        topRow.addView(makeActionButton(getString(R.string.lite_search), primary = true) {
             startSearch(resultsSearchInput.text.toString(), fromScreen = previousScreen)
         }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(64), dp(42))
@@ -1689,7 +1781,7 @@ class LiteActivity : Activity() {
             },
             onError = { msg ->
                 searchComplete = true
-                Toast.makeText(this, "搜索失败：$msg", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.lite_search_error, msg), Toast.LENGTH_SHORT).show()
                 renderResultsPage()
             }
         )
@@ -1702,7 +1794,7 @@ class LiteActivity : Activity() {
 
     private fun renderResultsChips() {
         resultsStatusChips.removeAllViews()
-        resultsStatusChips.addView(makeChip("全部 (${searchBooks.size})", selectedSourceFilter == null) {
+        resultsStatusChips.addView(makeChip(getString(R.string.lite_all, searchBooks.size), selectedSourceFilter == null) {
             selectedSourceFilter = null
             resultsPageIndex = 0
             renderResultsChips()
@@ -1715,8 +1807,8 @@ class LiteActivity : Activity() {
             val suffix = when (phase) {
                 "searching" -> "…"
                 "completed" -> " $count"
-                "rateLimited" -> " 限流"
-                "challengeRequired" -> " 需验证"
+                "rateLimited" -> getString(R.string.lite_limited)
+                "challengeRequired" -> getString(R.string.lite_verification)
                 "failed" -> " ×"
                 else -> ""
             }
@@ -1733,8 +1825,8 @@ class LiteActivity : Activity() {
         resultsListContainer.removeAllViews()
         val list = filteredSearchBooks()
         if (list.isEmpty()) {
-            resultsListContainer.addView(makeEmptyText(if (!searchComplete) "正在检索书源，结果实时返回…" else "未找到相关书籍"))
-            resultsPageLabel.text = "第 1 / 1 页"
+            resultsListContainer.addView(makeEmptyText(if (!searchComplete) getString(R.string.lite_searching) else getString(R.string.lite_no_matches)))
+            resultsPageLabel.text = getString(R.string.lite_first_page)
             resultsPrevBtn.isEnabled = false
             resultsNextBtn.isEnabled = false
             return
@@ -1756,7 +1848,7 @@ class LiteActivity : Activity() {
             })
             resultsListContainer.addView(makeDivider())
         }
-        resultsPageLabel.text = "第 ${resultsPageIndex + 1} / $total 页"
+        resultsPageLabel.text = getString(R.string.lite_page, resultsPageIndex + 1, total)
         resultsPrevBtn.isEnabled = resultsPageIndex > 0
         resultsNextBtn.isEnabled = resultsPageIndex + 1 < total
     }
@@ -1771,11 +1863,11 @@ class LiteActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        topRow.addView(makeActionButton("返回", primary = false) { onBackPressed() }.apply {
+        topRow.addView(makeActionButton(getString(R.string.lite_back), primary = false) { onBackPressed() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(70), dp(40))
         })
         topRow.addView(TextView(this).apply {
-            text = "书籍详情"
+            text = getString(R.string.lite_detail)
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
@@ -1836,7 +1928,7 @@ class LiteActivity : Activity() {
 
         detailTitleView.text = title
         detailMetaView.text = author
-        detailStatusView.text = "正在获取详情与下载地址…"
+        detailStatusView.text = getString(R.string.lite_loading_detail)
         detailDescView.text = ""
         detailActionsContainer.removeAllViews()
 
@@ -1852,9 +1944,9 @@ class LiteActivity : Activity() {
             },
             onError = { msg ->
                 if (currentDetailLink != link) return@invoke
-                detailStatusView.text = "获取详情失败：$msg"
+                detailStatusView.text = getString(R.string.lite_detail_error, msg)
                 detailActionsContainer.removeAllViews()
-                detailActionsContainer.addView(makeActionButton("重试", primary = true) {
+                detailActionsContainer.addView(makeActionButton(getString(R.string.lite_retry), primary = true) {
                     openBookDetail(summary)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
@@ -1884,10 +1976,10 @@ class LiteActivity : Activity() {
 
         detailTitleView.text = title
         detailMetaView.text = listOf(
-            if (author.isNotBlank()) "作者：$author" else "",
-            "出版社：${publisher.ifBlank { "未知" }}",
-            if (source.isNotBlank()) "书源：$source" else "",
-            if (metaInfo.isNotBlank()) "信息：$metaInfo" else "格式：$format"
+            if (author.isNotBlank()) getString(R.string.lite_author, author) else "",
+            getString(R.string.lite_publisher, publisher.ifBlank { getString(R.string.lite_unknown) }),
+            if (source.isNotBlank()) getString(R.string.lite_source, source) else "",
+            if (metaInfo.isNotBlank()) getString(R.string.lite_info, metaInfo) else getString(R.string.lite_format, format)
         ).filter { it.isNotBlank() }.joinToString("\n")
         detailDescView.text = desc
 
@@ -1896,37 +1988,37 @@ class LiteActivity : Activity() {
             tid == md5 || tid.startsWith("${md5}_")
         }
         detailStatusView.text = when {
-            active != null && active["status"] == "downloading" -> "正在下载：${active["progress"]}%"
-            active != null && active["status"] == "failed" -> "下载失败：${active["error"]}"
-            isDownloaded -> "已下载到本地书库"
+            active != null && active["status"] == "downloading" -> getString(R.string.lite_progress, active["progress"])
+            active != null && active["status"] == "failed" -> getString(R.string.lite_download_error, active["error"])
+            isDownloaded -> getString(R.string.lite_saved)
             else -> ""
         }
 
         detailActionsContainer.removeAllViews()
         if (isDownloaded) {
-            detailActionsContainer.addView(makeActionButton("用阅读器打开", primary = true) {
+            detailActionsContainer.addView(makeActionButton(getString(R.string.lite_open_reader), primary = true) {
                 openLocalBook(md5, title, format.lowercase(), fileName)
             }.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)) })
         } else if (isChapter) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(makeActionButton("下载 EPUB", primary = true) {
+            row.addView(makeActionButton(getString(R.string.lite_epub), primary = true) {
                 triggerDownload(info, "epub")
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f) })
-            row.addView(makeActionButton("下载 TXT", primary = false) {
+            row.addView(makeActionButton(getString(R.string.lite_txt), primary = false) {
                 triggerDownload(info, "txt")
             }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) } })
             detailActionsContainer.addView(row)
         } else {
-            detailActionsContainer.addView(makeActionButton("下载书籍 ($format)", primary = true) {
+            detailActionsContainer.addView(makeActionButton(getString(R.string.lite_download_format, format), primary = true) {
                 triggerDownload(info, format.lowercase())
             }.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)) })
         }
 
         if (link.isNotBlank()) {
-            detailActionsContainer.addView(makeActionButton("复制书籍链接", primary = false) {
+            detailActionsContainer.addView(makeActionButton(getString(R.string.lite_copy_link), primary = false) {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("BookLink", link))
-                Toast.makeText(this, "已复制链接", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.lite_copied), Toast.LENGTH_SHORT).show()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
                     topMargin = dp(8)
@@ -1938,12 +2030,12 @@ class LiteActivity : Activity() {
     private fun triggerDownload(info: Map<String, Any?>, format: String) {
         val payload = HashMap(info)
         payload["format"] = format
-        detailStatusView.text = "已加入下载队列…"
+        detailStatusView.text = getString(R.string.lite_queued)
         LiteEngineHost.invoke(
             "downloadBook",
             payload,
-            onSuccess = { Toast.makeText(this, "开始后台下载", Toast.LENGTH_SHORT).show() },
-            onError = { msg -> detailStatusView.text = "下载启动失败：$msg" }
+            onSuccess = { Toast.makeText(this, getString(R.string.lite_background), Toast.LENGTH_SHORT).show() },
+            onError = { msg -> detailStatusView.text = getString(R.string.lite_download_start_error, msg) }
         )
     }
 
@@ -1953,6 +2045,7 @@ class LiteActivity : Activity() {
 
     private fun handleEngineEvent(payload: Map<String, Any?>) {
         when (payload["type"]?.toString()) {
+            "login_waiting_mirrors" -> loginProgress?.setMessage(getString(R.string.lite_waiting_mirrors))
             "search_update" -> {
                 val seq = (payload["seq"] as? Number)?.toInt() ?: 0
                 if (seq != activeSearchSeq) return
@@ -1995,8 +2088,8 @@ class LiteActivity : Activity() {
                                     currentDetailInfo = updated
                                     renderDetailInfo(updated)
                                 }
-                                "failed" -> detailStatusView.text = "下载失败：${task["error"]}"
-                                else -> detailStatusView.text = "正在下载：${task["progress"]}%"
+                                "failed" -> detailStatusView.text = getString(R.string.lite_download_error, task["error"])
+                                else -> detailStatusView.text = getString(R.string.lite_progress, task["progress"])
                             }
                         }
                     }
@@ -2087,18 +2180,18 @@ class LiteActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
-        val prevBtn = makeActionButton("上一页", primary = false, onClick = onPrev).apply {
+        val prevBtn = makeActionButton(getString(R.string.lite_previous), primary = false, onClick = onPrev).apply {
             layoutParams = LinearLayout.LayoutParams(dp(92), dp(40))
         }
         val pageLabel = TextView(this).apply {
-            text = "第 1 / 1 页"
+            text = getString(R.string.lite_first_page)
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val nextBtn = makeActionButton("下一页", primary = false, onClick = onNext).apply {
+        val nextBtn = makeActionButton(getString(R.string.lite_next), primary = false, onClick = onNext).apply {
             layoutParams = LinearLayout.LayoutParams(dp(92), dp(40))
         }
         row.addView(prevBtn)
