@@ -2147,5 +2147,13 @@
   "metaYearLabel": "Year",
   "@metaYearLabel": {
     "description": "Label for publication year in the book details metadata card"
-  }
+  },
+  "signOutFailed": "Could not clear credentials. Please retry signing out.",
+  "@signOutFailed": {"description": "Could not clear credentials. Please retry signing out."},
+  "historySyncFailed": "Book deleted, but the history file could not be updated.",
+  "@historySyncFailed": {"description": "Book deleted, but the history file could not be updated."},
+  "libraryDeleteFailed": "Could not delete the book. Check storage permissions.",
+  "@libraryDeleteFailed": {"description": "Could not delete the book. Check storage permissions."},
+  "proxyRecoveryFailed": "Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again.",
+  "@proxyRecoveryFailed": {"description": "Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again."}
 }

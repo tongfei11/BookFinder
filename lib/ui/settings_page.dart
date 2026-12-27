@@ -315,13 +315,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   String _localeLabel(AppLocalizations l10n, Locale? locale) {
     if (locale == null) return l10n.systemLanguage;
-    return switch (locale.languageCode) {
+    return switch (locale.toString()) {
+      'zh_Hant' => '繁體中文',
       'zh' => '简体中文',
       'en' => 'English',
-      'de' => 'Deutsch',
-      'fr' => 'Français',
-      'es' => 'Español',
-      'ru' => 'Русский',
       _ => locale.languageCode,
     };
   }
@@ -1383,10 +1380,7 @@ class _LanguageSelectorWidget extends ConsumerWidget {
     const nativeNames = {
       'en': 'English',
       'zh': '简体中文',
-      'de': 'Deutsch',
-      'fr': 'Français',
-      'es': 'Español',
-      'ru': 'Русский',
+      'zh_Hant': '繁體中文',
     };
 
     return DropdownButtonFormField<Locale?>(
@@ -1404,14 +1398,14 @@ class _LanguageSelectorWidget extends ConsumerWidget {
         ...AppLocalizations.supportedLocales.map(
           (loc) => DropdownMenuItem(
             value: loc,
-            child: Text(nativeNames[loc.languageCode] ?? loc.languageCode),
+            child: Text(nativeNames[loc.toString()] ?? loc.languageCode),
           ),
         ),
       ],
       onChanged: (Locale? val) {
         ref.read(localeOverrideProvider.notifier).state = val;
         MyLibraryDb.instance
-            .savePreference('locale', val?.languageCode ?? '')
+            .savePreference('locale', val?.toString() ?? '')
             .catchError((_) => 0);
       },
     );

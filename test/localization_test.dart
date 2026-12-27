@@ -21,10 +21,10 @@ Map<String, dynamic> _readArb(String locale) {
 }
 
 void main() {
-  final locales = ['en', 'de', 'fr', 'es', 'ru', 'zh'];
+  final locales = ['en', 'zh', 'zh_Hant'];
 
   test('generated delegates expose exactly the shipped locales', () {
-    expect(AppLocalizations.supportedLocales.map((l) => l.languageCode),
+    expect(AppLocalizations.supportedLocales.map((l) => l.toString()),
         unorderedEquals(locales));
   });
 
@@ -39,16 +39,37 @@ void main() {
 
     for (final locale in locales.skip(1)) {
       final arb = _readArb(locale);
-      final keys = arb.keys
-          .where((k) => !k.startsWith('@') && k != '@@locale')
-          .toSet();
+      final keys =
+          arb.keys.where((k) => !k.startsWith('@') && k != '@@locale').toSet();
       expect(
         keys,
         templateKeys,
-        reason:
-            'app_$locale.arb must translate every key the template has',
+        reason: 'app_$locale.arb must translate every key the template has',
       );
     }
+  });
+
+  test('Lite translations preserve every native key and format argument', () {
+    Map<String, List<String>> signatures(String folder) {
+      final xml =
+          File('android/app/src/main/res/$folder/lite.xml').readAsStringSync();
+      final strings =
+          RegExp(r'<string name="([^"]+)">(.*?)</string>').allMatches(xml);
+      return {
+        for (final entry in strings)
+          entry[1]!: RegExp(r'%[0-9]+\$s')
+              .allMatches(entry[2]!)
+              .map((arg) => arg[0]!)
+              .toList()
+            ..sort(),
+      };
+    }
+
+    final template = signatures('values');
+    expect(template, contains('lite_mirrors_warning'));
+    expect(template['lite_mirrors_warning'], [r'%1$s']);
+    expect(signatures('values-zh'), template);
+    expect(signatures('values-b+zh+Hant'), template);
   });
 
   test('arb files carry descriptions for every template key', () {
@@ -62,64 +83,13 @@ void main() {
     }
   });
 
-  test('German translations actually differ from English', () {
-    final en = _readArb('en');
-    final de = _readArb('de');
-    var translated = 0;
-    for (final key in en.keys.where((k) => !k.startsWith('@'))) {
-      if (key == '@@locale' || key == 'appTitle') continue;
-      if (en[key] != de[key]) translated++;
-    }
-    expect(translated, greaterThan(20),
-        reason: 'most strings should be really translated, not copied');
-  });
-
-  testWidgets('localized strings resolve per locale', (tester) async {
-    late AppLocalizations de;
-    late AppLocalizations fr;
-    late AppLocalizations ru;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('de'),
-        builder: (context, _) {
-          de = AppLocalizations.of(context);
-          return const SizedBox();
-        },
-      ),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('fr'),
-        builder: (context, _) {
-          fr = AppLocalizations.of(context);
-          return const SizedBox();
-        },
-      ),
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('ru'),
-        builder: (context, _) {
-          ru = AppLocalizations.of(context);
-          return const SizedBox();
-        },
-      ),
-    );
-
-    expect(de.settingsTitle, 'Einstellungen');
-    expect(de.cancel, 'Abbrechen');
-    expect(fr.settingsTitle, 'Paramètres');
-    expect(fr.cancel, 'Annuler');
-    expect(ru.settingsTitle, 'Настройки');
-    expect(ru.cancel, 'Отмена');
+  test('Chinese scripts have distinct interface translations', () {
+    const hant = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant');
+    expect(lookupAppLocalizations(hant).settingsTitle, '設定');
+    expect(lookupAppLocalizations(const Locale('zh')).settingsTitle, '设置');
+    expect(
+        lookupAppLocalizations(const Locale('en')).settingsTitle, 'Settings');
+    expect(lookupAppLocalizations(hant).readerForFormat('EPUB'), 'EPUB 閱讀器');
   });
 
   testWidgets('the language dropdown writes the locale preference',
@@ -160,8 +130,7 @@ void main() {
     expect(placeholders, contains('query'));
   });
 
-  test('Simplified Chinese localization exposes key BookFinder UI strings',
-      () {
+  test('Simplified Chinese localization exposes key BookFinder UI strings', () {
     final l10n = lookupAppLocalizations(const Locale('zh'));
     expect(l10n.mirrorsTitle, '镜像节点管理');
     expect(l10n.syncTraditionalSimplified, '简繁同步搜');

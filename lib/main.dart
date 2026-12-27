@@ -163,11 +163,7 @@ void main(List<String> args) async {
           .getPreference('locale')
           .catchError((e) => '') as String? ??
       '';
-  Locale? startLocale;
-  final supported = AppLocalizations.supportedLocales;
-  for (final locale in supported) {
-    if (locale.languageCode == savedLocaleCode) startLocale = locale;
-  }
+  final startLocale = savedAppLocale(savedLocaleCode, AppLocalizations.supportedLocales);
 
   // Check onboarding status
   bool onboardingCompleted = await dataBase

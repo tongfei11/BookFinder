@@ -193,17 +193,17 @@ void main() {
         readerPreferencesProvider.overrideWithValue(_MemoryPreferences())
       ],
       child: MaterialApp(
-        locale: const Locale('de'),
+        locale: const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const Scaffold(body: ReaderAppSetting(format: 'epub')),
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('EPUB-Lese-App'), findsOneWidget);
+    expect(find.text('EPUB 閱讀器'), findsOneWidget);
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    expect(find.text('Jedes Mal fragen'), findsWidgets);
+    expect(find.text('每次詢問'), findsWidgets);
     expect(find.text('Ask every time'), findsNothing);
   });
 

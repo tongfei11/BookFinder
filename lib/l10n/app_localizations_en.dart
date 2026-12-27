@@ -1548,4 +1548,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get metaYearLabel => 'Year';
+
+  @override
+  String get signOutFailed =>
+      'Could not clear credentials. Please retry signing out.';
+
+  @override
+  String get historySyncFailed =>
+      'Book deleted, but the history file could not be updated.';
+
+  @override
+  String get libraryDeleteFailed =>
+      'Could not delete the book. Check storage permissions.';
+
+  @override
+  String get proxyRecoveryFailed =>
+      'Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again.';
 }

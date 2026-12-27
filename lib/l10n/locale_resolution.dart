@@ -1,26 +1,30 @@
 import 'package:flutter/widgets.dart';
 
-/// Picks the app locale for the given system preferences.
-///
-/// Flutter's default resolution falls back to the first supported locale.
-/// The generated list is alphabetical, so an unsupported system language
-/// (for example Greek) used to open the app in German. Match the user's
-/// language when the app has it and use English, the translation template,
-/// for everything else.
+const traditionalChinese =
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant');
+
+Locale? savedAppLocale(String code, Iterable<Locale> supported) {
+  for (final locale in supported) {
+    if (locale.toString() == code) return locale;
+  }
+  return null;
+}
+
 Locale resolveAppLocale(
-  Iterable<Locale>? preferred,
-  Iterable<Locale> supported,
-) {
-  final supportedLocales = supported.toList(growable: false);
+    Iterable<Locale>? preferred, Iterable<Locale> supported) {
   for (final locale in preferred ?? const <Locale>[]) {
-    for (final candidate in supportedLocales) {
-      if (candidate.languageCode == locale.languageCode) {
-        return candidate;
+    if (locale.languageCode == 'zh') {
+      final useTraditional = locale.scriptCode == 'Hant' ||
+          (locale.scriptCode == null &&
+              const {'TW', 'HK', 'MO'}.contains(locale.countryCode));
+      if (useTraditional && supported.contains(traditionalChinese)) {
+        return traditionalChinese;
       }
     }
+    final base = Locale(locale.languageCode);
+    if (supported.contains(base)) return base;
   }
-  return supportedLocales.firstWhere(
-    (locale) => locale.languageCode == 'en',
-    orElse: () => supportedLocales.first,
-  );
+  return supported.contains(const Locale('en'))
+      ? const Locale('en')
+      : supported.first;
 }

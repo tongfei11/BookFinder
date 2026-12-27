@@ -6,60 +6,46 @@ import 'package:openlib/l10n/locale_resolution.dart';
 void main() {
   final supported = AppLocalizations.supportedLocales;
 
-  test('unsupported system languages fall back to English', () {
-    expect(
-      resolveAppLocale(<Locale>[const Locale('el')], supported),
-      const Locale('en'),
-    );
-  });
-
-  test('supported languages win over the English fallback', () {
-    expect(
-      resolveAppLocale(<Locale>[const Locale('de', 'AT')], supported),
-      const Locale('de'),
-    );
-    expect(
-      resolveAppLocale(<Locale>[const Locale('fr')], supported),
-      const Locale('fr'),
-    );
-    expect(
-      resolveAppLocale(<Locale>[const Locale('en', 'GB')], supported),
-      const Locale('en'),
-    );
-  });
-
-  test('the first supported preference wins', () {
-    expect(
-      resolveAppLocale(
-        <Locale>[const Locale('el'), const Locale('es')],
-        supported,
-      ),
-      const Locale('es'),
-    );
-  });
-
-  test('an empty or missing preference list falls back to English', () {
-    expect(resolveAppLocale(null, supported), const Locale('en'));
-    expect(resolveAppLocale(const <Locale>[], supported), const Locale('en'));
-  });
-
-  test('all Chinese language and script subtags resolve to zh', () {
-    final chineseLocales = <Locale>[
-      const Locale('zh'),
-      const Locale('zh', 'CN'),
-      const Locale.fromSubtags(
-          languageCode: 'zh', scriptCode: 'Hans', countryCode: 'CN'),
-      const Locale('zh', 'TW'),
-      const Locale('zh', 'HK'),
-      const Locale.fromSubtags(
-          languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW'),
-    ];
-    for (final loc in chineseLocales) {
-      expect(
-        resolveAppLocale(<Locale>[loc], supported),
-        const Locale('zh'),
-        reason: '$loc should resolve to zh',
-      );
+  test(
+      'unsupported languages follow the next preference or fall back to English',
+      () {
+    for (final code in ['de', 'es', 'fr', 'ru', 'el']) {
+      expect(resolveAppLocale([Locale(code)], supported), const Locale('en'));
+      expect(savedAppLocale(code, supported), isNull);
     }
+    expect(
+        resolveAppLocale(const [Locale('de'), Locale('zh', 'HK')], supported),
+        traditionalChinese);
+    expect(resolveAppLocale(null, supported), const Locale('en'));
+    expect(resolveAppLocale([], supported), const Locale('en'));
+  });
+
+  test('Chinese script overrides region, otherwise TW HK MO select Hant', () {
+    for (final region in ['TW', 'HK', 'MO']) {
+      expect(resolveAppLocale([Locale('zh', region)], supported),
+          traditionalChinese);
+    }
+    for (final locale in const [
+      Locale('zh'),
+      Locale('zh', 'CN'),
+      Locale('zh', 'SG'),
+      Locale.fromSubtags(
+          languageCode: 'zh', scriptCode: 'Hans', countryCode: 'TW')
+    ]) {
+      expect(resolveAppLocale([locale], supported), const Locale('zh'));
+    }
+    expect(
+        resolveAppLocale(const [
+          Locale.fromSubtags(
+              languageCode: 'zh', scriptCode: 'Hant', countryCode: 'CN')
+        ], supported),
+        traditionalChinese);
+  });
+
+  test('saved overrides round-trip without losing Chinese script', () {
+    for (final loc in supported) {
+      expect(savedAppLocale(loc.toString(), supported), loc);
+    }
+    expect(savedAppLocale('', supported), isNull);
   });
 }

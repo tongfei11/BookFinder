@@ -470,5 +470,9 @@
   "noCoverLabel": "无封面",
   "metaFormatLabel": "格式",
   "metaSizeLabel": "大小",
-  "metaYearLabel": "年份"
+  "metaYearLabel": "年份",
+  "signOutFailed": "登录凭据未能清除，请重新退出登录。",
+  "historySyncFailed": "书籍已删除，但历史清单更新失败。",
+  "libraryDeleteFailed": "删除书籍失败，请检查存储权限。",
+  "proxyRecoveryFailed": "代理设置恢复失败，已停用代理。请重新填写并保存。"
 }
