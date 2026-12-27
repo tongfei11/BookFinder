@@ -192,6 +192,7 @@ class ZlibraryAccountService {
       '$cleanBase/eapi/user/login',
       data: {'email': email.trim(), 'password': password},
       options: Options(
+        followRedirects: false,
         contentType: Headers.formUrlEncodedContentType,
         responseType: ResponseType.plain,
         validateStatus: (_) => true,
@@ -229,7 +230,9 @@ class ZlibraryAccountService {
       savedAt: _clock(),
     );
 
-    await _credentialStore.saveZlibraryCredentials(creds);
+    if (!await _credentialStore.saveZlibraryCredentials(creds)) {
+      throw StateError('无法保存登录凭据，请检查安全存储');
+    }
     await _saveCachedQuota(null);
     final quota = await refreshQuota(origin: cleanBase);
     return (credentials: creds, quota: quota);
@@ -268,7 +271,9 @@ class ZlibraryAccountService {
       verifiedQuota = probe.quota;
     }
 
-    await _credentialStore.saveZlibraryCredentials(tempCreds);
+    if (!await _credentialStore.saveZlibraryCredentials(tempCreds)) {
+      throw StateError('无法保存登录凭据，请检查安全存储');
+    }
     await _saveCachedQuota(verifiedQuota);
     return (credentials: tempCreds, quota: verifiedQuota);
   }

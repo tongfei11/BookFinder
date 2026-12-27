@@ -177,6 +177,9 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
       if (!mounted) return;
       ref.invalidate(zlibCredentialsProvider);
       ref.read(zlibQuotaProvider.notifier).clear();
+    } catch (_) {
+      if (!mounted) return;
+      showSnackBar(context: context, message: AppLocalizations.of(context).signOutFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -124,6 +124,8 @@ class SecureCredentialStore {
   }
 
   Future<void> clearZlibraryCredentials() async {
-    await _backend.delete(_zlibKey);
+    if (!await _backend.delete(_zlibKey)) {
+      throw StateError('Credential deletion failed');
+    }
   }
 }

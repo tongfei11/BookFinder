@@ -15,7 +15,20 @@ import 'package:openlib/services/logger.dart';
 import 'package:openlib/services/preference_store.dart';
 import 'package:openlib/services/search_manager.dart';
 
+class _RejectDelete extends MemorySecureStorageBackend {
+  @override
+  Future<bool> delete(String key) async => false;
+}
+
 void main() {
+  test('logout reports credential removal failure', () async {
+    final service = ZlibraryAccountService(
+      credentialStore: SecureCredentialStore(backend: _RejectDelete()),
+      quotaStore: MemoryPreferenceStore(),
+    );
+    await expectLater(service.logout(), throwsStateError);
+  });
+
   test('SecureCredentialStore saves, loads, and clears credentials cleanly',
       () async {
     final backend = MemorySecureStorageBackend();
