@@ -21,14 +21,14 @@ class FileOpenAndDeleteButtons extends ConsumerWidget {
   final String id;
   final String format;
   final String? fileName;
-  final Function onDelete;
+  final VoidCallback? onDelete;
 
   const FileOpenAndDeleteButtons({
     super.key,
     required this.id,
     required this.format,
     this.fileName,
-    required this.onDelete,
+    this.onDelete,
   });
 
   String get actualFileName => fileName ?? "$id.$format";

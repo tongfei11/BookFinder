@@ -82,9 +82,11 @@ void main() {
     late HttpServer server;
     late String origin;
     late String profileMode;
+    late int loginStatus;
     late List<Map<String, String>> capturedHeaders;
 
     setUp(() async {
+      loginStatus = 200;
       profileMode = 'ok';
       capturedHeaders = [];
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -98,6 +100,14 @@ void main() {
 
         if (req.uri.path == '/eapi/user/login') {
           await utf8.decoder.bind(req).join();
+          if (loginStatus != 200) {
+            req.response.statusCode = loginStatus;
+            req.response.write(loginStatus == 401
+                ? '{"success":0,"error":"Invalid password"}'
+                : 'Service unavailable');
+            await req.response.close();
+            return;
+          }
           req.response.statusCode = 200;
           req.response.headers.contentType = ContentType.json;
           req.response.write(jsonEncode({
@@ -143,6 +153,24 @@ void main() {
 
     tearDown(() async {
       await server.close(force: true);
+    });
+
+    test('only server outages permit another mirror', () async {
+      final service = ZlibraryAccountService(
+        credentialStore: SecureCredentialStore(
+          backend: MemorySecureStorageBackend(),
+        ),
+        quotaStore: MemoryPreferenceStore(),
+        originResolver: () async => origin,
+      );
+      for (final status in [401, 429, 503]) {
+        loginStatus = status;
+        await expectLater(
+          service.loginWithPassword(email: 'ebook@example.com', password: 'pw'),
+          throwsA(isA<ZlibraryAuthException>().having(
+              (error) => error.retryable, 'retryable', status == 503)),
+        );
+      }
     });
 
     test(

@@ -215,6 +215,10 @@ class _BookPageState extends ConsumerState<BookPage> {
                       format: book.format ?? '',
                       fileName: book.fileName,
                       onDelete: () {
+                        if (!context.mounted ||
+                            ModalRoute.of(context)?.isCurrent != true) {
+                          return;
+                        }
                         Navigator.of(context).pop();
                       },
                     ),

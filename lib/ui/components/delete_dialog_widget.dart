@@ -12,14 +12,14 @@ class ShowDeleteDialog extends ConsumerWidget {
   final String id;
   final String format;
   final String? fileName;
-  final Function onDelete;
+  final VoidCallback? onDelete;
 
   const ShowDeleteDialog({
     super.key,
     required this.id,
     required this.format,
     this.fileName,
-    required this.onDelete,
+    this.onDelete,
   });
 
   @override
@@ -73,7 +73,7 @@ class ShowDeleteDialog extends ConsumerWidget {
                   content: Text(
                       synced ? l10n.bookDeleted : l10n.historySyncFailed)));
             }
-            onDelete();
+            onDelete?.call();
           },
           child: Text(l10n.delete),
         ),

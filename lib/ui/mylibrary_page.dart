@@ -656,11 +656,6 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                                           id: item.id,
                                           format: fmt,
                                           fileName: item.book.fileName,
-                                          onDelete: () {
-                                            ref.invalidate(myLibraryProvider);
-                                            ref.invalidate(
-                                                libraryBooksProvider);
-                                          },
                                         ),
                                       );
                                     },

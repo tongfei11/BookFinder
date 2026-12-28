@@ -13,10 +13,13 @@ abstract class SecureStorageBackend {
 }
 
 class AndroidKeystoreBackend implements SecureStorageBackend {
-  const AndroidKeystoreBackend();
+  const AndroidKeystoreBackend({this.strictReads = false});
+
+  final bool strictReads;
 
   @override
-  Future<String?> read(String key) => AndroidPlatformBridge.secureRead(key);
+  Future<String?> read(String key) =>
+      AndroidPlatformBridge.secureRead(key, strict: strictReads);
 
   @override
   Future<bool> write(String key, String value) =>

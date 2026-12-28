@@ -11,11 +11,12 @@ import 'package:openlib/services/library_history_manifest.dart';
 class _Db extends MyLibraryDb {
   _Db(this.dir) : super.internalForTest();
   final Directory dir;
+  String? storageOverride;
   final deleted = <String>[];
   final cleared = <String>[];
 
   @override
-  Future<dynamic> getPreference(String key) async => dir.path;
+  Future<dynamic> getPreference(String key) async => storageOverride ?? dir.path;
   @override
   Future<void> delete(String id) async {
     deleted.add(id);
@@ -40,7 +41,7 @@ void main() {
       files.dataBase = db = _Db(dir);
       addTearDown(() async {
         files.dataBase = original;
-        await dir.delete(recursive: true);
+        if (await dir.exists()) await dir.delete(recursive: true);
       });
     });
 
@@ -65,6 +66,22 @@ void main() {
       }
       expect(db.deleted, isEmpty);
       expect(db.cleared, isEmpty);
+    });
+
+    test('clears stale local entries after changing to SAF storage', () async {
+      final original = await File('${dir.path}/id.epub').create();
+      db.storageOverride = 'content://provider/tree/books';
+      await files.deleteLibraryBook('id', 'epub');
+      expect(db.deleted, ['id']);
+      expect(db.cleared, ['id.epub']);
+      expect(await original.exists(), isTrue);
+    });
+
+    test('clears stale entries when the local directory is gone', () async {
+      await dir.delete(recursive: true);
+      await files.deleteLibraryBook('id', 'epub');
+      expect(db.deleted, ['id']);
+      expect(db.cleared, ['id.epub']);
     });
 
     test('removes file and state, including stale entries', () async {

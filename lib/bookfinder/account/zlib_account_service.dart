@@ -97,7 +97,8 @@ class ZlibraryQuota {
 }
 
 class ZlibraryAuthException implements Exception {
-  const ZlibraryAuthException(this.message);
+  const ZlibraryAuthException(this.message, {this.retryable = false});
+  final bool retryable;
   final String message;
 
   @override
@@ -205,7 +206,12 @@ class ZlibraryAccountService {
         (decoded['success'] != 1 && decoded['success'] != true)) {
       final err = decoded?['error']?.toString() ??
           'Login failed (HTTP ${response.statusCode ?? 0})';
-      throw ZlibraryAuthException(err);
+      // A rejected login, including an explicit API error, must stop retries.
+      throw ZlibraryAuthException(
+        err,
+        retryable: decoded?['error'] == null &&
+            (response.statusCode ?? 0) >= 500,
+      );
     }
 
     final user = decoded['user'];

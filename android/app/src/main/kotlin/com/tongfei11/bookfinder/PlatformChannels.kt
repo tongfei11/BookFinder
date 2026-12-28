@@ -302,11 +302,14 @@ internal class PlatformChannels(context: Context, private val activity: () -> Ac
                         }
                         Thread {
                             try {
-                                val deleted = DocumentsContract.deleteDocument(
-                                    contentResolver,
-                                    Uri.parse(docUri)
-                                )
-                                mainHandler.post { result.success(deleted) }
+                                val uri = Uri.parse(docUri)
+                                val deleted = try {
+                                    DocumentsContract.deleteDocument(contentResolver, uri)
+                                } catch (_: java.io.FileNotFoundException) {
+                                    false
+                                }
+                                val removed = deleted || isMissingSafBook(uri)
+                                mainHandler.post { result.success(removed) }
                             } catch (e: Exception) {
                                 mainHandler.post { result.success(false) }
                             }
@@ -473,9 +476,9 @@ internal class PlatformChannels(context: Context, private val activity: () -> Ac
             Base64.decode(parts[0], Base64.NO_WRAP) to Base64.decode(parts[1], Base64.NO_WRAP)
         } else {
             val payload = Base64.decode(encoded, Base64.NO_WRAP)
-            if (payload.isEmpty()) return null
+            require(payload.isNotEmpty()) { "Empty credential payload" }
             val ivLen = payload[0].toInt() and 0xFF
-            if (ivLen <= 0 || 1 + ivLen >= payload.size) return null
+            require(ivLen > 0 && 1 + ivLen < payload.size) { "Invalid credential payload" }
             payload.copyOfRange(1, 1 + ivLen) to payload.copyOfRange(1 + ivLen, payload.size)
         }
         val secretKey = getOrCreateSecretKey()
@@ -646,6 +649,25 @@ internal class PlatformChannels(context: Context, private val activity: () -> Ac
         return contentResolver.openInputStream(targetUri)?.use { input ->
             input.readBytes().toString(Charsets.UTF_8)
         }
+    }
+
+    // BookFinder stores books directly in the selected tree. A failed query
+    // (including lost permission) must never be treated as proof of absence.
+    private fun isMissingSafBook(uri: Uri): Boolean {
+        val target = DocumentsContract.getDocumentId(uri)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            uri, DocumentsContract.getTreeDocumentId(uri)
+        )
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+            if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+                cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR)) return false
+            while (cursor.moveToNext()) {
+                if (cursor.isNull(0) || cursor.getString(0) == target) return false
+            }
+            return true
+        }
+        return false
     }
 
     private fun listSafTreeBooks(treeUriStr: String): List<Map<String, String>> {

@@ -14,7 +14,12 @@ import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/library_history_manifest.dart';
 import 'package:openlib/state/state.dart'
-    show libraryBooksProvider, libraryTagsProvider, myLibraryProvider;
+    show
+        checkIdExists,
+        getBookByIdProvider,
+        libraryBooksProvider,
+        libraryTagsProvider,
+        myLibraryProvider;
 
 MyLibraryDb dataBase = MyLibraryDb.instance;
 
@@ -531,7 +536,7 @@ Future<void> deleteFile(String filePath) async {
     await File(filePath).delete();
   } on PathNotFoundException {
     // A book removed outside the app may still have a library entry.
-    if (!await File(filePath).parent.exists()) rethrow;
+    // This also covers a storage directory that was removed externally.
   }
 }
 
@@ -562,11 +567,11 @@ Future<bool> deleteLibraryBook(String id, String format, {String? fileName}) asy
     }
     final directory =
         (await dataBase.getPreference('bookStorageDirectory'))?.toString() ?? '';
-    if (directory.isEmpty || directory.startsWith('content://') ||
-        !await Directory(directory).exists()) {
-      throw const FileSystemException('书籍目录不可用，请检查目录授权');
+    // A legacy local filename cannot identify a document in a new SAF tree.
+    // Never remove a same-named file there.
+    if (directory.isNotEmpty && !directory.startsWith('content://')) {
+      await deleteFile('$directory/$name');
     }
-    await deleteFile('$directory/$name');
   }
   await dataBase.delete(id);
   await dataBase.deleteBookState(name);
@@ -576,6 +581,8 @@ Future<bool> deleteLibraryBook(String id, String format, {String? fileName}) asy
 Future<bool> deleteFileWithDbData(Ref ref, String md5, String format,
     {String? fileName}) async {
   final synced = await deleteLibraryBook(md5, format, fileName: fileName);
+  ref.invalidate(checkIdExists(md5));
+  ref.invalidate(getBookByIdProvider(md5));
   // ignore: unused_result
   ref.refresh(myLibraryProvider);
   // ignore: unused_result

@@ -151,11 +151,12 @@ class AndroidPlatformBridge {
     }
   }
 
-  static Future<String?> secureRead(String key) async {
+  static Future<String?> secureRead(String key, {bool strict = false}) async {
     if (!isAndroidSupported) return null;
     try {
       return await _channel.invokeMethod<String>('secureRead', {'key': key});
     } catch (_) {
+      if (strict) rethrow;
       return null;
     }
   }

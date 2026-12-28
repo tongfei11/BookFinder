@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openlib/bookfinder/account/secure_credential_store.dart';
@@ -29,12 +30,76 @@ class _FailingStore extends MemoryPreferenceStore {
       throw StateError('unavailable');
 }
 
+class _ReadFailure extends MemorySecureStorageBackend {
+  bool fail = false;
+  @override
+  Future<String?> read(String key) {
+    if (fail && key == NetworkConfigService.proxyPasswordSecureKey) {
+      throw StateError('Keystore unavailable');
+    }
+    return super.read(key);
+  }
+}
+
+class _PausedStore extends MemoryPreferenceStore {
+  final entered = Completer<void>();
+  final resume = Completer<void>();
+  @override
+  Future<void> write(String key, Object? value) async {
+    entered.complete();
+    await resume.future;
+    await super.write(key, value);
+  }
+}
+
 void main() {
   final service = NetworkConfigService.instance;
   const old = NetworkConfig(proxyHost: 'old', proxyPassword: 'original');
   const next = NetworkConfig(proxyHost: 'new', proxyPassword: 'changed');
   const key = NetworkConfigService.storageKey;
   const secret = NetworkConfigService.proxyPasswordSecureKey;
+  test('an unreadable previous secret aborts before any mutation', () async {
+    final secure = _ReadFailure();
+    final prefs = MemoryPreferenceStore();
+    await service.save(old, store: prefs, secureStore: secure);
+    secure.fail = true;
+    await expectLater(service.save(next, store: prefs, secureStore: secure),
+        throwsStateError);
+    secure.fail = false;
+    expect(await secure.read(secret), 'original');
+    expect(await service.load(store: prefs, secureStore: secure), old);
+  });
+
+  test('interrupted saves preserve non-proxy settings', () async {
+    final secure = _Secure();
+    final prefs = MemoryPreferenceStore();
+    const saved = NetworkConfig(
+        preferIpv4: true,
+        dohPreset: DohPreset.google,
+        proxyType: NetworkProxyType.http,
+        proxyHost: 'old');
+    await prefs.write(key, jsonEncode(saved.toJson()));
+    await secure.write('network_proxy_save_pending', '1');
+    final loaded = await service.load(store: prefs, secureStore: secure);
+    expect(loaded.preferIpv4, isTrue);
+    expect(loaded.dohPreset, DohPreset.google);
+    expect(loaded.proxyType, NetworkProxyType.none);
+    expect(service.recoveryRequired, isTrue);
+  });
+
+  test('load waits for an in-flight save to finish', () async {
+    final prefs = _PausedStore();
+    final secure = _Secure();
+    final saving = service.save(next, store: prefs, secureStore: secure);
+    await prefs.entered.future;
+    final loading = service.load(store: prefs, secureStore: secure);
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    prefs.resume.complete();
+    await saving;
+    expect(await loading, next);
+    expect(service.recoveryRequired, isFalse);
+  });
+
   test(
       'failed secure writes and deletes leave preferences and active settings unchanged',
       () async {

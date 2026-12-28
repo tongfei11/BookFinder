@@ -623,13 +623,6 @@ class _ActionButtonWidgetState extends ConsumerState<ActionButtonWidget> {
                 id: widget.data.md5,
                 format: savedFormat,
                 fileName: fileName,
-                onDelete: () async {
-                  await Future.delayed(const Duration(seconds: 1));
-                  // ignore: unused_result
-                  ref.refresh(checkIdExists(widget.data.md5));
-                  // ignore: unused_result
-                  ref.refresh(getBookByIdProvider(widget.data.md5));
-                },
               ),
               if (isChapterBook) ...[
                 if (savedInfo.contains('已下载至：'))

@@ -31,7 +31,7 @@ All three modes are available in the same APK. Choose Full for color or E Ink mo
 | E Ink (Full) | High contrast, reduced animation, and full-page navigation by swipe or hardware keys. |
 | Lite | Native Android lists for low-memory devices. Use on-screen buttons, volume keys or Page Up/Down to turn pages. |
 
-Full mode supports Simplified Chinese, Traditional Chinese and English. Choose a language in Settings or follow the system language. Lite mode follows the system language.
+Full mode supports Simplified Chinese, Traditional Chinese and English. Choose a language in Settings or follow the system language. Lite mode uses the same language setting and follows the system language by default.
 
 ### Features
 

@@ -29,9 +29,18 @@ Future<LoginReply> runLitePasswordLogin({
   Future<LoginReply?> attempt(String origin) async {
     try {
       return await authenticate(origin);
-    } on DioException {
+    } on DioException catch (error) {
+      if (!const {
+        DioExceptionType.connectionTimeout,
+        DioExceptionType.sendTimeout,
+        DioExceptionType.receiveTimeout,
+        DioExceptionType.connectionError,
+      }.contains(error.type)) {
+        rethrow;
+      }
       return null;
-    } on ZlibraryAuthException {
+    } on ZlibraryAuthException catch (error) {
+      if (!error.retryable) rethrow;
       return null;
     }
   }
@@ -41,7 +50,7 @@ Future<LoginReply> runLitePasswordLogin({
       final result = await attempt(origin);
       if (result != null) return result;
     }
-    throw Exception('所有已确认的镜像均登录失败，请检查账号、密码或网络');
+    throw Exception('所有已确认的镜像均连接失败，请检查网络或稍后重试');
   }
 
   final pending =

@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.database.sqlite.SQLiteDatabase
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -37,7 +39,7 @@ import kotlin.math.min
  *
  * Mirrors the latest BookFinder layout:
  * - Bottom 3 tabs: 首页 / 榜单 / 设置
- * - 首页: Search bar + 书库(history/downloads) button + Chinese trending paged list
+ * - 首页: Search bar + 书库(history/downloads) button + localized trending paged list
  * - 榜单: 2-column grouped ranking boards (微信读书 / 豆瓣读书 / 番茄小说 / 轻小说)
  * - 设置: 2-column enabled source cards + 书源管理 / 镜像更新 / 界面模式切换
  */
@@ -144,6 +146,28 @@ class LiteActivity : Activity() {
     private lateinit var sourcesView: View
     private lateinit var resultsView: View
     private lateinit var detailView: View
+
+    override fun attachBaseContext(base: Context) {
+        // Lite can cold-start without the Flutter UI. Read the same preference
+        // before constructing any views, without creating or migrating the DB.
+        val file = base.getDatabasePath("mylibrary.db")
+        val code = if (!file.isFile) null else try {
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY) {
+                // Leave corruption recovery to the database owner (sqflite).
+            }.use { db ->
+                db.rawQuery("SELECT value FROM preferences WHERE name = 'locale'", null).use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+            }
+        } catch (_: android.database.SQLException) {
+            null
+        }
+        val locale = liteLocaleOverride(code)
+        val context = if (locale == null) base else base.createConfigurationContext(
+            Configuration().apply { setLocale(locale) }
+        )
+        super.attachBaseContext(context)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -561,7 +585,10 @@ class LiteActivity : Activity() {
         homeListContainer.addView(makeEmptyText(getString(R.string.lite_loading_recs)))
         LiteEngineHost.invoke(
             "getTrending",
-            mapOf("lang" to "zh"),
+            mapOf("lang" to resources.configuration.let {
+                @Suppress("DEPRECATION")
+                if (android.os.Build.VERSION.SDK_INT >= 24) it.locales[0].language else it.locale.language
+            }),
             onSuccess = { res ->
                 trendingLoaded = true
                 @Suppress("UNCHECKED_CAST")
@@ -824,7 +851,7 @@ class LiteActivity : Activity() {
                 val map = res as? Map<String, Any?> ?: emptyMap()
                 @Suppress("UNCHECKED_CAST")
                 val items = (map["items"] as? List<Map<String, Any?>>) ?: emptyList()
-                rankingBooksHasMore = map["hasMore"] == true
+                rankingBooksHasMore = hasMoreRankingBooks(items, map["hasMore"])
                 rankingBooksList = items.toMutableList()
                 rankingPageStarts.addAll(items.indices step homePerPage())
                 rankingBooksPageIndex = 0
@@ -859,11 +886,11 @@ class LiteActivity : Activity() {
                 val map = res as? Map<String, Any?> ?: emptyMap()
                 @Suppress("UNCHECKED_CAST")
                 val items = (map["items"] as? List<Map<String, Any?>>) ?: emptyList()
+                rankingBooksHasMore = hasMoreRankingBooks(items, map["hasMore"])
                 if (items.isEmpty()) {
                     Toast.makeText(this, getString(R.string.lite_no_new_books), Toast.LENGTH_SHORT).show()
                 } else {
                     rankingBooksServerPage = nextServerPage
-                    rankingBooksHasMore = map["hasMore"] == true
                     val nextPage = rankingPageStarts.size
                     val first = rankingBooksList.size
                     rankingBooksList.addAll(items)

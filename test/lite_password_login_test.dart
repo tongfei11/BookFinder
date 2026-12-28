@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openlib/bookfinder/account/lite_password_login.dart';
 import 'package:openlib/bookfinder/account/zlib_account_service.dart';
@@ -14,7 +15,8 @@ void main() {
     final login = runLitePasswordLogin(
       enabled: () async => [a],
       probe: () => probes.future,
-      authenticate: (_) async => throw const ZlibraryAuthException('failed'),
+      authenticate: (_) async =>
+          throw const ZlibraryAuthException('unavailable', retryable: true),
       onWaiting: () => waiting.complete(),
     );
     await waiting.future;
@@ -24,6 +26,28 @@ void main() {
 
   final calls = <String>[];
   setUp(calls.clear);
+
+  for (final confirmed in [
+    null,
+    [b, c]
+  ]) {
+    test('credential rejection stops login (confirmed: $confirmed)', () async {
+      const rejection = ZlibraryAuthException('invalid password');
+      await expectLater(
+          runLitePasswordLogin(
+            confirmed: confirmed,
+            enabled: () async => [a],
+            probe: () async => [b, c],
+            onWaiting: () => fail('must not suggest another mirror'),
+            authenticate: (url) async {
+              calls.add(url);
+              throw rejection;
+            },
+          ),
+          throwsA(same(rejection)));
+      expect(calls, [confirmed?.first ?? a]);
+    });
+  }
 
   test(
       'starts probes immediately but successful first login never waits for them',
@@ -51,7 +75,11 @@ void main() {
       () async {
     Future<LoginReply> login(String url) async {
       calls.add(url);
-      if (url != c) throw const ZlibraryAuthException('failed');
+      if (url != c) {
+        throw DioException.connectionTimeout(
+            timeout: const Duration(seconds: 1),
+            requestOptions: RequestOptions(path: url));
+      }
       return {'loggedIn': true};
     }
 
@@ -80,7 +108,7 @@ void main() {
             confirmed: urls,
             authenticate: (url) async {
               calls.add(url);
-              throw const ZlibraryAuthException('failed');
+              throw const ZlibraryAuthException('unavailable', retryable: true);
             }),
         throwsException);
     expect(calls, urls);

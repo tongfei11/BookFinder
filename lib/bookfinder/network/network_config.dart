@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:ui' show IsolateNameServer;
 
 // Flutter imports:
 import 'package:flutter/foundation.dart';
@@ -228,7 +230,8 @@ class DohResolver {
     bool preferIpv4 = false,
   }) async {
     final normalizedHost = host.trim().toLowerCase();
-    if (normalizedHost.isEmpty || InternetAddress.tryParse(normalizedHost) != null) {
+    if (normalizedHost.isEmpty ||
+        InternetAddress.tryParse(normalizedHost) != null) {
       final parsed = InternetAddress.tryParse(normalizedHost);
       return parsed != null ? [parsed] : const [];
     }
@@ -319,9 +322,10 @@ class NetworkConfigService {
   static const _pendingKey = 'network_proxy_save_pending';
   bool recoveryRequired = false;
 
-  void _disableInconsistentProxy() {
+  void _disableInconsistentProxy([NetworkConfig? saved]) {
     recoveryRequired = true;
-    _config = _config.copyWith(proxyType: NetworkProxyType.none, proxyPassword: '');
+    _config = (saved ?? _config)
+        .copyWith(proxyType: NetworkProxyType.none, proxyPassword: '');
     notifier.value = _config;
     _reconfigureAttachedDios();
   }
@@ -334,7 +338,7 @@ class NetworkConfigService {
 
   final SecureStorageBackend _defaultSecureStore =
       AndroidPlatformBridge.isAndroidSupported
-          ? const AndroidKeystoreBackend()
+          ? const AndroidKeystoreBackend(strictReads: true)
           : MemorySecureStorageBackend();
 
   NetworkConfig _config = const NetworkConfig();
@@ -344,58 +348,91 @@ class NetworkConfigService {
   final List<WeakReference<Dio>> _attachedDios = [];
 
   NetworkConfig get config => _config;
-  bool get sessionOnlyPassword => _defaultSecureStore is MemorySecureStorageBackend;
+  bool get sessionOnlyPassword =>
+      _defaultSecureStore is MemorySecureStorageBackend;
   bool migrationPending = false;
   bool _saving = false;
+
+  // Both Flutter engines share the name server. Hold the lock across the
+  // entire SQLite + Keystore operation, including legacy migration and rollback.
+  static const _lockName = 'bookfinder.network.config.lock';
+
+  Future<T> _serialized<T>(Future<T> Function() operation) async {
+    final port = RawReceivePort();
+    final timer = Stopwatch()..start();
+    try {
+      while (
+          !IsolateNameServer.registerPortWithName(port.sendPort, _lockName)) {
+        // An engine can be destroyed mid-operation. Never steal a live lock.
+        if (timer.elapsed >= const Duration(seconds: 5)) {
+          throw TimeoutException('Network settings are busy');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      try {
+        return await operation();
+      } finally {
+        IsolateNameServer.removePortNameMapping(_lockName);
+      }
+    } finally {
+      port.close();
+    }
+  }
 
   Future<NetworkConfig> load({
     PreferenceStore? store,
     SecureStorageBackend? secureStore,
   }) async {
-    migrationPending = false;
     final s = store ?? DbPreferenceStore(strictWrites: true);
     final sec = secureStore ?? _defaultSecureStore;
     try {
-      // Never pair a partially saved secret with a different proxy after restart.
-      if (await sec.read(_pendingKey) != null) {
-        _disableInconsistentProxy();
-        return _config;
-      }
-      recoveryRequired = false;
-      final raw = await s.read(storageKey);
-      if (raw is String && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) {
-          var password = await sec.read(proxyPasswordSecureKey) ?? '';
-          final hasLegacyPasswordField = decoded.containsKey('proxyPassword');
-          final legacyPassword = decoded['proxyPassword']?.toString() ?? '';
-
-          if (password.isEmpty && legacyPassword.isNotEmpty) {
-            password = legacyPassword;
-            try {
-              migrationPending = !await sec.write(proxyPasswordSecureKey, legacyPassword);
-            } catch (_) {
-              migrationPending = true;
-            }
+      return await _serialized(() async {
+        migrationPending = false;
+        final raw = await s.read(storageKey);
+        final decoded =
+            raw is String && raw.isNotEmpty ? jsonDecode(raw) : null;
+        final values =
+            decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+        final saved = NetworkConfig.fromJson(values);
+        String password;
+        try {
+          // Never pair a partially saved secret with a different proxy.
+          if (await sec.read(_pendingKey) != null) {
+            _disableInconsistentProxy(saved);
+            return _config;
           }
-
-          _config = NetworkConfig.fromJson(
-            decoded,
-            proxyPassword: password,
-          );
-          notifier.value = _config;
-          _reconfigureAttachedDios();
-
-          // Scrub any legacy plaintext proxyPassword from SQLite preferences.
-          if (hasLegacyPasswordField && !migrationPending) {
+          password = await sec.read(proxyPasswordSecureKey) ?? '';
+        } catch (_) {
+          _disableInconsistentProxy(saved);
+          return _config;
+        }
+        recoveryRequired = false;
+        final legacyPassword = values['proxyPassword']?.toString() ?? '';
+        if (password.isEmpty && legacyPassword.isNotEmpty) {
+          password = legacyPassword;
+          try {
+            migrationPending =
+                !await sec.write(proxyPasswordSecureKey, legacyPassword);
+          } catch (_) {
             migrationPending = true;
-            await s.write(storageKey, jsonEncode(_config.toJson()));
-            migrationPending = false;
           }
         }
-      }
+
+        _config = saved.copyWith(proxyPassword: values.isEmpty ? '' : password);
+        notifier.value = _config;
+        _reconfigureAttachedDios();
+
+        if (values.containsKey('proxyPassword') && !migrationPending) {
+          migrationPending = true;
+          await s.write(storageKey, jsonEncode(_config.toJson()));
+          migrationPending = false;
+        }
+        return _config;
+      });
+    } on TimeoutException {
+      _disableInconsistentProxy();
     } catch (_) {
-      // Keep default config on corrupt preference.
+      // Keep the last usable configuration on corrupt preferences.
     }
     return _config;
   }
@@ -408,53 +445,59 @@ class NetworkConfigService {
     if (_saving) throw StateError('Network settings save already in progress');
     _saving = true;
     try {
-      final s = store ?? DbPreferenceStore(strictWrites: true);
-      final sec = secureStore ?? _defaultSecureStore;
-      final previous = await sec.read(proxyPasswordSecureKey);
-      Future<void> persist(String? password) async {
-        final ok = password == null || password.isEmpty
-            ? await sec.delete(proxyPasswordSecureKey)
-            : await sec.write(proxyPasswordSecureKey, password);
-        if (!ok) throw StateError('Secure storage unavailable');
-      }
-
-      final recovering = recoveryRequired || await sec.read(_pendingKey) != null;
-      if (!await sec.write(_pendingKey, '1')) {
-        throw StateError('Cannot start proxy settings save');
-      }
-      Future<void> finish() async {
-        if (!await sec.delete(_pendingKey)) {
-          throw StateError('Cannot finalize proxy settings save');
-        }
-      }
-
-      try {
-        await persist(next.proxyPassword);
-        await s.write(storageKey, jsonEncode(next.toJson()));
-      } catch (_) {
-        try {
-          await persist(previous);
-          if (!recovering) await finish();
-        } catch (_) {
-          _disableInconsistentProxy();
-        }
-        rethrow;
-      }
-      try {
-        await finish();
-      } catch (_) {
-        _disableInconsistentProxy();
-        rethrow;
-      }
-      recoveryRequired = false;
-      migrationPending = false;
-      _config = next;
-      dohResolver.clearCache();
-      notifier.value = next;
-      _reconfigureAttachedDios();
+      await _serialized(() => _save(
+          next,
+          store ?? DbPreferenceStore(strictWrites: true),
+          secureStore ?? _defaultSecureStore));
     } finally {
       _saving = false;
     }
+  }
+
+  Future<void> _save(
+      NetworkConfig next, PreferenceStore s, SecureStorageBackend sec) async {
+    final previous = await sec.read(proxyPasswordSecureKey);
+    Future<void> persist(String? password) async {
+      final ok = password == null || password.isEmpty
+          ? await sec.delete(proxyPasswordSecureKey)
+          : await sec.write(proxyPasswordSecureKey, password);
+      if (!ok) throw StateError('Secure storage unavailable');
+    }
+
+    final recovering = recoveryRequired || await sec.read(_pendingKey) != null;
+    if (!await sec.write(_pendingKey, '1')) {
+      throw StateError('Cannot start proxy settings save');
+    }
+    Future<void> finish() async {
+      if (!await sec.delete(_pendingKey)) {
+        throw StateError('Cannot finalize proxy settings save');
+      }
+    }
+
+    try {
+      await persist(next.proxyPassword);
+      await s.write(storageKey, jsonEncode(next.toJson()));
+    } catch (_) {
+      try {
+        await persist(previous);
+        if (!recovering) await finish();
+      } catch (_) {
+        _disableInconsistentProxy();
+      }
+      rethrow;
+    }
+    try {
+      await finish();
+    } catch (_) {
+      _disableInconsistentProxy();
+      rethrow;
+    }
+    recoveryRequired = false;
+    migrationPending = false;
+    _config = next;
+    dohResolver.clearCache();
+    notifier.value = next;
+    _reconfigureAttachedDios();
   }
 
   /// Applies current proxy, IPv4-first, and DoH behavior to [dio] and
@@ -510,9 +553,8 @@ class NetworkConfigService {
       final dohUrl = cfg.effectiveDohUrl;
       final preferIpv4 = cfg.preferIpv4;
       client.connectionFactory = (uri, proxyHost, proxyPort) async {
-        final port = uri.port == 0
-            ? (uri.scheme == 'https' ? 443 : 80)
-            : uri.port;
+        final port =
+            uri.port == 0 ? (uri.scheme == 'https' ? 443 : 80) : uri.port;
         final isHttps = uri.scheme == 'https';
         final targetHost = uri.host;
 
@@ -526,9 +568,8 @@ class NetworkConfigService {
         }
         if (addresses.isEmpty) {
           try {
-            final lookupType = preferIpv4
-                ? InternetAddressType.IPv4
-                : InternetAddressType.any;
+            final lookupType =
+                preferIpv4 ? InternetAddressType.IPv4 : InternetAddressType.any;
             addresses = await InternetAddress.lookup(
               targetHost,
               type: lookupType,
