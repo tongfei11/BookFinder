@@ -17,6 +17,7 @@
 // Dart imports:
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 // Package imports:
 import 'package:flutter/foundation.dart';
@@ -33,7 +34,8 @@ class WebviewChallengeSolver {
   static final AppLogger _logger = AppLogger();
   static Future<void> _solveQueue = Future<void>.value();
 
-  /// Android uses flutter_inappwebview (and tests may override [_isMobile]).
+  /// Android/iOS and macOS use flutter_inappwebview (and tests may override
+  /// [_isMobile]).
   static bool get isSupported => _isMobile;
 
   /// Escape hatch for tests and headless environments: when false, no real
@@ -59,7 +61,11 @@ class WebviewChallengeSolver {
   @visibleForTesting
   static bool? overrideIsMobile;
 
-  static bool get _isMobile => overrideIsMobile ?? PlatformUtils.isMobile;
+  static bool get _isMobile =>
+      overrideIsMobile ??
+      (PlatformUtils.isMobile ||
+          (PlatformUtils.isMacOS &&
+              !Platform.environment.containsKey('FLUTTER_TEST')));
 
   /// Callers discard captured pages shorter than this. The solver must not
   /// report success for a redirect stub they would throw away - that used

@@ -60,6 +60,43 @@ void main() {
     expect(await store.loadZlibraryCredentials(), isNull);
   });
 
+  test('FileSecureStorageBackend persists credentials across store instances',
+      () async {
+    final tempDir =
+        await Directory.systemTemp.createTemp('bookfinder_cred_test_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final store1 = SecureCredentialStore(
+      backend: FileSecureStorageBackend(directoryProvider: () async => tempDir),
+    );
+    expect(await store1.loadZlibraryCredentials(), isNull);
+
+    final creds = ZlibraryCredentials(
+      userId: '888001',
+      userKey: 'secret-macos-key',
+      email: 'mac@example.com',
+      savedAt: DateTime.utc(2026, 12, 28),
+    );
+    expect(await store1.saveZlibraryCredentials(creds), isTrue);
+
+    // Simulate app restart with a fresh backend pointing to the same directory.
+    final store2 = SecureCredentialStore(
+      backend: FileSecureStorageBackend(directoryProvider: () async => tempDir),
+    );
+    final loaded = await store2.loadZlibraryCredentials();
+    expect(loaded, isNotNull);
+    expect(loaded!.userId, '888001');
+    expect(loaded.userKey, 'secret-macos-key');
+    expect(loaded.email, 'mac@example.com');
+
+    await store2.clearZlibraryCredentials();
+    expect(await store2.loadZlibraryCredentials(), isNull);
+  });
+
   test('AppLogger.redactHeaders masks cookies and remix auth headers', () {
     final redacted = AppLogger.redactHeaders({
       'Cookie': 'remix_userid=42; remix_userkey=secret',
