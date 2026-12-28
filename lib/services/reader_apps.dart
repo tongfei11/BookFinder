@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:openlib/services/database.dart';
@@ -83,6 +85,19 @@ class ReaderApps {
       {required String path,
       required String format,
       required String reader}) async {
+    if (!kIsWeb &&
+        Platform.isMacOS &&
+        !Platform.environment.containsKey('FLUTTER_TEST')) {
+      final result = await Process.run('open', [path]);
+      if (result.exitCode == 0) return;
+      // Fallback: if no app is associated (e.g. .mobi/.azw3), reveal in Finder.
+      final reveal = await Process.run('open', ['-R', path]);
+      if (reveal.exitCode == 0) return;
+      throw PlatformException(
+        code: 'open_failed',
+        message: result.stderr.toString(),
+      );
+    }
     try {
       await _channel.invokeMethod<void>('open', {
         'path': path,
