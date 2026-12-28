@@ -6,19 +6,21 @@ BookFinder searches multiple e-book catalogs and downloads books for use with ex
 
 BookFinder is independent of the listed catalogs. It provides no books or shared accounts. Access only material you are authorized to use.
 
-## Android · v0.2.1 (build 0074)
+## Android · v0.2.2 (build 0078)
+
+This release adds Traditional Chinese and applies your language preference to Lite mode. It fixes repeated requests at the end of rankings, stale library entries, and proxy settings recovery. Sign-in stops on invalid credentials and asks before trying other mirrors.
 
 **Requires Android 7.0 (API 24) or later.** Kindle and Kobo e-readers require a compatible Android ROM. Their stock firmware cannot run the APK. Compatibility varies by model and ROM.
 
 ### Installation
 
-Choose an APK from [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.2.1) that matches your Android system architecture. Each APK includes both interfaces.
+Choose an APK from [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.2.2) that matches your Android system architecture. Each APK includes both interfaces.
 
 | Artifact | Architecture |
 | --- | --- |
-| `BookFinder-0.2.1+74-arm64-v8a.apk` | 64-bit ARM |
-| `BookFinder-0.2.1+74-armeabi-v7a.apk` | 32-bit ARM |
-| `BookFinder-0.2.1+74-x86_64.apk` | 64-bit x86 |
+| `BookFinder-0.2.2+78-arm64-v8a.apk` | 64-bit ARM |
+| `BookFinder-0.2.2+78-armeabi-v7a.apk` | 32-bit ARM |
+| `BookFinder-0.2.2+78-x86_64.apk` | 64-bit x86 |
 | `SHA256SUMS.txt` | SHA-256 checksums for all APKs |
 
 ### Display modes
