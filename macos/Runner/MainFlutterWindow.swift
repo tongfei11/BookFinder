@@ -7,9 +7,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     var windowFrame = self.frame
-    windowFrame.size = NSSize(width: 570, height: 760)
+    windowFrame.size = NSSize(width: 432, height: 768)
     self.contentViewController = flutterViewController
-    self.minSize = NSSize(width: 420, height: 560)
+    self.minSize = NSSize(width: 360, height: 640)
     self.collectionBehavior.remove(.fullScreenPrimary)
     self.collectionBehavior.insert(.fullScreenNone)
     self.delegate = self
