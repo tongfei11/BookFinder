@@ -81,6 +81,13 @@ class ReaderApps {
     }
   }
 
+  /// Opens [path] in an external reader.
+  ///
+  /// On macOS, a specific [reader] app name/bundle identifier is honored via
+  /// `open -a`; otherwise (`ask`/`internal`/empty) macOS opens the file with
+  /// the system default app for its extension (e.g. Apple Books for EPUB,
+  /// Preview for PDF), falling back to revealing the file in Finder when no
+  /// handler is registered (e.g. `.mobi`/`.azw3`).
   Future<void> openBook(
       {required String path,
       required String format,
@@ -88,11 +95,18 @@ class ReaderApps {
     if (!kIsWeb &&
         Platform.isMacOS &&
         !Platform.environment.containsKey('FLUTTER_TEST')) {
-      final result = await Process.run('open', [path]);
+      final normalizedReader = reader.trim();
+      final hasExplicitReader = normalizedReader.isNotEmpty &&
+          normalizedReader != 'ask' &&
+          normalizedReader != 'internal';
+      final args = hasExplicitReader ? ['-a', normalizedReader, path] : [path];
+      final result = await Process.run('open', args);
       if (result.exitCode == 0) return;
-      // Fallback: if no app is associated (e.g. .mobi/.azw3), reveal in Finder.
-      final reveal = await Process.run('open', ['-R', path]);
-      if (reveal.exitCode == 0) return;
+      if (!hasExplicitReader) {
+        // Fallback: if no app is associated (e.g. .mobi/.azw3), reveal in Finder.
+        final reveal = await Process.run('open', ['-R', path]);
+        if (reveal.exitCode == 0) return;
+      }
       throw PlatformException(
         code: 'open_failed',
         message: result.stderr.toString(),

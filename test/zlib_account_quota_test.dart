@@ -97,6 +97,73 @@ void main() {
     expect(await store2.loadZlibraryCredentials(), isNull);
   });
 
+  test('FileSecureStorageBackend fails write when chmod fails and leaves no file',
+      () async {
+    final tempDir =
+        await Directory.systemTemp.createTemp('bookfinder_cred_chmod_');
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    final backend = FileSecureStorageBackend(
+      directoryProvider: () async => tempDir,
+      restrictPermissions: (_) async => false,
+    );
+
+    expect(await backend.write('k1', 'secret'), isFalse);
+    expect(await tempDir.list().toList(), isEmpty);
+  });
+
+  test('FileSecureStorageBackend serializes concurrent writes across keys',
+      () async {
+    final tempDir =
+        await Directory.systemTemp.createTemp('bookfinder_cred_conc_');
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    final backend = FileSecureStorageBackend(
+      directoryProvider: () async => tempDir,
+    );
+
+    final results = await Future.wait([
+      backend.write('zlib', 'v1'),
+      backend.write('proxy', 'v2'),
+      backend.write('extra', 'v3'),
+    ]);
+    expect(results, everyElement(isTrue));
+    expect(await backend.read('zlib'), 'v1');
+    expect(await backend.read('proxy'), 'v2');
+    expect(await backend.read('extra'), 'v3');
+  });
+
+  test(
+      'FileSecureStorageBackend refuses to overwrite corrupt file and throws on strictReads',
+      () async {
+    final tempDir =
+        await Directory.systemTemp.createTemp('bookfinder_cred_corrupt_');
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    final file = File('${tempDir.path}/credentials.json');
+    await file.writeAsString('{corrupt-json');
+
+    final lenient = FileSecureStorageBackend(
+      directoryProvider: () async => tempDir,
+    );
+    expect(await lenient.read('zlib'), isNull);
+    expect(await lenient.write('proxy', 'pw'), isFalse);
+    expect(await lenient.delete('zlib'), isFalse);
+    expect(await file.readAsString(), '{corrupt-json');
+
+    final strict = FileSecureStorageBackend(
+      directoryProvider: () async => tempDir,
+      strictReads: true,
+    );
+    await expectLater(strict.read('proxy'), throwsFormatException);
+  });
+
   test('AppLogger.redactHeaders masks cookies and remix auth headers', () {
     final redacted = AppLogger.redactHeaders({
       'Cookie': 'remix_userid=42; remix_userkey=secret',

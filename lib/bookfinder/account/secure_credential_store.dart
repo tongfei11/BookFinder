@@ -1,6 +1,8 @@
 // Dart imports:
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 // Flutter imports:
 import 'package:flutter/foundation.dart';
@@ -12,12 +14,33 @@ import 'package:path_provider/path_provider.dart';
 // Project imports:
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 
-/// Abstract backend so production uses AndroidKeyStore via [AndroidPlatformBridge]
-/// while unit tests and non-Android targets use an in-memory store without plugins.
+/// Abstract backend for credential persistence.
+///
+/// - Android: encrypted via AndroidKeyStore ([AndroidKeystoreBackend]).
+/// - macOS (unsigned GitHub builds): plaintext JSON under Application Support
+///   protected by 0600 file permissions ([FileSecureStorageBackend]), avoiding
+///   repeated Keychain prompts across ad-hoc updates.
+/// - Unit tests / other targets: [MemorySecureStorageBackend].
 abstract class SecureStorageBackend {
   Future<String?> read(String key);
   Future<bool> write(String key, String value);
   Future<bool> delete(String key);
+}
+
+/// Creates the default [SecureStorageBackend] for the current platform so
+/// Z-Library credentials and proxy passwords share identical persistence rules.
+SecureStorageBackend createPlatformSecureStorageBackend({
+  bool strictReads = false,
+}) {
+  if (AndroidPlatformBridge.isAndroidSupported) {
+    return AndroidKeystoreBackend(strictReads: strictReads);
+  }
+  if (!kIsWeb &&
+      Platform.isMacOS &&
+      !Platform.environment.containsKey('FLUTTER_TEST')) {
+    return FileSecureStorageBackend(strictReads: strictReads);
+  }
+  return MemorySecureStorageBackend();
 }
 
 class AndroidKeystoreBackend implements SecureStorageBackend {
@@ -60,16 +83,55 @@ class MemorySecureStorageBackend implements SecureStorageBackend {
 
 /// Persistent file-backed credential store for desktop targets (e.g. macOS
 /// GitHub builds without Apple Developer signing, where Keychain prompts on
-/// every update). Stored under Application Support with mode 0600, separate
-/// from SQLite preferences and logs.
+/// every update).
+///
+/// NOTE: Values are stored as plaintext JSON protected by POSIX `0600` file
+/// permissions (NOT encrypted at rest), kept separate from SQLite preferences
+/// and diagnostic logs. Operations are serialized per target file path, temp
+/// files are locked to `0600` before any secret bytes are written, and corrupt
+/// files are never silently overwritten.
 class FileSecureStorageBackend implements SecureStorageBackend {
   FileSecureStorageBackend({
     Future<Directory> Function()? directoryProvider,
     this.fileName = 'credentials.json',
-  }) : _directoryProvider = directoryProvider ?? getApplicationSupportDirectory;
+    this.strictReads = false,
+    Future<bool> Function(String path)? restrictPermissions,
+  })  : _directoryProvider = directoryProvider ?? getApplicationSupportDirectory,
+        _restrictPermissions = restrictPermissions ?? _defaultRestrictPermissions;
 
   final Future<Directory> Function() _directoryProvider;
   final String fileName;
+  final bool strictReads;
+  final Future<bool> Function(String path) _restrictPermissions;
+
+  static final Map<String, Future<void>> _locks = <String, Future<void>>{};
+  static final Random _random = Random.secure();
+
+  static Future<bool> _defaultRestrictPermissions(String path) async {
+    if (!Platform.isMacOS && !Platform.isLinux) return true;
+    try {
+      final result = await Process.run('chmod', ['600', path]);
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<T> _serialized<T>(String lockKey, Future<T> Function() action) async {
+    final previous = _locks[lockKey] ?? Future<void>.value();
+    final completer = Completer<void>();
+    final current = completer.future;
+    _locks[lockKey] = current;
+    try {
+      await previous;
+      return await action();
+    } finally {
+      if (!completer.isCompleted) completer.complete();
+      if (identical(_locks[lockKey], current)) {
+        _locks.remove(lockKey);
+      }
+    }
+  }
 
   Future<File> _resolveFile() async {
     final dir = await _directoryProvider();
@@ -79,24 +141,29 @@ class FileSecureStorageBackend implements SecureStorageBackend {
     return File(p.join(dir.path, fileName));
   }
 
-  Future<Map<String, String>> _readAll(File file) async {
-    if (!await file.exists()) return {};
-    try {
-      final raw = await file.readAsString();
-      if (raw.trim().isEmpty) return {};
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) return {};
-      return {
-        for (final entry in decoded.entries)
-          if (entry.key is String && entry.value is String)
-            entry.key as String: entry.value as String,
-      };
-    } catch (_) {
-      return {};
+  /// Reads the JSON map from [file].
+  /// Throws [FormatException] when the file exists but cannot be parsed as a
+  /// JSON object of string values so callers never overwrite unrelated keys.
+  Future<Map<String, String>> _readAllStrict(File file) async {
+    if (!await file.exists()) return <String, String>{};
+    final raw = await file.readAsString();
+    if (raw.trim().isEmpty) return <String, String>{};
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) {
+      throw const FormatException('Credential store root is not a JSON object');
     }
+    final result = <String, String>{};
+    for (final entry in decoded.entries) {
+      if (entry.key is! String || entry.value is! String) {
+        throw const FormatException('Credential store contains non-string entry');
+      }
+      result[entry.key as String] = entry.value as String;
+    }
+    return result;
   }
 
   Future<bool> _writeAll(File file, Map<String, String> data) async {
+    File? tmp;
     try {
       if (data.isEmpty) {
         if (await file.exists()) {
@@ -104,38 +171,56 @@ class FileSecureStorageBackend implements SecureStorageBackend {
         }
         return true;
       }
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(jsonEncode(data), flush: true);
-      if (Platform.isMacOS || Platform.isLinux) {
+      final nonce = _random.nextInt(1 << 30);
+      tmp = File('${file.path}.tmp.$pid.$nonce');
+      // Create an empty file and lock down permissions BEFORE writing any
+      // secret bytes so there is no default-umask exposure window.
+      await tmp.create(exclusive: true);
+      final locked = await _restrictPermissions(tmp.path);
+      if (!locked) {
         try {
-          await Process.run('chmod', ['600', tmp.path]);
+          await tmp.delete();
         } catch (_) {}
+        return false;
       }
+      await tmp.writeAsString(jsonEncode(data), flush: true);
       await tmp.rename(file.path);
+      tmp = null;
       return true;
     } catch (_) {
+      if (tmp != null) {
+        try {
+          if (await tmp.exists()) await tmp.delete();
+        } catch (_) {}
+      }
       return false;
     }
   }
 
   @override
   Future<String?> read(String key) async {
-    try {
-      final file = await _resolveFile();
-      final map = await _readAll(file);
-      return map[key];
-    } catch (_) {
-      return null;
-    }
+    final file = await _resolveFile();
+    return _serialized(file.path, () async {
+      try {
+        final map = await _readAllStrict(file);
+        return map[key];
+      } catch (e) {
+        if (strictReads) rethrow;
+        return null;
+      }
+    });
   }
 
   @override
   Future<bool> write(String key, String value) async {
     try {
       final file = await _resolveFile();
-      final map = await _readAll(file);
-      map[key] = value;
-      return await _writeAll(file, map);
+      return await _serialized(file.path, () async {
+        // Refuse to overwrite a corrupt store so sibling keys are not wiped.
+        final map = await _readAllStrict(file);
+        map[key] = value;
+        return await _writeAll(file, map);
+      });
     } catch (_) {
       return false;
     }
@@ -145,17 +230,20 @@ class FileSecureStorageBackend implements SecureStorageBackend {
   Future<bool> delete(String key) async {
     try {
       final file = await _resolveFile();
-      final map = await _readAll(file);
-      if (!map.containsKey(key)) return true;
-      map.remove(key);
-      return await _writeAll(file, map);
+      return await _serialized(file.path, () async {
+        // Refuse to overwrite a corrupt store so sibling keys are not wiped.
+        final map = await _readAllStrict(file);
+        if (!map.containsKey(key)) return true;
+        map.remove(key);
+        return await _writeAll(file, map);
+      });
     } catch (_) {
       return false;
     }
   }
 }
 
-/// Encrypted Z-Library session credentials (`remix_userid` & `remix_userkey`).
+/// Z-Library session credentials (`remix_userid` & `remix_userkey`).
 class ZlibraryCredentials {
   const ZlibraryCredentials({
     required this.userId,
@@ -202,23 +290,12 @@ class ZlibraryCredentials {
   }
 }
 
-/// Manages encrypted storage of Z-Library credentials without touching SQLite
-/// plaintext preferences or diagnostic logs.
+/// Manages persistent storage of Z-Library credentials without touching SQLite
+/// plaintext preferences or diagnostic logs (AndroidKeyStore on Android;
+/// 0600 file-backed store on macOS).
 class SecureCredentialStore {
   SecureCredentialStore({SecureStorageBackend? backend})
-      : _backend = backend ?? _defaultBackend();
-
-  static SecureStorageBackend _defaultBackend() {
-    if (AndroidPlatformBridge.isAndroidSupported) {
-      return const AndroidKeystoreBackend();
-    }
-    if (!kIsWeb &&
-        Platform.isMacOS &&
-        !Platform.environment.containsKey('FLUTTER_TEST')) {
-      return FileSecureStorageBackend();
-    }
-    return MemorySecureStorageBackend();
-  }
+      : _backend = backend ?? createPlatformSecureStorageBackend();
 
   static const String _zlibKey = 'zlib_credentials_v1';
 

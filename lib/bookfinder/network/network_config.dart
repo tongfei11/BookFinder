@@ -14,7 +14,6 @@ import 'package:dio/io.dart';
 
 // Project imports:
 import 'package:openlib/bookfinder/account/secure_credential_store.dart';
-import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/services/preference_store.dart';
 
 /// DNS over HTTPS preset endpoints.
@@ -337,9 +336,7 @@ class NetworkConfigService {
   static const String proxyPasswordSecureKey = 'network_proxy_password_v1';
 
   final SecureStorageBackend _defaultSecureStore =
-      AndroidPlatformBridge.isAndroidSupported
-          ? const AndroidKeystoreBackend(strictReads: true)
-          : MemorySecureStorageBackend();
+      createPlatformSecureStorageBackend(strictReads: true);
 
   NetworkConfig _config = const NetworkConfig();
   final ValueNotifier<NetworkConfig> notifier =
