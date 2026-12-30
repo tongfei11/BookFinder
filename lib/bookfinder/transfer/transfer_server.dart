@@ -35,18 +35,48 @@ class TransferBook {
   final int time, size;
 }
 
-class TransferActivity {
-  const TransferActivity({
-    required this.isUpload,
-    required this.name,
+class TransferClient {
+  const TransferClient({
+    required this.deviceLabel,
     required this.remoteIp,
-    required this.timestamp,
+    required this.lastSeen,
   });
 
-  final bool isUpload;
-  final String name;
+  final String deviceLabel;
   final String remoteIp;
-  final DateTime timestamp;
+  final DateTime lastSeen;
+}
+
+/// Parses a browser User-Agent header into a concise label like `Chrome (macOS)`.
+String parseTransferClientLabel(String? userAgent) {
+  final ua = userAgent ?? '';
+  String browser = 'Browser';
+  if (ua.contains('Edg/') || ua.contains('Edge/')) {
+    browser = 'Edge';
+  } else if (ua.contains('OPR/') || ua.contains('Opera')) {
+    browser = 'Opera';
+  } else if (ua.contains('Firefox/') || ua.contains('FxiOS/')) {
+    browser = 'Firefox';
+  } else if (ua.contains('Chrome/') || ua.contains('CriOS/')) {
+    browser = 'Chrome';
+  } else if (ua.contains('Safari/')) {
+    browser = 'Safari';
+  }
+
+  String os = '';
+  if (ua.contains('iPhone') || ua.contains('iPad') || ua.contains('iPod')) {
+    os = 'iOS';
+  } else if (ua.contains('Android')) {
+    os = 'Android';
+  } else if (ua.contains('Macintosh') || ua.contains('Mac OS X')) {
+    os = 'macOS';
+  } else if (ua.contains('Windows')) {
+    os = 'Windows';
+  } else if (ua.contains('Linux')) {
+    os = 'Linux';
+  }
+
+  return os.isNotEmpty ? '$browser ($os)' : browser;
 }
 
 class TransferServer {
@@ -55,13 +85,13 @@ class TransferServer {
     required this.scan,
     required this.read,
     required this.save,
-    this.onActivity,
+    this.onClientSeen,
   });
   final String html;
   final Future<List<TransferBook>> Function() scan;
   final Stream<List<int>> Function(TransferBook) read;
   final Future<void> Function(String, Stream<List<int>>) save;
-  final void Function(TransferActivity)? onActivity;
+  final void Function(TransferClient)? onClientSeen;
   final _random = Random.secure();
   String _token() => base64Url
       .encode(List.generate(24, (_) => _random.nextInt(256)))
@@ -128,6 +158,20 @@ class TransferServer {
         return status(403);
       }
       final path = req.uri.path;
+      if (path == '/' ||
+          path == '/books' ||
+          path.startsWith('/book/') ||
+          path == '/upload') {
+        final remoteIp = req.connectionInfo?.remoteAddress.address ?? '';
+        if (remoteIp.isNotEmpty) {
+          onClientSeen?.call(TransferClient(
+            deviceLabel:
+                parseTransferClientLabel(req.headers.value('user-agent')),
+            remoteIp: remoteIp,
+            lastSeen: DateTime.now(),
+          ));
+        }
+      }
       if (path == '/' && req.method == 'GET') {
         res.headers.contentType = ContentType.html;
         res.write(html);
@@ -174,12 +218,6 @@ class TransferServer {
               "attachment; filename*=UTF-8''${Uri.encodeComponent(b.name)}");
           if (b.size > 0) res.contentLength = b.size;
           await res.addStream(read(b));
-          onActivity?.call(TransferActivity(
-            isUpload: false,
-            name: b.name,
-            remoteIp: req.connectionInfo?.remoteAddress.address ?? '',
-            timestamp: DateTime.now(),
-          ));
         } else if (path == '/upload' && req.method == 'POST') {
           final name = req.uri.queryParameters['name'] ?? '';
           if (!validBookName(name) || utf8.encode(name).length > 255) {
@@ -194,12 +232,6 @@ class TransferServer {
           }
           await save(name, _checked(req));
           status(201);
-          onActivity?.call(TransferActivity(
-            isUpload: true,
-            name: name,
-            remoteIp: req.connectionInfo?.remoteAddress.address ?? '',
-            timestamp: DateTime.now(),
-          ));
         } else {
           status(404);
         }

@@ -34,9 +34,9 @@ class WifiTransfer {
   static final ValueNotifier<List<String>> activeAddresses =
       ValueNotifier<List<String>>(const []);
 
-  /// Recent download/upload requests received during the active session.
-  static final ValueNotifier<List<TransferActivity>> activities =
-      ValueNotifier<List<TransferActivity>>(const []);
+  /// Connected clients observed during the active session (deduplicated).
+  static final ValueNotifier<List<TransferClient>> connectedClients =
+      ValueNotifier<List<TransferClient>>(const []);
 
   static bool get isRunning => _activeServer != null;
 
@@ -110,15 +110,20 @@ class WifiTransfer {
         scan: storage.scan,
         read: storage.read,
         save: storage.save,
-        onActivity: (event) {
-          final next = [event, ...activities.value];
-          if (next.length > 50) next.removeRange(50, next.length);
-          activities.value = next;
+        onClientSeen: (client) {
+          final next = [
+            client,
+            ...connectedClients.value.where((c) =>
+                !(c.remoteIp == client.remoteIp &&
+                    c.deviceLabel == client.deviceLabel)),
+          ];
+          if (next.length > 30) next.removeRange(30, next.length);
+          connectedClients.value = next;
         },
       );
       await server.start(InternetAddress.anyIPv4, advertisedIps: ips);
       _activeServer = server;
-      activities.value = const [];
+      connectedClients.value = const [];
       activeAddresses.value = server.addresses;
       activeAddress.value = server.address;
       if (Platform.isAndroid) {
@@ -139,7 +144,7 @@ class WifiTransfer {
     _activeServer = null;
     activeAddress.value = null;
     activeAddresses.value = const [];
-    activities.value = const [];
+    connectedClients.value = const [];
     if (notifyNative && Platform.isAndroid) {
       try {
         await _platform.invokeMethod<void>('transferStopForeground');
@@ -150,15 +155,22 @@ class WifiTransfer {
     }
   }
 
-  /// Starts (or reuses) the background transfer server and opens the dedicated
-  /// [WifiTransferPage] when a Flutter [context] is available.
+  /// Starts the transfer server and opens [WifiTransferPage].
+  ///
+  /// The server stays alive while this page remains open (including when the
+  /// app is backgrounded on Android via the foreground service), and stops
+  /// automatically as soon as the user navigates back from the page.
   static Future<void> show({BuildContext? context}) async {
     final address = await start();
     if (address == null) return;
     if (context != null && context.mounted) {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => const WifiTransferPage()),
-      );
+      try {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const WifiTransferPage()),
+        );
+      } finally {
+        await stop();
+      }
     } else if (Platform.isAndroid) {
       try {
         await _platform.invokeMethod<void>(

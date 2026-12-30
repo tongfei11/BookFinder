@@ -54,13 +54,6 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
     }
   }
 
-  String _formatTime(DateTime dt) {
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    final s = dt.second.toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -151,18 +144,18 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                           ),
                           const SizedBox(height: 28),
                           Text(
-                            isZh ? '传输记录' : 'Requests',
+                            isZh ? '连接记录' : 'Connections',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          ValueListenableBuilder<List<TransferActivity>>(
-                            valueListenable: WifiTransfer.activities,
-                            builder: (context, items, _) {
-                              if (items.isEmpty) {
+                          const SizedBox(height: 12),
+                          ValueListenableBuilder<List<TransferClient>>(
+                            valueListenable: WifiTransfer.connectedClients,
+                            builder: (context, clients, _) {
+                              if (clients.isEmpty) {
                                 return Text(
-                                  isZh ? '尚无请求。' : 'No requests yet.',
+                                  isZh ? '尚无连接。' : 'No connections yet.',
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                   ),
@@ -170,60 +163,70 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                               }
                               return Column(
                                 children: [
-                                  for (final item in items)
+                                  for (final client in clients)
                                     Padding(
                                       padding:
-                                          const EdgeInsets.only(bottom: 8),
+                                          const EdgeInsets.only(bottom: 10),
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 10,
+                                          horizontal: 18,
+                                          vertical: 14,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: scheme.surfaceContainerLow,
+                                          color: scheme.surface,
                                           borderRadius:
-                                              BorderRadius.circular(14),
+                                              BorderRadius.circular(18),
+                                          border: Border.all(
+                                            color: scheme.outlineVariant
+                                                .withValues(alpha: 0.5),
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: scheme.shadow
+                                                  .withValues(alpha: 0.05),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 2),
+                                            ),
+                                          ],
                                         ),
                                         child: Row(
                                           children: [
-                                            Icon(
-                                              item.isUpload
-                                                  ? Icons.upload_rounded
-                                                  : Icons.download_rounded,
-                                              size: 20,
-                                              color: scheme.primary,
-                                            ),
-                                            const SizedBox(width: 12),
                                             Expanded(
                                               child: Column(
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
-                                                    item.name,
+                                                    client.deviceLabel,
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                     style: theme
-                                                        .textTheme.bodyMedium
+                                                        .textTheme.titleMedium
                                                         ?.copyWith(
                                                       fontWeight:
-                                                          FontWeight.w600,
+                                                          FontWeight.w500,
                                                     ),
                                                   ),
-                                                  const SizedBox(height: 2),
+                                                  const SizedBox(height: 4),
                                                   Text(
-                                                    '${item.isUpload ? (isZh ? '已上传' : 'Uploaded') : (isZh ? '已下载' : 'Downloaded')}'
-                                                    '${item.remoteIp.isNotEmpty ? ' · ${item.remoteIp}' : ''}'
-                                                    ' · ${_formatTime(item.timestamp)}',
+                                                    client.remoteIp,
                                                     style: theme
-                                                        .textTheme.bodySmall
+                                                        .textTheme.bodyMedium
                                                         ?.copyWith(
                                                       color: scheme
                                                           .onSurfaceVariant,
                                                     ),
                                                   ),
                                                 ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Text(
+                                              isZh ? '已连接' : 'Connected',
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                color: scheme.onSurface,
                                               ),
                                             ),
                                           ],
@@ -237,8 +240,8 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                           const SizedBox(height: 24),
                           Text(
                             isZh
-                                ? '返回或切换应用后服务继续在后台运行，请仅在可信局域网中使用。'
-                                : 'Runs in the background when you leave this page. Use only on a trusted local network.',
+                                ? '停留在此页面时切到后台仍会保持运行，返回上一页或点击下方按钮将自动停止服务。请仅在可信局域网中使用。'
+                                : 'Keeps running in the background while this page stays open; navigating back stops the server automatically. Use only on a trusted local network.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                               height: 1.5,
