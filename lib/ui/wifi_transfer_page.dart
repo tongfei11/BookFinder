@@ -261,45 +261,25 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: running
-                      ? Row(
-                          children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: 46,
-                                child: OutlinedButton(
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  child: Text(
-                                      isZh ? '后台运行' : 'Run in background'),
-                                ),
-                              ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: running
+                        ? FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: scheme.error,
+                              foregroundColor: scheme.onError,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: SizedBox(
-                                height: 46,
-                                child: FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: scheme.error,
-                                    foregroundColor: scheme.onError,
-                                  ),
-                                  onPressed: _busy ? null : _stopServer,
-                                  icon: const Icon(Icons.stop_circle_outlined),
-                                  label: Text(isZh ? '停止传书' : 'Stop'),
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      : SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: FilledButton.icon(
+                            onPressed: _busy ? null : _stopServer,
+                            icon: const Icon(Icons.stop_circle_outlined),
+                            label: Text(isZh ? '停止传书' : 'Stop transfer'),
+                          )
+                        : FilledButton.icon(
                             onPressed: _busy ? null : _startServer,
                             icon: const Icon(Icons.wifi_rounded),
                             label: Text(isZh ? '开启传书' : 'Start transfer'),
                           ),
-                        ),
+                  ),
                 ),
               ],
             ),

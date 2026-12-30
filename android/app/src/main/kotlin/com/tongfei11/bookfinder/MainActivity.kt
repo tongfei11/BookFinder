@@ -17,11 +17,6 @@ class MainActivity : FlutterActivity() {
         channels.onActivityResult(requestCode, resultCode, data)
     }
 
-    override fun onStop() {
-        channels.transfer.close()
-        super.onStop()
-    }
-
     override fun onDestroy() {
         channels.cancelPicker()
         super.onDestroy()

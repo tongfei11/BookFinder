@@ -109,6 +109,12 @@ class WifiTransfer {
       activities.value = const [];
       activeAddresses.value = server.addresses;
       activeAddress.value = server.address;
+      if (Platform.isAndroid) {
+        try {
+          await _platform.invokeMethod<void>(
+              'transferStartForeground', {'address': server.address});
+        } catch (_) {}
+      }
       return server.address;
     } finally {
       _starting = false;
@@ -122,6 +128,11 @@ class WifiTransfer {
     activeAddress.value = null;
     activeAddresses.value = const [];
     activities.value = const [];
+    if (Platform.isAndroid) {
+      try {
+        await _platform.invokeMethod<void>('transferStopForeground');
+      } catch (_) {}
+    }
     if (server != null) {
       await server.stop();
     }

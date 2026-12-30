@@ -46,6 +46,17 @@ internal class TransferChannels(private val context: Context, private val activi
     }
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "transferStartForeground") {
+            val address = call.argument<String>("address") ?: ""
+            runCatching { WifiTransferService.start(context, address) }
+            result.success(null)
+            return
+        }
+        if (call.method == "transferStopForeground") {
+            runCatching { WifiTransferService.stop(context) }
+            result.success(null)
+            return
+        }
         if (call.method == "transferAddress" || call.method == "showTransfer") {
             try {
                 val host = activity()?.takeUnless { it.isFinishing || it.isDestroyed || !it.hasWindowFocus() }
