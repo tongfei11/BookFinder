@@ -164,6 +164,58 @@ void main() {
     await expectLater(strict.read('proxy'), throwsFormatException);
   });
 
+  test(
+      'DesktopNativeSecureStorageBackend migrates legacy plaintext file and removes it',
+      () async {
+    final tempDir =
+        await Directory.systemTemp.createTemp('bookfinder_cred_migrate_');
+    addTearDown(() async {
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    });
+
+    final legacy = FileSecureStorageBackend(
+      directoryProvider: () async => tempDir,
+    );
+    expect(await legacy.write('zlib_credentials_v1', 'legacy-secret'), isTrue);
+    final legacyFile = File('${tempDir.path}/credentials.json');
+    expect(await legacyFile.exists(), isTrue);
+
+    final nativeVault = <String, String>{};
+    final desktop = DesktopNativeSecureStorageBackend(
+      legacyBackend: legacy,
+      readOverride: (k) async => nativeVault[k],
+      writeOverride: (k, v) async {
+        nativeVault[k] = v;
+        return true;
+      },
+      deleteOverride: (k) async {
+        nativeVault.remove(k);
+        return true;
+      },
+    );
+
+    // First read migrates from legacy plaintext file to native vault and deletes legacy file.
+    expect(await desktop.read('zlib_credentials_v1'), 'legacy-secret');
+    expect(nativeVault['zlib_credentials_v1'], 'legacy-secret');
+    expect(await legacyFile.exists(), isFalse);
+
+    // Subsequent write/delete operate on native vault cleanly.
+    expect(await desktop.write('network_proxy_password_v1', 'p@ss'), isTrue);
+    expect(await desktop.read('network_proxy_password_v1'), 'p@ss');
+    expect(await desktop.delete('network_proxy_password_v1'), isTrue);
+    expect(await desktop.read('network_proxy_password_v1'), isNull);
+  });
+
+  test('DesktopNativeSecureStorageBackend rethrows on strictReads failure',
+      () async {
+    final strict = DesktopNativeSecureStorageBackend(
+      strictReads: true,
+      legacyBackend: MemorySecureStorageBackend(),
+      readOverride: (_) async => throw StateError('keychain locked'),
+    );
+    await expectLater(strict.read('network_proxy_password_v1'), throwsStateError);
+  });
+
   test('AppLogger.redactHeaders masks cookies and remix auth headers', () {
     final redacted = AppLogger.redactHeaders({
       'Cookie': 'remix_userid=42; remix_userkey=secret',
