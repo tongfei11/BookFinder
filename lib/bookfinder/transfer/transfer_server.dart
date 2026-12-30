@@ -48,12 +48,14 @@ class TransferBook {
 
 class TransferClient {
   const TransferClient({
+    this.rejected = false,
     required this.deviceLabel,
     required this.remoteIp,
     required this.lastSeen,
   });
 
   final String deviceLabel;
+  final bool rejected;
   final String remoteIp;
   final DateTime lastSeen;
 }
@@ -61,6 +63,8 @@ class TransferClient {
 /// Parses a browser User-Agent header into a concise label like `Chrome (macOS)`.
 String parseTransferClientLabel(String? userAgent) {
   final ua = userAgent ?? '';
+  if (ua.toLowerCase().contains('kobo')) return 'Kobo';
+  if (ua.toLowerCase().contains('kindle')) return 'Kindle';
   String browser = 'Browser';
   if (ua.contains('Edg/') || ua.contains('Edge/')) {
     browser = 'Edge';
@@ -147,6 +151,33 @@ class TransferServer {
     _books.clear();
   }
 
+  String _readerPage(int requested, {required bool kindle}) {
+    const perPage = 20;
+    final pages = max(1, (_books.length / perPage).ceil());
+    final page = requested.clamp(1, pages);
+    const escape = HtmlEscape();
+    final out = StringBuffer('''<!doctype html><html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BookFinder</title><style>body{margin:12px;font:${kindle ? 34 : 18}px sans-serif;color:black;background:white}
+a{color:black;padding:.56em 0;display:inline-block}li{border-top:1px solid black;word-wrap:break-word}
+li a{display:block}ol{padding-left:1.8em}</style></head><body>
+<b>BookFinder · 下载</b>　<a href="/lite">刷新</a>　<a href="/full">完整版</a>
+<p>共 ${_books.length} 本 · 第 $page / $pages 页</p>''');
+    if (_books.isEmpty) out.write('<p>书库暂无电子书</p>');
+    out.write('<ol start="${(page - 1) * perPage + 1}">');
+    for (final e in _books.entries.skip((page - 1) * perPage).take(perPage)) {
+      final b = e.value;
+      final ext = b.name.split('.').last.toUpperCase();
+      out.write('<li><a href="/book/${e.key}/${Uri.encodeComponent(b.name)}">'
+          '${escape.convert(b.title)} · $ext</a></li>');
+    }
+    out.write('</ol>');
+    if (page > 1) out.write('<a href="/lite?page=${page - 1}">上一页</a>　');
+    if (page < pages) out.write('<a href="/lite?page=${page + 1}">下一页</a>');
+    return '$out</body></html>';
+  }
+
   Future<void> _handle(HttpRequest req) async {
     final res = req.response;
     void status(int code) {
@@ -162,32 +193,44 @@ class TransferServer {
       final origin = req.headers.value('origin');
       final expectedOrigin = host != null ? 'http://$host' : null;
       final peer = req.connectionInfo;
-      if (_closed ||
-          !isTransferAddress(peer?.remoteAddress) ||
-          host == null ||
-          !_allowedHosts.contains(host) ||
-          (origin != null && origin != expectedOrigin) ||
-          (req.method == 'POST' && origin != expectedOrigin)) {
+      if (_closed || !isTransferAddress(peer?.remoteAddress)) {
         return status(403);
       }
+      final rejected = host == null ||
+          !_allowedHosts.contains(host) ||
+          (origin != null && origin != expectedOrigin) ||
+          (req.method == 'POST' && origin != expectedOrigin);
       final path = req.uri.path;
+      final label = parseTransferClientLabel(req.headers.value('user-agent'));
+      final reader = path == '/lite' ||
+          (path == '/' && (label == 'Kobo' || label == 'Kindle'));
       if (path == '/' ||
+          path == '/lite' ||
+          path == '/full' ||
           path == '/books' ||
           path.startsWith('/book/') ||
           path == '/upload') {
         final remoteIp = req.connectionInfo?.remoteAddress.address ?? '';
         if (remoteIp.isNotEmpty) {
           onClientSeen?.call(TransferClient(
-            deviceLabel:
-                parseTransferClientLabel(req.headers.value('user-agent')),
+            deviceLabel: label,
+            rejected: rejected,
             remoteIp: remoteIp,
             lastSeen: DateTime.now(),
           ));
         }
       }
-      if (path == '/' && req.method == 'GET') {
+      if (rejected) return status(403);
+      final browsing = req.method == 'GET' || req.method == 'HEAD';
+      void sendPage(String page) {
+        final bytes = utf8.encode(page);
         res.headers.contentType = ContentType.html;
-        res.write(html);
+        res.contentLength = bytes.length;
+        if (req.method == 'GET') res.add(bytes);
+      }
+
+      if (!reader && (path == '/' || path == '/full') && browsing) {
+        sendPage(html);
         return;
       }
       if (path == '/ping' && req.method == 'GET') {
@@ -198,7 +241,7 @@ class TransferServer {
       final done = Completer<void>();
       _operation = done.future;
       try {
-        if (path == '/books' && req.method == 'GET') {
+        if ((reader && browsing) || (path == '/books' && req.method == 'GET')) {
           final items = await scan();
           items.sort((a, b) => a.time != b.time
               ? b.time.compareTo(a.time)
@@ -208,6 +251,12 @@ class TransferServer {
             if (validBookName(b.name)) {
               _books[_ids.putIfAbsent(b.ref, _token)] = b;
             }
+          }
+          if (reader) {
+            sendPage(_readerPage(
+                int.tryParse(req.uri.queryParameters['page'] ?? '') ?? 1,
+                kindle: label == 'Kindle'));
+            return;
           }
           res.headers.contentType = ContentType.json;
           res.write(jsonEncode({
@@ -223,7 +272,7 @@ class TransferServer {
                 }
             ]
           }));
-        } else if (path.startsWith('/book/') && req.method == 'GET') {
+        } else if (path.startsWith('/book/') && browsing) {
           final parts = req.uri.pathSegments;
           if (parts.length < 2 || parts.length > 3) return status(404);
           final b = _books[parts[1]];
@@ -248,7 +297,7 @@ class TransferServer {
           res.headers.set('Content-Disposition',
               "attachment; filename=\"$encoded\"; filename*=UTF-8''$encoded");
           if (b.size > 0) res.contentLength = b.size;
-          await res.addStream(read(b));
+          if (req.method == 'GET') await res.addStream(read(b));
         } else if (path == '/upload' && req.method == 'POST') {
           final name = req.uri.queryParameters['name'] ?? '';
           if (!validBookName(name) || utf8.encode(name).length > 255) {

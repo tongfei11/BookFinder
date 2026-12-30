@@ -25,6 +25,7 @@ List<TransferClient> mergeTransferClient(
   return [
     TransferClient(
         deviceLabel: label,
+        rejected: current.rejected,
         remoteIp: current.remoteIp,
         lastSeen: current.lastSeen),
     ...clients.where((c) => c.remoteIp != current.remoteIp).take(29),
