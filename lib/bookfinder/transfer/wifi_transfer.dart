@@ -3,16 +3,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
-import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/files.dart';
 import 'package:openlib/services/library_history_manifest.dart';
+import 'package:openlib/ui/wifi_transfer_page.dart';
 import 'transfer_server.dart';
 
 const _platform = MethodChannel('bookfinder/platform');
 
 class WifiTransfer {
-  static bool _running = false;
+  static TransferServer? _activeServer;
+  static bool _starting = false;
+
+  /// Current local HTTP address when Wi-Fi transfer is running, or `null`.
+  static final ValueNotifier<String?> activeAddress =
+      ValueNotifier<String?>(null);
+
+  static bool get isRunning => _activeServer != null;
 
   static Future<String?> _resolveLocalIpv4() async {
     try {
@@ -41,16 +48,22 @@ class WifiTransfer {
     }
   }
 
-  static Future<void> show({BuildContext? context}) async {
-    if (_running) return;
-    _running = true;
+  /// Starts the local Wi-Fi transfer server if not already running and keeps it
+  /// alive in the background until [stop] is called explicitly.
+  static Future<String?> start() async {
+    if (_activeServer != null) return _activeServer!.address;
+    if (_starting) return activeAddress.value;
+    _starting = true;
     try {
       final isAndroid = Platform.isAndroid;
       final ip = isAndroid
           ? await _platform.invokeMethod<String>('transferAddress')
           : await _resolveLocalIpv4();
       if (ip == null) {
-        throw const SocketException('No local network IPv4 address available');
+        if (!isAndroid) {
+          throw const SocketException('No local network IPv4 address available');
+        }
+        return null;
       }
       final db = MyLibraryDb.instance;
       var dir =
@@ -66,81 +79,41 @@ class WifiTransfer {
           read: storage.read,
           save: storage.save);
       await server.start(InternetAddress(ip));
-      try {
-        if (isAndroid) {
-          await _platform.invokeMethod<void>(
-              'showTransfer', {'address': server.address, 'pin': server.pin});
-        } else if (context != null && context.mounted) {
-          await _showDesktopDialog(context, server.address, server.pin);
-        }
-      } finally {
-        await server.stop();
-      }
+      _activeServer = server;
+      activeAddress.value = server.address;
+      return server.address;
     } finally {
-      _running = false;
+      _starting = false;
     }
   }
 
-  static Future<void> _showDesktopDialog(
-    BuildContext context,
-    String address,
-    String pin,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    var copied = false;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.wifi),
-              const SizedBox(width: 8),
-              Expanded(child: Text(l10n.wifiTransfer)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SelectableText(
-                address,
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Text('PIN: '),
-                  SelectableText(
-                    pin,
-                    style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 4,
-                        ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: address));
-                setState(() => copied = true);
-              },
-              child: Text(copied ? '✓' : l10n.copyLink),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.close),
-            ),
-          ],
-        ),
-      ),
-    );
+  /// Explicitly stops the background Wi-Fi transfer server.
+  static Future<void> stop() async {
+    final server = _activeServer;
+    _activeServer = null;
+    activeAddress.value = null;
+    if (server != null) {
+      await server.stop();
+    }
+  }
+
+  /// Starts (or reuses) the background transfer server and opens the dedicated
+  /// [WifiTransferPage] when a Flutter [context] is available.
+  static Future<void> show({BuildContext? context}) async {
+    final address = await start();
+    if (address == null) return;
+    if (context != null && context.mounted) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const WifiTransferPage()),
+      );
+    } else if (Platform.isAndroid) {
+      try {
+        await _platform.invokeMethod<void>(
+            'showTransfer', {'address': address, 'pin': ''});
+      } finally {
+        await stop();
+      }
+    }
   }
 }
 

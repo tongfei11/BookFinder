@@ -58,7 +58,7 @@ internal class TransferChannels(private val context: Context, private val activi
                 if (call.method == "transferAddress") return result.success(ip)
                 val address = call.argument<String>("address")!!
                 if (!address.startsWith("http://$ip:")) return result.success(null)
-                dialog = AlertDialog.Builder(host)
+                dialog = AlertDialog.Builder(host, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle(R.string.transfer_title)
                     .setMessage(host.getString(R.string.transfer_message, address, call.argument<String>("pin")))
                     .setPositiveButton(R.string.transfer_stop, null)

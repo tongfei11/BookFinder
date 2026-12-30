@@ -58,11 +58,8 @@ void main() {
 
     Future<List> books() async =>
         jsonDecode(utf8.decode(await request('/books', 200)))['books'];
-    await request('/books', 401);
-    await request('/pair', 403,
-        data: utf8.encode(server.pin), origin: 'http://elsewhere');
-    await request('/pair', 401, data: utf8.encode('xxxxxx'));
-    await request('/pair', 204, data: utf8.encode(server.pin));
+    await request('/upload?name=cross.epub', 403,
+        data: [1], origin: 'http://elsewhere');
     final list = await books();
     expect(list.map((b) => b['name']), ['新书.epub', 'old.PDF']);
     expect(utf8.decode(await request('/book/${list.first['id']}', 200)),

@@ -262,22 +262,34 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
         if (PlatformUtils.isAndroid ||
             PlatformUtils.isMacOS ||
             PlatformUtils.isWindows)
-          IconButton(
-            tooltip: l10n.wifiTransfer,
-            icon: Icon(Icons.wifi, color: iconColor),
-            onPressed: () async {
-              try {
-                await WifiTransfer.show(context: context);
-              } catch (_) {
-                if (context.mounted) {
-                  showSnackBar(context: context, message: l10n.wifiTransferError);
-                }
-              } finally {
-                if (mounted) {
-                  ref.invalidate(myLibraryProvider);
-                  ref.invalidate(libraryBooksProvider);
-                }
-              }
+          ValueListenableBuilder<String?>(
+            valueListenable: WifiTransfer.activeAddress,
+            builder: (context, activeAddress, _) {
+              final running = activeAddress != null && activeAddress.isNotEmpty;
+              return IconButton(
+                tooltip: l10n.wifiTransfer,
+                icon: Badge(
+                  isLabelVisible: running,
+                  smallSize: 8,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  child: Icon(Icons.wifi, color: iconColor),
+                ),
+                onPressed: () async {
+                  try {
+                    await WifiTransfer.show(context: context);
+                  } catch (_) {
+                    if (context.mounted) {
+                      showSnackBar(
+                          context: context, message: l10n.wifiTransferError);
+                    }
+                  } finally {
+                    if (mounted) {
+                      ref.invalidate(myLibraryProvider);
+                      ref.invalidate(libraryBooksProvider);
+                    }
+                  }
+                },
+              );
             },
           ),
         if (chapterBooks.isNotEmpty)

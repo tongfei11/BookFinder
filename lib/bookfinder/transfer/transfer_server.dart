@@ -46,18 +46,13 @@ class TransferServer {
   final Stream<List<int>> Function(TransferBook) read;
   final Future<void> Function(String, Stream<List<int>>) save;
   final _random = Random.secure();
-  late final pin = _random.nextInt(1000000).toString().padLeft(6, '0');
   String _token() => base64Url
       .encode(List.generate(24, (_) => _random.nextInt(256)))
       .replaceAll('=', '');
-  late final _session = _token();
-  late final _cookie = 'bf_transfer_${_server.port}';
   final _books = <String, TransferBook>{};
   final _ids = <String, String>{};
   late HttpServer _server;
   late String address;
-  int _attempts = 0;
-  DateTime _next = DateTime.fromMillisecondsSinceEpoch(0);
   bool _busy = false;
   bool _closed = false;
   Future<void>? _operation;
@@ -104,30 +99,6 @@ class TransferServer {
         res.headers.contentType = ContentType.html;
         res.write(html);
         return;
-      }
-      if (path == '/pair' && req.method == 'POST') {
-        if (DateTime.now().isBefore(_next)) return status(429);
-        if (req.contentLength != 6) return status(400);
-        final code = await utf8.decoder
-            .bind(req.timeout(const Duration(seconds: 8)))
-            .join();
-        if (DateTime.now().isBefore(_next)) return status(429);
-        if (code != pin) {
-          if (++_attempts >= 5) {
-            _next = DateTime.now().add(const Duration(seconds: 30));
-            _attempts = 0;
-          }
-          return status(401);
-        }
-        _attempts = 0;
-        res.cookies.add(Cookie(_cookie, _session)
-          ..httpOnly = true
-          ..sameSite = SameSite.strict
-          ..path = '/');
-        return status(204);
-      }
-      if (!req.cookies.any((c) => c.name == _cookie && c.value == _session)) {
-        return status(401);
       }
       if (_busy) return status(503);
       _busy = true;
