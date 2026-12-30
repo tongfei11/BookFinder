@@ -147,10 +147,9 @@ class ChapterBookBuilder {
       utf8.encode('''body { font-family: serif; line-height: 1.7; margin: 1em; }
 h1 { font-size: 1.35em; margin-bottom: 1em; }
 p { text-indent: 2em; margin: 0.6em 0; }
-.cover-page { text-align: center; margin-top: 1.5em; }
-.cover-page img { max-width: 82%; max-height: 65vh; margin: 0 auto 1em; display: block; }
-.cover-page .author { text-indent: 0; color: #555; margin-bottom: 1em; }
-.cover-page .desc { text-align: left; font-size: 0.92em; color: #333; }
+.book-info { text-align: center; margin-top: 1.5em; }
+.book-info .author { text-indent: 0; color: #555; margin-bottom: 1em; }
+.book-info .desc { text-align: left; font-size: 0.92em; color: #333; }
 .illus { text-align: center; margin: 1em 0; text-indent: 0; }
 .illus img { max-width: 100%; height: auto; }
 '''),
@@ -187,10 +186,27 @@ p { text-indent: 2em; margin: 0.6em 0; }
 <head>
   <meta charset="UTF-8"/>
   <title>${_escapeXml(bookTitle)}</title>
+  <style type="text/css">
+    @page { margin: 0; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; line-height: 0; }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+  </style>
+</head>
+<body xmlns:epub="http://www.idpf.org/2007/ops" epub:type="cover">
+  <img src="$coverHref" alt="${_escapeXml(bookTitle)}"/>
+</body>
+</html>'''),
+      ));
+      entries.add(_ZipEntry(
+        'OEBPS/book-info.xhtml',
+        utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${_escapeXml(lang)}">
+<head>
+  <title>${_escapeXml(bookTitle)}</title>
   <link rel="stylesheet" type="text/css" href="style.css"/>
 </head>
-<body class="cover-page">
-  <img src="$coverHref" alt="${_escapeXml(bookTitle)}"/>
+<body class="book-info">
   <h1>${_escapeXml(bookTitle)}</h1>
   <p class="author">${_escapeXml(author)}</p>
 $descHtml</body>
@@ -198,7 +214,10 @@ $descHtml</body>
       ));
       manifestItems.writeln(
           '    <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>');
+      manifestItems.writeln(
+          '    <item id="book-info" href="book-info.xhtml" media-type="application/xhtml+xml"/>');
       spineItems.writeln('    <itemref idref="cover"/>');
+      spineItems.writeln('    <itemref idref="book-info"/>');
       navItems.writeln('      <li><a href="cover.xhtml">封面</a></li>');
       ncxPoints.writeln('''    <navPoint id="np_cover" playOrder="$playOrder">
       <navLabel><text>封面</text></navLabel>
@@ -310,7 +329,7 @@ $descElement${hasCover ? '    <meta name="cover" content="cover-image"/>\n' : ''
 $manifestItems  </manifest>
   <spine toc="ncx">
 $spineItems  </spine>
-</package>'''),
+${hasCover ? '  <guide><reference type="cover" title="封面" href="cover.xhtml"/></guide>\n' : ''}</package>'''),
     ));
 
     return _buildStoredZip(entries);

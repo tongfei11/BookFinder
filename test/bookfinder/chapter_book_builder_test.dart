@@ -1,6 +1,7 @@
 // Dart imports:
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 // Package imports:
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,35 @@ void main() {
       expect(txt, contains('一段简介'));
     });
 
+    test('EPUB puts a full-page image before the book details and chapters',
+        () {
+      final bytes = ChapterBookBuilder.buildEpub(
+        ChapterBookMetadata(
+          title: 'A & B',
+          author: 'Author',
+          description: 'Summary',
+          coverBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]),
+        ),
+        chapters,
+      );
+      final text = utf8.decode(bytes, allowMalformed: true);
+      final start = text.indexOf('OEBPS/cover.xhtml');
+      final cover = text.substring(start, text.indexOf('</html>', start));
+      expect(cover, contains('src="cover.jpg" alt="A &amp; B"'));
+      expect(cover, contains('@page { margin: 0; }'));
+      expect(cover, contains('width: 100%; height: 100%; object-fit: cover'));
+      expect(cover, isNot(contains('<h1>')));
+      expect(cover, isNot(contains('Summary')));
+      expect(text, contains('<p class="desc">Summary</p>'));
+      expect(text, contains('properties="cover-image"'));
+      expect(text, contains('<meta name="cover" content="cover-image"/>'));
+      expect(text, contains('<reference type="cover"'));
+      expect(
+          text,
+          contains(
+              '<itemref idref="cover"/>\n    <itemref idref="book-info"/>\n    <itemref idref="ch_0001"/>'));
+    });
+
     test('buildEpub produces stored ZIP with mimetype first and valid entries',
         () {
       final bytes = ChapterBookBuilder.buildEpub(
@@ -52,6 +82,8 @@ void main() {
       expect(ascii, contains('mimetypeapplication/epub+zip'));
       expect(ascii, contains('META-INF/container.xml'));
       expect(ascii, contains('OEBPS/content.opf'));
+      expect(ascii, isNot(contains('cover.xhtml')));
+      expect(ascii, isNot(contains('book-info.xhtml')));
       expect(ascii, contains('OEBPS/toc.ncx'));
       expect(ascii, contains('OEBPS/nav.xhtml'));
       expect(ascii, contains('OEBPS/chapter_0001.xhtml'));
@@ -61,14 +93,16 @@ void main() {
   });
 
   group('ChapterBookDownloader', () {
-    test('fetches chapters concurrently, retries transient failures, and writes file',
+    test(
+        'fetches chapters concurrently, retries transient failures, and writes file',
         () async {
       final tempDir = await Directory.systemTemp.createTemp('chapter_test_');
       addTearDown(() => tempDir.delete(recursive: true));
 
       final attempts = <String, int>{};
       final progressEvents = <ChapterDownloadProgress>[];
-      final downloader = ChapterBookDownloader(maxConcurrency: 2, maxRetries: 2);
+      final downloader =
+          ChapterBookDownloader(maxConcurrency: 2, maxRetries: 2);
 
       final outFile = await downloader.downloadAndExport(
         metadata: const ChapterBookMetadata(title: '测试书', author: '作者'),
