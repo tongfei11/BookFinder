@@ -79,6 +79,21 @@ jobs:
       - name: Build macOS release app
         run: flutter build macos --release
 
+      - name: Verify universal architectures and archive app
+        run: |
+          cd build/macos/Build/Products/Release
+          app=$(find . -maxdepth 1 -name '*.app' -print -quit)
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$binary"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/Frameworks/App.framework/App"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$GITHUB_WORKSPACE/BookFinder-macos-universal.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BookFinder-macos-universal
+          path: BookFinder-macos-universal.zip
+          retention-days: 3
+
   windows-build:
     name: Windows Release Build
     runs-on: windows-latest
