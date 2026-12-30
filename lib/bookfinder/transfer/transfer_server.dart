@@ -35,16 +35,33 @@ class TransferBook {
   final int time, size;
 }
 
+class TransferActivity {
+  const TransferActivity({
+    required this.isUpload,
+    required this.name,
+    required this.remoteIp,
+    required this.timestamp,
+  });
+
+  final bool isUpload;
+  final String name;
+  final String remoteIp;
+  final DateTime timestamp;
+}
+
 class TransferServer {
-  TransferServer(
-      {required this.html,
-      required this.scan,
-      required this.read,
-      required this.save});
+  TransferServer({
+    required this.html,
+    required this.scan,
+    required this.read,
+    required this.save,
+    this.onActivity,
+  });
   final String html;
   final Future<List<TransferBook>> Function() scan;
   final Stream<List<int>> Function(TransferBook) read;
   final Future<void> Function(String, Stream<List<int>>) save;
+  final void Function(TransferActivity)? onActivity;
   final _random = Random.secure();
   String _token() => base64Url
       .encode(List.generate(24, (_) => _random.nextInt(256)))
@@ -53,18 +70,31 @@ class TransferServer {
   final _ids = <String, String>{};
   late HttpServer _server;
   late String address;
+  List<String> addresses = const [];
+  Set<String> _allowedHosts = const {};
   bool _busy = false;
   bool _closed = false;
   Future<void>? _operation;
 
-  Future<void> start(InternetAddress ip, {int port = 8088}) async {
+  int get port => _server.port;
+
+  Future<void> start(
+    InternetAddress ip, {
+    int port = 8088,
+    List<String>? advertisedIps,
+  }) async {
     try {
       _server = await HttpServer.bind(ip, port);
     } on SocketException {
       if (port != 8088) rethrow;
       _server = await HttpServer.bind(ip, 0);
     }
-    address = 'http://${ip.address}:${_server.port}';
+    final ips = (advertisedIps != null && advertisedIps.isNotEmpty)
+        ? advertisedIps
+        : [ip.address];
+    addresses = [for (final host in ips) 'http://$host:${_server.port}'];
+    _allowedHosts = {for (final host in ips) '$host:${_server.port}'};
+    address = addresses.first;
     _server.idleTimeout = const Duration(seconds: 30);
     _server.listen(_handle, onError: (Object _) {});
   }
@@ -87,11 +117,14 @@ class TransferServer {
     res.headers.set('Content-Security-Policy',
         "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
     try {
+      final host = req.headers.value('host');
       final origin = req.headers.value('origin');
+      final expectedOrigin = host != null ? 'http://$host' : null;
       if (_closed ||
-          req.headers.value('host') != address.substring(7) ||
-          (origin != null && origin != address) ||
-          (req.method == 'POST' && origin != address)) {
+          host == null ||
+          !_allowedHosts.contains(host) ||
+          (origin != null && origin != expectedOrigin) ||
+          (req.method == 'POST' && origin != expectedOrigin)) {
         return status(403);
       }
       final path = req.uri.path;
@@ -138,6 +171,12 @@ class TransferServer {
               "attachment; filename*=UTF-8''${Uri.encodeComponent(b.name)}");
           if (b.size > 0) res.contentLength = b.size;
           await res.addStream(read(b));
+          onActivity?.call(TransferActivity(
+            isUpload: false,
+            name: b.name,
+            remoteIp: req.connectionInfo?.remoteAddress.address ?? '',
+            timestamp: DateTime.now(),
+          ));
         } else if (path == '/upload' && req.method == 'POST') {
           final name = req.uri.queryParameters['name'] ?? '';
           if (!validBookName(name) || utf8.encode(name).length > 255) {
@@ -152,6 +191,12 @@ class TransferServer {
           }
           await save(name, _checked(req));
           status(201);
+          onActivity?.call(TransferActivity(
+            isUpload: true,
+            name: name,
+            remoteIp: req.connectionInfo?.remoteAddress.address ?? '',
+            timestamp: DateTime.now(),
+          ));
         } else {
           status(404);
         }

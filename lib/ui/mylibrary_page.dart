@@ -266,14 +266,8 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
             valueListenable: WifiTransfer.activeAddress,
             builder: (context, activeAddress, _) {
               final running = activeAddress != null && activeAddress.isNotEmpty;
-              return IconButton(
-                tooltip: l10n.wifiTransfer,
-                icon: Badge(
-                  isLabelVisible: running,
-                  smallSize: 8,
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  child: Icon(Icons.wifi, color: iconColor),
-                ),
+              final isZh = Localizations.localeOf(context).languageCode == 'zh';
+              return TextButton(
                 onPressed: () async {
                   try {
                     await WifiTransfer.show(context: context);
@@ -289,6 +283,29 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                     }
                   }
                 },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (running) ...[
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: iconColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Text(
+                      isZh ? '传书' : 'Transfer',
+                      style: TextStyle(
+                        color: iconColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               );
             },
           ),

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:openlib/bookfinder/transfer/transfer_server.dart';
 import 'package:openlib/bookfinder/transfer/wifi_transfer.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 
-/// Dedicated full-screen page for the local Wi-Fi book transfer service.
+/// Dedicated full-screen page inspired by LocalSend's "Share via link" view.
 ///
-/// The HTTP server stays active in the background when navigating away or
-/// switching apps, and only shuts down when the user explicitly taps Stop.
+/// Lists all reachable local links with one-tap copy, shows live transfer
+/// activity, accepts requests directly without PIN prompts, and stays running
+/// in the background until explicitly stopped.
 class WifiTransferPage extends StatefulWidget {
   const WifiTransferPage({super.key});
 
@@ -15,15 +17,17 @@ class WifiTransferPage extends StatefulWidget {
 }
 
 class _WifiTransferPageState extends State<WifiTransferPage> {
-  bool _copiedAddress = false;
+  String? _copiedUrl;
   bool _busy = false;
 
-  Future<void> _copyAddress(String address) async {
-    await Clipboard.setData(ClipboardData(text: address));
+  Future<void> _copy(String url) async {
+    await Clipboard.setData(ClipboardData(text: url));
     if (!mounted) return;
-    setState(() => _copiedAddress = true);
+    setState(() => _copiedUrl = url);
     Future<void>.delayed(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _copiedAddress = false);
+      if (mounted && _copiedUrl == url) {
+        setState(() => _copiedUrl = null);
+      }
     });
   }
 
@@ -40,7 +44,7 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
     }
   }
 
-  Future<void> _restartServer() async {
+  Future<void> _startServer() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -50,6 +54,13 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
     }
   }
 
+  String _formatTime(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    final s = dt.second.toString().padLeft(2, '0');
+    return '$h:$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -57,10 +68,10 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
     final scheme = theme.colorScheme;
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
-    return ValueListenableBuilder<String?>(
-      valueListenable: WifiTransfer.activeAddress,
-      builder: (context, address, _) {
-        final running = address != null && address.isNotEmpty;
+    return ValueListenableBuilder<List<String>>(
+      valueListenable: WifiTransfer.activeAddresses,
+      builder: (context, addresses, _) {
+        final running = addresses.isNotEmpty;
         return Scaffold(
           appBar: AppBar(
             title: Text(l10n.wifiTransfer),
@@ -71,184 +82,176 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
               children: [
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Status header
-                        Center(
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 76,
-                                height: 76,
-                                decoration: BoxDecoration(
-                                  color: running
-                                      ? scheme.primaryContainer
-                                      : scheme.surfaceContainerHighest,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  running
-                                      ? Icons.wifi_rounded
-                                      : Icons.wifi_off_rounded,
-                                  size: 38,
-                                  color: running
-                                      ? scheme.onPrimaryContainer
-                                      : scheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: running
-                                      ? scheme.secondaryContainer
-                                      : scheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: running
-                                            ? scheme.primary
-                                            : scheme.outline,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      running
-                                          ? (isZh
-                                              ? '服务运行中 · 支持后台传输'
-                                              : 'Running in background')
-                                          : (isZh ? '已停止' : 'Stopped'),
-                                      style:
-                                          theme.textTheme.labelMedium?.copyWith(
-                                        color: running
-                                            ? scheme.onSecondaryContainer
-                                            : scheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-
                         if (running) ...[
-                          // Browser URL card
-                          Card(
-                            elevation: 0,
-                            color: scheme.surfaceContainerLow,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              side: BorderSide(
-                                color:
-                                    scheme.outlineVariant.withValues(alpha: 0.6),
-                              ),
+                          Text(
+                            isZh
+                                ? (addresses.length > 1
+                                    ? '在浏览器中打开其中一个链接：'
+                                    : '在浏览器中打开以下链接：')
+                                : (addresses.length > 1
+                                    ? 'Open one of these links in a browser:'
+                                    : 'Open this link in a browser:'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isZh
-                                        ? '在同一 Wi-Fi 下用浏览器打开'
-                                        : 'Open in a browser on the same Wi-Fi',
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 14,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: scheme.surface,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: scheme.outlineVariant
-                                            .withValues(alpha: 0.7),
-                                      ),
-                                    ),
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer
+                                  .withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Column(
+                              children: [
+                                for (final url in addresses)
+                                  Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 4),
                                     child: Row(
                                       children: [
                                         Expanded(
                                           child: SelectableText(
-                                            address,
-                                            style: theme.textTheme.titleMedium
+                                            url,
+                                            style: theme.textTheme.bodyLarge
                                                 ?.copyWith(
-                                              fontFamily: 'monospace',
-                                              fontWeight: FontWeight.w700,
-                                              color: scheme.primary,
+                                              fontSize: 15.5,
+                                              color: scheme.onSurface,
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        IconButton.filledTonal(
-                                          onPressed: () =>
-                                              _copyAddress(address),
+                                        IconButton(
+                                          onPressed: () => _copy(url),
                                           tooltip: l10n.copyLink,
+                                          visualDensity: VisualDensity.compact,
                                           icon: Icon(
-                                            _copiedAddress
+                                            _copiedUrl == url
                                                 ? Icons.check_rounded
                                                 : Icons.copy_rounded,
-                                            size: 18,
+                                            size: 20,
+                                            color: _copiedUrl == url
+                                                ? scheme.primary
+                                                : scheme.onSurfaceVariant,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
-                                ],
-                              ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 16),
-
-                          // Usage & background hint
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.55),
-                              borderRadius: BorderRadius.circular(14),
+                          const SizedBox(height: 28),
+                          Text(
+                            isZh ? '传输记录' : 'Requests',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 18,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    isZh
-                                        ? '返回或切到后台后传书服务会保持运行，无需连接码即可直接下载和上传电子书。传输未加密，请仅在可信的局域网中使用，用完后点击下方“停止传书”。'
-                                        : 'The server keeps running in the background when you leave this page or switch apps. Transfer is unencrypted; use only on a trusted local network and stop it when finished.',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                      height: 1.5,
-                                    ),
+                          ),
+                          const SizedBox(height: 10),
+                          ValueListenableBuilder<List<TransferActivity>>(
+                            valueListenable: WifiTransfer.activities,
+                            builder: (context, items, _) {
+                              if (items.isEmpty) {
+                                return Text(
+                                  isZh ? '尚无请求。' : 'No requests yet.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
-                                ),
-                              ],
+                                );
+                              }
+                              return Column(
+                                children: [
+                                  for (final item in items)
+                                    Padding(
+                                      padding:
+                                          const EdgeInsets.only(bottom: 8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: scheme.surfaceContainerLow,
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              item.isUpload
+                                                  ? Icons.upload_rounded
+                                                  : Icons.download_rounded,
+                                              size: 20,
+                                              color: scheme.primary,
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    item.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: theme
+                                                        .textTheme.bodyMedium
+                                                        ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    '${item.isUpload ? (isZh ? '已上传' : 'Uploaded') : (isZh ? '已下载' : 'Downloaded')}'
+                                                    '${item.remoteIp.isNotEmpty ? ' · ${item.remoteIp}' : ''}'
+                                                    ' · ${_formatTime(item.timestamp)}',
+                                                    style: theme
+                                                        .textTheme.bodySmall
+                                                        ?.copyWith(
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 24),
+                          Text(
+                            isZh
+                                ? '返回或切换应用后服务继续在后台运行，请仅在可信局域网中使用。'
+                                : 'Runs in the background when you leave this page. Use only on a trusted local network.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 40),
+                          Center(
+                            child: Text(
+                              isZh ? '传书服务已停止' : 'Transfer service stopped',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ],
@@ -256,8 +259,6 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                     ),
                   ),
                 ),
-
-                // Bottom actions
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                   child: running
@@ -265,17 +266,18 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                           children: [
                             Expanded(
                               child: SizedBox(
-                                height: 48,
+                                height: 46,
                                 child: OutlinedButton(
                                   onPressed: () => Navigator.of(context).pop(),
-                                  child: Text(isZh ? '后台运行' : 'Run in background'),
+                                  child: Text(
+                                      isZh ? '后台运行' : 'Run in background'),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: SizedBox(
-                                height: 48,
+                                height: 46,
                                 child: FilledButton.icon(
                                   style: FilledButton.styleFrom(
                                     backgroundColor: scheme.error,
@@ -291,9 +293,9 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                         )
                       : SizedBox(
                           width: double.infinity,
-                          height: 48,
+                          height: 46,
                           child: FilledButton.icon(
-                            onPressed: _busy ? null : _restartServer,
+                            onPressed: _busy ? null : _startServer,
                             icon: const Icon(Icons.wifi_rounded),
                             label: Text(isZh ? '开启传书' : 'Start transfer'),
                           ),

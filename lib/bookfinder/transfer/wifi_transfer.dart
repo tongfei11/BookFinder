@@ -15,37 +15,60 @@ class WifiTransfer {
   static TransferServer? _activeServer;
   static bool _starting = false;
 
-  /// Current local HTTP address when Wi-Fi transfer is running, or `null`.
+  /// Primary local HTTP address when Wi-Fi transfer is running, or `null`.
   static final ValueNotifier<String?> activeAddress =
       ValueNotifier<String?>(null);
 
+  /// All reachable local HTTP addresses (Wi-Fi, hotspot, Tailscale, etc.).
+  static final ValueNotifier<List<String>> activeAddresses =
+      ValueNotifier<List<String>>(const []);
+
+  /// Recent download/upload requests received during the active session.
+  static final ValueNotifier<List<TransferActivity>> activities =
+      ValueNotifier<List<TransferActivity>>(const []);
+
   static bool get isRunning => _activeServer != null;
 
-  static Future<String?> _resolveLocalIpv4() async {
+  static int _ipPriority(String ip) {
+    if (ip.startsWith('192.168.')) return 0;
+    if (ip.startsWith('10.')) return 1;
+    if (ip.startsWith('172.')) {
+      final parts = ip.split('.');
+      final second = parts.length > 1 ? int.tryParse(parts[1]) ?? -1 : -1;
+      if (second >= 16 && second <= 31) return 2;
+    }
+    if (ip.startsWith('100.')) return 3;
+    return 4;
+  }
+
+  static Future<List<String>> _resolveLocalIpv4s() async {
+    final ips = <String>{};
+    if (Platform.isAndroid) {
+      try {
+        final wifiIp = await _platform.invokeMethod<String>('transferAddress');
+        if (wifiIp != null && wifiIp.isNotEmpty) ips.add(wifiIp);
+      } catch (_) {}
+    }
     try {
       final interfaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
         includeLoopback: false,
       );
-      String? fallback;
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
           final ip = addr.address;
-          if (ip.startsWith('192.168.') || ip.startsWith('10.')) {
-            return ip;
+          if (ip.isNotEmpty && !ip.startsWith('169.254.')) {
+            ips.add(ip);
           }
-          if (ip.startsWith('172.')) {
-            final parts = ip.split('.');
-            final second = parts.length > 1 ? int.tryParse(parts[1]) ?? -1 : -1;
-            if (second >= 16 && second <= 31) return ip;
-          }
-          fallback ??= ip;
         }
       }
-      return fallback;
-    } catch (_) {
-      return null;
-    }
+    } catch (_) {}
+    final sorted = ips.toList()
+      ..sort((a, b) {
+        final cmp = _ipPriority(a).compareTo(_ipPriority(b));
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    return sorted;
   }
 
   /// Starts the local Wi-Fi transfer server if not already running and keeps it
@@ -55,12 +78,9 @@ class WifiTransfer {
     if (_starting) return activeAddress.value;
     _starting = true;
     try {
-      final isAndroid = Platform.isAndroid;
-      final ip = isAndroid
-          ? await _platform.invokeMethod<String>('transferAddress')
-          : await _resolveLocalIpv4();
-      if (ip == null) {
-        if (!isAndroid) {
+      final ips = await _resolveLocalIpv4s();
+      if (ips.isEmpty) {
+        if (!Platform.isAndroid) {
           throw const SocketException('No local network IPv4 address available');
         }
         return null;
@@ -74,12 +94,20 @@ class WifiTransfer {
       }
       final storage = TransferStorage(dir, db);
       final server = TransferServer(
-          html: await rootBundle.loadString('assets/transfer/index.html'),
-          scan: storage.scan,
-          read: storage.read,
-          save: storage.save);
-      await server.start(InternetAddress(ip));
+        html: await rootBundle.loadString('assets/transfer/index.html'),
+        scan: storage.scan,
+        read: storage.read,
+        save: storage.save,
+        onActivity: (event) {
+          final next = [event, ...activities.value];
+          if (next.length > 50) next.removeRange(50, next.length);
+          activities.value = next;
+        },
+      );
+      await server.start(InternetAddress.anyIPv4, advertisedIps: ips);
       _activeServer = server;
+      activities.value = const [];
+      activeAddresses.value = server.addresses;
       activeAddress.value = server.address;
       return server.address;
     } finally {
@@ -92,6 +120,8 @@ class WifiTransfer {
     final server = _activeServer;
     _activeServer = null;
     activeAddress.value = null;
+    activeAddresses.value = const [];
+    activities.value = const [];
     if (server != null) {
       await server.stop();
     }
