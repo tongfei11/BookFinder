@@ -26,7 +26,7 @@ test('e-ink browser without replaceChildren or padStart renders, filters and ref
   await vm.runInNewContext('delete String.prototype.padStart;\n' + script, { document, fetch });
   assert.equal(nodes.count.textContent, '共 13 本');
   assert.equal(nodes.books.children.length, 13, nodes.notice.textContent);
-  assert.equal(nodes.books.children[12].children[2].href, '/book/12');
+  assert.equal(nodes.books.children[12].children[2].href, '/book/12/12.epub');
   nodes.q.value = '书籍12';
   nodes.q.oninput();
   assert.equal(nodes.books.children.length, 1);

@@ -11,6 +11,26 @@ import 'transfer_server.dart';
 
 const _platform = MethodChannel('bookfinder/platform');
 
+// Android's browser and download manager can use different user agents.
+List<TransferClient> mergeTransferClient(
+    List<TransferClient> clients, TransferClient current) {
+  var label = current.deviceLabel;
+  for (final old in clients) {
+    if (old.remoteIp == current.remoteIp &&
+        label.startsWith('Browser') &&
+        (label == 'Browser' || !old.deviceLabel.startsWith('Browser'))) {
+      label = old.deviceLabel;
+    }
+  }
+  return [
+    TransferClient(
+        deviceLabel: label,
+        remoteIp: current.remoteIp,
+        lastSeen: current.lastSeen),
+    ...clients.where((c) => c.remoteIp != current.remoteIp).take(29),
+  ];
+}
+
 class WifiTransfer {
   static TransferServer? _activeServer;
   static bool _starting = false;
@@ -94,7 +114,8 @@ class WifiTransfer {
       final ips = await _resolveLocalIpv4s();
       if (ips.isEmpty) {
         if (!Platform.isAndroid) {
-          throw const SocketException('No local network IPv4 address available');
+          throw const SocketException(
+              'No local network IPv4 address available');
         }
         return null;
       }
@@ -112,14 +133,8 @@ class WifiTransfer {
         read: storage.read,
         save: storage.save,
         onClientSeen: (client) {
-          final next = [
-            client,
-            ...connectedClients.value.where((c) =>
-                !(c.remoteIp == client.remoteIp &&
-                    c.deviceLabel == client.deviceLabel)),
-          ];
-          if (next.length > 30) next.removeRange(30, next.length);
-          connectedClients.value = next;
+          connectedClients.value =
+              mergeTransferClient(connectedClients.value, client);
         },
       );
       await server.start(InternetAddress.anyIPv4, advertisedIps: ips);
@@ -171,7 +186,8 @@ class WifiTransfer {
           MaterialPageRoute(builder: (_) => const WifiTransferPage()),
         );
       } else if (Platform.isAndroid) {
-        await _platform.invokeMethod<void>('showTransfer', {'address': address});
+        await _platform
+            .invokeMethod<void>('showTransfer', {'address': address});
       }
     } finally {
       await stop();

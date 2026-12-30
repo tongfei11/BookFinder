@@ -227,7 +227,7 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                                             ),
                                             const SizedBox(width: 12),
                                             Text(
-                                              isZh ? '已连接' : 'Connected',
+                                              TimeOfDay.fromDateTime(client.lastSeen.toLocal()).format(context),
                                               style: theme.textTheme.bodyMedium
                                                   ?.copyWith(
                                                 color: scheme.onSurface,

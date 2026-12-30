@@ -20,6 +20,19 @@ class _Db extends MyLibraryDb {
 }
 
 void main() {
+  test('browser and download manager share one IP record', () {
+    var clients = <TransferClient>[];
+    for (final label in ['Chrome (Android)', 'Browser', 'Browser (Android)']) {
+      clients = mergeTransferClient(
+          clients,
+          TransferClient(
+              deviceLabel: label,
+              remoteIp: '10.180.85.88',
+              lastSeen: DateTime.now()));
+    }
+    expect(clients.single.deviceLabel, 'Chrome (Android)');
+  });
+
   test('transfer only permits local and shared IPv4 ranges', () {
     for (final ip in [
       '10.0.0.1',
@@ -76,6 +89,11 @@ void main() {
       }
       final res = await req.close();
       expect(res.statusCode, expected, reason: path);
+      if (expected == 200 && path.endsWith('.epub')) {
+        expect(res.headers.contentType?.mimeType, 'application/epub+zip');
+        expect(res.headers.value('content-disposition'),
+            contains(Uri.encodeComponent('新书.epub')));
+      }
       if (res.cookies.isNotEmpty) cookie = res.cookies.first;
       return res.fold<List<int>>([], (all, chunk) => all..addAll(chunk));
     }
@@ -87,6 +105,9 @@ void main() {
         data: [1], origin: 'http://elsewhere');
     final list = await books();
     expect(list.map((b) => b['name']), ['新书.epub', 'old.PDF']);
+    final url = '/book/${list.first['id']}';
+    expect(utf8.decode(await request('$url/新书.epub', 200)), '新书.epub');
+    await request('$url/wrong.pdf', 404);
     expect(utf8.decode(await request('/book/${list.first['id']}', 200)),
         '新书.epub');
     final bytes = List.generate(300000, (i) => i % 256);

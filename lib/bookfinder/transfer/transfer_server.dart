@@ -224,11 +224,29 @@ class TransferServer {
             ]
           }));
         } else if (path.startsWith('/book/') && req.method == 'GET') {
-          final b = _books[path.substring(6)];
+          final parts = req.uri.pathSegments;
+          if (parts.length < 2 || parts.length > 3) return status(404);
+          final b = _books[parts[1]];
           if (b == null) return status(404);
-          res.headers.contentType = ContentType.binary;
+          if (parts.length == 3 && parts.last != b.name) return status(404);
+          final ext = b.name.split('.').last.toLowerCase();
+          const types = {
+            'epub': 'application/epub+zip',
+            'pdf': 'application/pdf',
+            'txt': 'text/plain',
+            'mobi': 'application/x-mobipocket-ebook',
+            'azw': 'application/vnd.amazon.ebook',
+            'azw3': 'application/vnd.amazon.ebook',
+            'fb2': 'application/x-fictionbook+xml',
+            'djvu': 'image/vnd.djvu',
+            'cbz': 'application/vnd.comicbook+zip',
+            'cbr': 'application/vnd.comicbook-rar',
+          };
+          res.headers
+              .set('Content-Type', types[ext] ?? 'application/octet-stream');
+          final encoded = Uri.encodeComponent(b.name).replaceAll("'", '%27');
           res.headers.set('Content-Disposition',
-              "attachment; filename*=UTF-8''${Uri.encodeComponent(b.name)}");
+              "attachment; filename=\"$encoded\"; filename*=UTF-8''$encoded");
           if (b.size > 0) res.contentLength = b.size;
           await res.addStream(read(b));
         } else if (path == '/upload' && req.method == 'POST') {
