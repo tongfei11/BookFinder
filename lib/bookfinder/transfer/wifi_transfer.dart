@@ -164,21 +164,17 @@ class WifiTransfer {
   static Future<void> show({BuildContext? context}) async {
     final address = await start();
     if (address == null) return;
-    if (context != null && context.mounted) {
-      try {
+    try {
+      if (context != null) {
+        if (!context.mounted) return;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(builder: (_) => const WifiTransferPage()),
         );
-      } finally {
-        await stop();
+      } else if (Platform.isAndroid) {
+        await _platform.invokeMethod<void>('showTransfer', {'address': address});
       }
-    } else if (Platform.isAndroid) {
-      try {
-        await _platform.invokeMethod<void>(
-            'showTransfer', {'address': address, 'pin': ''});
-      } finally {
-        await stop();
-      }
+    } finally {
+      await stop();
     }
   }
 }

@@ -140,7 +140,7 @@
     <string name="lite_no_catalogue">Could not refresh the mirror list</string>
     <string name="transfer_title">Wi-Fi transfer</string>
     <string name="transfer_wifi">Connect to Wi-Fi first</string>
-    <string name="transfer_message">Open %1$s on the same Wi-Fi network.\n\nPairing code   %2$s\n\nUse trusted networks only. Traffic is unencrypted. Keep this window open.</string>
+    <string name="transfer_message">Open %1$s on the same Wi-Fi network.\n\nUnencrypted, no pairing required. Anyone with access can upload and download books. Use trusted networks only. Close this window to stop.</string>
     <string name="transfer_stop">Stop</string>
     <string name="transfer_error">Unable to start Wi-Fi transfer</string>
 </resources>

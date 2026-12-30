@@ -71,7 +71,7 @@ internal class TransferChannels(private val context: Context, private val activi
                 if (!address.startsWith("http://$ip:")) return result.success(null)
                 dialog = AlertDialog.Builder(host, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle(R.string.transfer_title)
-                    .setMessage(host.getString(R.string.transfer_message, address, call.argument<String>("pin")))
+                    .setMessage(host.getString(R.string.transfer_message, address))
                     .setPositiveButton(R.string.transfer_stop, null)
                     .setOnDismissListener { dialog = null; result.success(null) }
                     .show().also { it.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
