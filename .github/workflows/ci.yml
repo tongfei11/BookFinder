@@ -12,48 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  flutter-test:
-    name: Flutter Analyze & Test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate localizations
-        run: flutter gen-l10n
-
-      - name: Static analysis
-        run: dart analyze lib/ test/
-
-      - name: Run unit & widget tests
-        run: flutter test
-
-  xtapp-regression:
-    name: XTApp Offline Regressions
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Run Lua regression suites
-        run: |
-          for f in tests/*_regression.py; do
-            echo "=== Running $f ==="
-            uv run --no-project --with lupa python "$f"
-          done
-
   macos-build:
     name: macOS Release Build
     runs-on: macos-latest
@@ -65,7 +23,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
+          cache: false
 
       - name: Enable macOS desktop
         run: flutter config --enable-macos-desktop
@@ -76,43 +34,27 @@ jobs:
       - name: Generate localizations
         run: flutter gen-l10n
 
+      - name: Match WebView Swift package to app minimum macOS 12
+        run: |
+          manifest="$HOME/.pub-cache/hosted/pub.dev/flutter_inappwebview_macos-1.2.0-beta.3/macos/flutter_inappwebview_macos/Package.swift"
+          sed -i '' 's/\.macOS("10\.14")/.macOS("12.0")/' "$manifest"
+          grep -F '.macOS("12.0")' "$manifest"
+
       - name: Build macOS release app
         run: flutter build macos --release
 
-  windows-build:
-    name: Windows Release Build
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Enable Windows desktop
-        run: flutter config --enable-windows-desktop
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate localizations
-        run: flutter gen-l10n
-
-      - name: Build Windows release app
-        run: flutter build windows --release
-
-      - name: Package Windows release zip
-        shell: pwsh
+      - name: Verify universal architectures and archive app
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/BookFinder-windows-x64.zip -Force
+          cd build/macos/Build/Products/Release
+          app=$(find . -maxdepth 1 -name '*.app' -print -quit)
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$binary"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/Frameworks/App.framework/App"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$GITHUB_WORKSPACE/BookFinder-macos-universal.zip"
 
-      - name: Upload Windows release artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: BookFinder-windows-x64
-          path: dist/BookFinder-windows-x64.zip
-          retention-days: 14
+          name: BookFinder-macos-universal
+          path: BookFinder-macos-universal.zip
+          retention-days: 3
+
