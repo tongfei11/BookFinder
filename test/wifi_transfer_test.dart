@@ -58,6 +58,7 @@ void main() {
 
     Future<List> books() async =>
         jsonDecode(utf8.decode(await request('/books', 200)))['books'];
+    await request('/ping', 204);
     await request('/upload?name=cross.epub', 403,
         data: [1], origin: 'http://elsewhere');
     final list = await books();

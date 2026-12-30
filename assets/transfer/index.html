@@ -7,7 +7,7 @@
 [hidden]{display:none!important}button,input,a{font:inherit;color:inherit}button,a{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border:0;text-decoration:none;gap:8px;font-weight:600;background:none;transition:background .18s,border-radius .18s,transform .18s}
 button:hover,a:hover{filter:brightness(.94)}button:active,a:active{transform:scale(.96)}:focus-visible{outline:3px solid #508fe0;outline-offset:2px}svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.85}
 header,.brand,.device,nav,.bar,.row,.search,.queue{display:flex;align-items:center}
-header,.bar{justify-content:space-between}header{margin-bottom:26px}.brand{gap:10px;font-size:21px;letter-spacing:-.7px;font-weight:750}.logo{width:44px;height:44px;border-radius:14px;background:white}.device{gap:7px;color:#225844;background:#d9f5e7;font-size:13px;font-weight:600;padding:7px 13px;border-radius:28px}.device:before{content:"";width:8px;height:8px;background:#22815e;border-radius:50%}
+header,.bar{justify-content:space-between}header{margin-bottom:26px}.brand{gap:10px;font-size:21px;letter-spacing:-.7px;font-weight:750}.logo{width:44px;height:44px;border-radius:14px;background:white}.device{gap:7px;color:#225844;background:#d9f5e7;font-size:13px;font-weight:600;padding:7px 13px;border-radius:28px}.device:before{content:"";width:8px;height:8px;background:#22815e;border-radius:50%}.device.off{color:#8c2d19;background:#ffdad4}.device.off:before{background:#c53b20}
 h1{font-size:34px;letter-spacing:-1.2px;margin:0 0 16px;line-height:1.25}nav{gap:5px}nav button{flex:1;min-height:53px;background:var(--soft);color:#153d66;border-radius:8px 32px 32px 8px;font-size:17px}nav button:first-child{border-radius:32px 8px 8px 32px}nav button[aria-pressed=true]{color:#fff;background:var(--blue);border-radius:32px}
 .bar{margin:23px 0 13px;gap:8px}.search{border-radius:30px;background:#e8eef8;padding:0 16px;gap:10px;height:48px;flex:1;min-width:0}.search input{min-width:0;flex:1;background:none;outline:none;border:0}.search:focus-within{box-shadow:0 0 0 2px var(--blue)}.search svg{width:20px}.round{background:var(--paper);width:46px;height:46px;border-radius:50%}.caption{font-size:13px;color:var(--dim);display:flex;align-items:center;justify-content:space-between;margin:15px 6px 11px}.caption span{display:flex;align-items:center;gap:5px}.caption svg{width:16px;height:16px}
 #books,.jobs{border-radius:25px;overflow:hidden;display:grid;gap:3px}.row,.queue{padding:15px 18px;gap:15px;background:var(--paper);border-radius:6px;min-width:0}.row:hover{background:#e6effc}.book{width:44px;height:54px;display:grid;place-items:center;border-radius:5px 11px 11px 5px;flex:none;background:var(--t);color:var(--c);box-shadow:inset 5px 0 #0001;font-size:10px;font-weight:800;letter-spacing:.2px;line-height:1;padding:7px 0 7px 3px}.book svg{width:23px;height:23px}.meta{flex:1;min-width:0}.meta strong{display:block;font-size:16px;overflow-wrap:anywhere}.meta small{display:block;color:var(--dim);font-size:13px;margin-top:4px}.get{width:48px;height:44px;color:var(--blue);background:var(--soft);border-radius:16px}.get:hover{border-radius:24px}
@@ -49,11 +49,18 @@ for(const b of list){
  row.append(badge,meta,link);$('books').append(row)
 }}
 $('q').oninput=render;$('refresh').onclick=load;
-function connected(yes){$('device').textContent=yes?'已连接':'局域网连接'}
+let isConnected=false;
+function connected(yes){const was=isConnected;isConnected=yes;$('device').classList.toggle('off',!yes);$('device').textContent=yes?'已连接':'未连接';if(!was&&yes&&!books.length)load()}
+async function ping(){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),2000);
+ try{const r=await fetch('/ping',{cache:'no-store',signal:c.signal});connected(r.ok)}
+ catch{connected(false)}
+ finally{clearTimeout(t)}}
 async function load(){
  try{const r=await fetch('/books');if(!r.ok)throw Error();
  const data=await r.json();books=data.books;$('pick').accept=data.types.map(t=>'.'+t).join(',');$('types').textContent=data.types.join(' · ').toUpperCase()+'　单本 ≤ 512 MB';connected(true);$('notice').textContent='';render()
  }catch{connected(false);$('notice').textContent='无法读取书库，请检查设备连接和目录权限。'}}
+setInterval(ping,3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ping()});
 function upload(file){return new Promise(done=>{
  const row=el('div','queue'),meta=el('div','meta'),p=el('progress',''),status=el('span','','上传中');p.max=100;p.value=0;meta.append(el('strong','',file.name),p);row.append(meta,status);$('jobs').prepend(row);
  function end(msg){status.textContent=msg;p.hidden=true;done()}

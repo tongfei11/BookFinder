@@ -14,6 +14,17 @@ const _platform = MethodChannel('bookfinder/platform');
 class WifiTransfer {
   static TransferServer? _activeServer;
   static bool _starting = false;
+  static bool _channelListening = false;
+
+  static void _ensureChannelListener() {
+    if (_channelListening) return;
+    _channelListening = true;
+    _platform.setMethodCallHandler((call) async {
+      if (call.method == 'transferStopped') {
+        await stop(notifyNative: false);
+      }
+    });
+  }
 
   /// Primary local HTTP address when Wi-Fi transfer is running, or `null`.
   static final ValueNotifier<String?> activeAddress =
@@ -74,6 +85,7 @@ class WifiTransfer {
   /// Starts the local Wi-Fi transfer server if not already running and keeps it
   /// alive in the background until [stop] is called explicitly.
   static Future<String?> start() async {
+    _ensureChannelListener();
     if (_activeServer != null) return _activeServer!.address;
     if (_starting) return activeAddress.value;
     _starting = true;
@@ -122,13 +134,13 @@ class WifiTransfer {
   }
 
   /// Explicitly stops the background Wi-Fi transfer server.
-  static Future<void> stop() async {
+  static Future<void> stop({bool notifyNative = true}) async {
     final server = _activeServer;
     _activeServer = null;
     activeAddress.value = null;
     activeAddresses.value = const [];
     activities.value = const [];
-    if (Platform.isAndroid) {
+    if (notifyNative && Platform.isAndroid) {
       try {
         await _platform.invokeMethod<void>('transferStopForeground');
       } catch (_) {}

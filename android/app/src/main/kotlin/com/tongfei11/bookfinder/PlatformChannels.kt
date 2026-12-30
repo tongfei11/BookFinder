@@ -98,8 +98,13 @@ internal class PlatformChannels(context: Context, private val activity: () -> Ac
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PLATFORM_CHANNEL)
-            .setMethodCallHandler { call, result ->
+        val platformChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PLATFORM_CHANNEL)
+        WifiTransferService.onStoppedFromNotification = {
+            mainHandler.post {
+                runCatching { platformChannel.invokeMethod("transferStopped", null) }
+            }
+        }
+        platformChannel.setMethodCallHandler { call, result ->
                 if (call.method.startsWith("transfer") || call.method == "showTransfer") {
                     return@setMethodCallHandler transfer.handle(call, result)
                 }

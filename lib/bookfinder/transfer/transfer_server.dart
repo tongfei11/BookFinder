@@ -133,6 +133,9 @@ class TransferServer {
         res.write(html);
         return;
       }
+      if (path == '/ping' && req.method == 'GET') {
+        return status(204);
+      }
       if (_busy) return status(503);
       _busy = true;
       final done = Completer<void>();

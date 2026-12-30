@@ -25,6 +25,9 @@ class WifiTransferService : Service() {
         private const val EXTRA_ADDRESS = "address"
         private const val ACTION_STOP = "com.tongfei11.bookfinder.action.STOP_WIFI_TRANSFER"
 
+        @Volatile
+        var onStoppedFromNotification: (() -> Unit)? = null
+
         fun start(context: Context, address: String) {
             val intent = Intent(context, WifiTransferService::class.java).apply {
                 putExtra(EXTRA_ADDRESS, address)
@@ -50,6 +53,7 @@ class WifiTransferService : Service() {
         if (intent?.action == ACTION_STOP) {
             stopForegroundCompat()
             stopSelf()
+            onStoppedFromNotification?.invoke()
             return START_NOT_STICKY
         }
 
@@ -106,6 +110,15 @@ class WifiTransferService : Service() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val stopIntent = Intent(this, WifiTransferService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val contentText = if (address.isNotEmpty()) {
             address
         } else {
@@ -120,6 +133,7 @@ class WifiTransferService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(contentIntent)
+            .addAction(0, getString(R.string.transfer_stop), stopPendingIntent)
             .build()
     }
 }
