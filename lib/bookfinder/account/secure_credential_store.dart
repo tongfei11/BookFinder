@@ -15,13 +15,14 @@ import 'package:path_provider/path_provider.dart';
 // Project imports:
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 
-/// Abstract backend for encrypted credential persistence.
+/// Abstract backend for credential persistence.
 ///
 /// - Android: AndroidKeyStore ([AndroidKeystoreBackend]).
-/// - macOS: macOS Keychain via native `Security.framework`
-///   ([DesktopNativeSecureStorageBackend]).
 /// - Windows: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`)
 ///   ([DesktopNativeSecureStorageBackend]).
+/// - macOS (unsigned GitHub builds): `0600`-protected file under Application
+///   Support ([FileSecureStorageBackend]), avoiding macOS Keychain password
+///   prompts on every ad-hoc rebuild.
 /// - Unit tests / other targets: [MemorySecureStorageBackend].
 abstract class SecureStorageBackend {
   Future<String?> read(String key);
@@ -30,17 +31,20 @@ abstract class SecureStorageBackend {
 }
 
 /// Creates the default [SecureStorageBackend] for the current platform so
-/// Z-Library credentials and proxy passwords share identical encrypted storage.
+/// Z-Library credentials and proxy passwords share identical persistence rules.
 SecureStorageBackend createPlatformSecureStorageBackend({
   bool strictReads = false,
 }) {
   if (AndroidPlatformBridge.isAndroidSupported) {
     return AndroidKeystoreBackend(strictReads: strictReads);
   }
-  if (!kIsWeb &&
-      (Platform.isMacOS || Platform.isWindows) &&
-      !Platform.environment.containsKey('FLUTTER_TEST')) {
-    return DesktopNativeSecureStorageBackend(strictReads: strictReads);
+  if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (Platform.isWindows) {
+      return DesktopNativeSecureStorageBackend(strictReads: strictReads);
+    }
+    if (Platform.isMacOS) {
+      return FileSecureStorageBackend(strictReads: strictReads);
+    }
   }
   return MemorySecureStorageBackend();
 }
