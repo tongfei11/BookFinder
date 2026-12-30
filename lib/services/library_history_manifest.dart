@@ -65,6 +65,7 @@ Future<bool> exportLibraryHistoryManifest({
         'format': book.format ?? '',
         'description': book.description ?? '',
         'fileName': storedName,
+        if (book.downloadedAt != null) 'downloadedAt': book.downloadedAt,
         'displayName': _displayNameForStoredFile(storedName),
         if (chapterSync != null) 'chapterSync': chapterSync,
       });
@@ -186,6 +187,7 @@ Future<int> importLibraryHistoryManifest({
           format: item['format']?.toString() ?? '',
           description: item['description']?.toString() ?? '',
           fileName: resolvedFileName,
+          downloadedAt: int.tryParse(item['downloadedAt'].toString()),
         ));
         existingIds.add(id);
         existingFiles.add(resolvedFileName);

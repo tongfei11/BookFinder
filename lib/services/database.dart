@@ -21,6 +21,7 @@ class MyBook {
   final String? description;
   final String? format;
   final String? fileName;
+  final int? downloadedAt;
 
   MyBook(
       {required this.id,
@@ -32,6 +33,7 @@ class MyBook {
       required this.info,
       required this.format,
       required this.description,
+      this.downloadedAt,
       this.fileName});
 
   // Getter for compatibility with BookInfoWidget which expects 'md5'
@@ -48,6 +50,7 @@ class MyBook {
       'info': info,
       'format': format,
       'description': normalizedBookDescription(description),
+      'downloadedAt': downloadedAt,
       'fileName': fileName
     };
   }
@@ -95,10 +98,10 @@ class MyLibraryDb {
 
     return await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onCreate: (Database db, int version) async {
         await db.execute(
-            'CREATE TABLE mybooks (id TEXT PRIMARY KEY, title TEXT,author TEXT,thumbnail TEXT,link TEXT,publisher TEXT,info TEXT,format TEXT,description TEXT,fileName TEXT)');
+            'CREATE TABLE mybooks (id TEXT PRIMARY KEY, title TEXT,author TEXT,thumbnail TEXT,link TEXT,publisher TEXT,info TEXT,format TEXT,description TEXT,fileName TEXT,downloadedAt INTEGER)');
         await db.execute(
             'CREATE TABLE preferences (name TEXT PRIMARY KEY,value TEXT)');
         // Create these tables for all platforms (both mobile and desktop)
@@ -152,6 +155,9 @@ class MyLibraryDb {
           } catch (_) {
             // Column might already exist
           }
+        }
+        if (oldVersion < 8) {
+          await db.execute('ALTER TABLE mybooks ADD COLUMN downloadedAt INTEGER');
         }
       },
       onOpen: (db) async {
@@ -254,6 +260,7 @@ class MyLibraryDb {
           format: maps[i]['format'],
           description:
               normalizedBookDescription(maps[i]['description'] as String?),
+          downloadedAt: maps[i]['downloadedAt'] as int?,
           fileName: maps[i]['fileName']);
     });
     return myBookList.reversed.toList();
