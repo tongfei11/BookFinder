@@ -1351,6 +1351,7 @@ class DownloadManager {
 
     try {
       await _database.insert(MyBook(
+        downloadedAt: DateTime.now().millisecondsSinceEpoch,
         id: task.md5,
         title: task.title,
         author: task.author,
@@ -1633,6 +1634,7 @@ class DownloadManager {
       final mergedInfo =
           baseInfo.isEmpty ? progressInfo : '$baseInfo · $progressInfo';
       await _database.insert(MyBook(
+        downloadedAt: DateTime.now().millisecondsSinceEpoch,
         id: task.md5,
         title: task.title,
         author: task.author ?? 'Unknown',

@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:openlib/bookfinder/transfer/wifi_transfer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -101,6 +102,9 @@ void _sendEvent(Map<String, dynamic> payload) {
 
 Future<dynamic> _handleCall(MethodCall call) async {
   switch (call.method) {
+    case 'wifiTransfer':
+      await WifiTransfer.show();
+      return true;
     case 'ping':
       return true;
     case 'getTrending':

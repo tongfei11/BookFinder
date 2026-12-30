@@ -1,0 +1,87 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openlib/bookfinder/transfer/transfer_server.dart';
+import 'package:openlib/bookfinder/transfer/wifi_transfer.dart';
+import 'package:openlib/services/database.dart';
+
+class _Db extends MyLibraryDb {
+  _Db() : super.internalForTest();
+  final rows = <MyBook>[];
+  @override
+  Future<List<MyBook>> getAll() async => rows;
+  @override
+  Future<void> insert(MyBook book) async {
+    rows.add(book);
+  }
+
+  @override
+  Future<dynamic> getPreference(String name) async => null;
+}
+
+void main() {
+  test('Pair, list disk books newest first, transfer and reject unsafe writes',
+      () async {
+    final dir = await Directory.systemTemp.createTemp('bf_transfer');
+    addTearDown(() => dir.delete(recursive: true));
+    final db = _Db();
+    final storage = TransferStorage(dir.path, db);
+    for (final name in ['新书.epub', 'old.PDF', 'ignore.zip', '.secret.txt']) {
+      final f = await File('${dir.path}/$name').writeAsString(name);
+      await f.setLastModified(DateTime.utc(name == '新书.epub' ? 2025 : 2024));
+    }
+    final server = TransferServer(
+        html: 'html',
+        scan: storage.scan,
+        read: storage.read,
+        save: storage.save);
+    await server.start(InternetAddress.loopbackIPv4, port: 0);
+    addTearDown(server.stop);
+    final client = HttpClient()..findProxy = (_) => 'DIRECT';
+    addTearDown(() => client.close(force: true));
+    Cookie? cookie;
+    Future<List<int>> request(String path, int expected,
+        {List<int>? data, String? origin}) async {
+      final req = await client.openUrl(
+          data == null ? 'GET' : 'POST', Uri.parse(server.address + path));
+      if (cookie != null) req.cookies.add(cookie!);
+      if (data != null) {
+        req.headers.set('Origin', origin ?? server.address);
+        req.contentLength = data.length;
+        req.add(data);
+      }
+      final res = await req.close();
+      expect(res.statusCode, expected, reason: path);
+      if (res.cookies.isNotEmpty) cookie = res.cookies.first;
+      return res.fold<List<int>>([], (all, chunk) => all..addAll(chunk));
+    }
+
+    Future<List> books() async =>
+        jsonDecode(utf8.decode(await request('/books', 200)))['books'];
+    await request('/books', 401);
+    await request('/pair', 403,
+        data: utf8.encode(server.pin), origin: 'http://elsewhere');
+    await request('/pair', 401, data: utf8.encode('xxxxxx'));
+    await request('/pair', 204, data: utf8.encode(server.pin));
+    final list = await books();
+    expect(list.map((b) => b['name']), ['新书.epub', 'old.PDF']);
+    expect(utf8.decode(await request('/book/${list.first['id']}', 200)),
+        '新书.epub');
+    final bytes = List.generate(300000, (i) => i % 256);
+    await request('/upload?name=..%2Fbad.txt', 415, data: [1]);
+    await request('/upload?name=old.pdf', 409, data: [1]);
+    await request('/upload?name=test.cbz', 201, data: bytes);
+    expect(db.rows.single.getFileName(), 'test.cbz');
+    await File('${dir.path}/test.cbz').setLastModified(DateTime.utc(2010));
+    final latest = (await books()).first;
+    expect(latest['name'], 'test.cbz');
+    expect(await request('/book/${latest['id']}', 200), bytes);
+    await expectLater(
+        storage.save('fail.txt', Stream.error(Exception('cancelled'))),
+        throwsException);
+    expect(
+        dir.listSync().where(
+            (f) => f.path.endsWith('.part') || f.path.endsWith('fail.txt')),
+        isEmpty);
+  });
+}

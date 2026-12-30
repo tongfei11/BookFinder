@@ -473,5 +473,7 @@
   "signOutFailed": "無法清除登入憑證，請重新登出。",
   "historySyncFailed": "書籍已刪除，但歷史清單更新失敗。",
   "libraryDeleteFailed": "無法刪除書籍，請檢查儲存權限。",
-  "proxyRecoveryFailed": "無法還原代理設定，已停用代理。請重新填寫並儲存。"
+  "proxyRecoveryFailed": "無法還原代理設定，已停用代理。請重新填寫並儲存。",
+  "wifiTransfer": "Wi-Fi 傳書",
+  "wifiTransferError": "無法啟動 Wi-Fi 傳書"
 }

@@ -42,6 +42,10 @@ object LiteEngineHost {
         ensureStarted(activity.applicationContext)
     }
 
+    fun stopTransfer(activity: Activity) {
+        if (activeActivityRef?.get() === activity) channels?.transfer?.close()
+    }
+
     fun detachActivity(activity: Activity) {
         if (activeActivityRef?.get() === activity) {
             channels?.cancelPicker()

@@ -37,7 +37,10 @@ internal class PlatformChannels(context: Context, private val activity: () -> Ac
         else super.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    val transfer = TransferChannels(this, activity)
+
     fun cancelPicker() {
+        transfer.close()
         pendingSafResult?.success(null)
         pendingSafResult = null
     }
@@ -97,6 +100,9 @@ internal class PlatformChannels(context: Context, private val activity: () -> Ac
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PLATFORM_CHANNEL)
             .setMethodCallHandler { call, result ->
+                if (call.method.startsWith("transfer") || call.method == "showTransfer") {
+                    return@setMethodCallHandler transfer.handle(call, result)
+                }
                 when (call.method) {
                     "getTotalRamBytes" -> {
                         try {

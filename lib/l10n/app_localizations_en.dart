@@ -1564,4 +1564,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get proxyRecoveryFailed =>
       'Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again.';
+
+  @override
+  String get wifiTransfer => 'Wi-Fi transfer';
+
+  @override
+  String get wifiTransferError => 'Unable to start Wi-Fi transfer';
 }
