@@ -138,4 +138,9 @@
     <string name="lite_waiting_mirrors">登录失败，正在等待备用镜像检测结果…</string>
     <string name="lite_no_mirrors">暂无可用镜像</string>
     <string name="lite_no_catalogue">镜像列表更新失败</string>
+    <string name="transfer_title">Wi-Fi 传书</string>
+    <string name="transfer_wifi">请先连接 Wi-Fi</string>
+    <string name="transfer_message">在同一 Wi-Fi 下用浏览器打开\n%1$s\n\n连接码　%2$s\n\n传输未加密，请仅在可信网络中使用。关闭窗口或切到后台将停止传输。</string>
+    <string name="transfer_stop">停止传书</string>
+    <string name="transfer_error">无法启动 Wi-Fi 传书</string>
 </resources>

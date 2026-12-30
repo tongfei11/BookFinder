@@ -1516,6 +1516,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get proxyRecoveryFailed => '代理设置恢复失败，已停用代理。请重新填写并保存。';
+
+  @override
+  String get wifiTransfer => 'Wi-Fi 传书';
+
+  @override
+  String get wifiTransferError => '无法启动 Wi-Fi 传书';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -3030,4 +3036,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get proxyRecoveryFailed => '無法還原代理設定，已停用代理。請重新填寫並儲存。';
+
+  @override
+  String get wifiTransfer => 'Wi-Fi 傳書';
+
+  @override
+  String get wifiTransferError => '無法啟動 Wi-Fi 傳書';
 }

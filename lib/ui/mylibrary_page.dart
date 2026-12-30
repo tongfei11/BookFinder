@@ -1,4 +1,5 @@
 // Flutter imports:
+import 'package:openlib/bookfinder/transfer/wifi_transfer.dart';
 import 'package:flutter/material.dart';
 
 // Package imports:
@@ -258,6 +259,25 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (PlatformUtils.isAndroid)
+          IconButton(
+            tooltip: l10n.wifiTransfer,
+            icon: Icon(Icons.wifi, color: iconColor),
+            onPressed: () async {
+              try {
+                await WifiTransfer.show();
+              } catch (_) {
+                if (context.mounted) {
+                  showSnackBar(context: context, message: l10n.wifiTransferError);
+                }
+              } finally {
+                if (mounted) {
+                  ref.invalidate(myLibraryProvider);
+                  ref.invalidate(libraryBooksProvider);
+                }
+              }
+            },
+          ),
         if (chapterBooks.isNotEmpty)
           TextButton(
             key: const Key('library-update-chapters-button'),
@@ -320,7 +340,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          TitleText(l10n.navMyLibrary),
+          Flexible(child: TitleText(l10n.navMyLibrary)),
           _buildTopRightActions(context, noMotion, chapterBooks),
         ],
       ),

@@ -205,6 +205,11 @@ class LiteActivity : Activity() {
         LiteEngineHost.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onStop() {
+        LiteEngineHost.stopTransfer(this)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         passwordLoginBusy = false
         rankingGeneration++
@@ -1530,11 +1535,20 @@ class LiteActivity : Activity() {
         })
         topRow.addView(TextView(this).apply {
             text = getString(R.string.lite_library_downloads)
+            setSingleLine()
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(Color.BLACK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(10), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topRow.addView(makeActionButton(getString(R.string.transfer_title), primary = false) {
+            LiteEngineHost.invoke("wifiTransfer", onSuccess = { loadLibrary() }, onError = {
+                Toast.makeText(this, R.string.transfer_error, Toast.LENGTH_LONG).show()
+            })
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(106), dp(38)).apply { marginEnd = dp(6) }
         })
         topRow.addView(makeActionButton(getString(R.string.lite_refresh), primary = false) { loadLibrary() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(64), dp(38))

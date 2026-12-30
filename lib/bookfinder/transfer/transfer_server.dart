@@ -1,0 +1,215 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+const transferTypes = [
+  'epub',
+  'pdf',
+  'mobi',
+  'txt',
+  'azw3',
+  'azw',
+  'fb2',
+  'djvu',
+  'cbz',
+  'cbr'
+];
+const maxBookBytes = 512 * 1024 * 1024;
+
+bool validBookName(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot > 0 &&
+      !name.startsWith('.') &&
+      name.trim() == name &&
+      !RegExp(r'[/\\:\x00-\x1f\x7f]').hasMatch(name) &&
+      transferTypes.contains(name.substring(dot + 1).toLowerCase());
+}
+
+class TransferBook {
+  TransferBook(this.name, this.ref, this.time, this.size, {String? title})
+      : title = title?.trim().isNotEmpty == true
+            ? title!
+            : name.substring(0, name.lastIndexOf('.'));
+  final String name, ref, title;
+  final int time, size;
+}
+
+class TransferServer {
+  TransferServer(
+      {required this.html,
+      required this.scan,
+      required this.read,
+      required this.save});
+  final String html;
+  final Future<List<TransferBook>> Function() scan;
+  final Stream<List<int>> Function(TransferBook) read;
+  final Future<void> Function(String, Stream<List<int>>) save;
+  final _random = Random.secure();
+  late final pin = _random.nextInt(1000000).toString().padLeft(6, '0');
+  String _token() => base64Url
+      .encode(List.generate(24, (_) => _random.nextInt(256)))
+      .replaceAll('=', '');
+  late final _session = _token();
+  late final _cookie = 'bf_transfer_${_server.port}';
+  final _books = <String, TransferBook>{};
+  final _ids = <String, String>{};
+  late HttpServer _server;
+  late String address;
+  int _attempts = 0;
+  DateTime _next = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _busy = false;
+  bool _closed = false;
+  Future<void>? _operation;
+
+  Future<void> start(InternetAddress ip, {int port = 8088}) async {
+    try {
+      _server = await HttpServer.bind(ip, port);
+    } on SocketException {
+      if (port != 8088) rethrow;
+      _server = await HttpServer.bind(ip, 0);
+    }
+    address = 'http://${ip.address}:${_server.port}';
+    _server.idleTimeout = const Duration(seconds: 30);
+    _server.listen(_handle, onError: (Object _) {});
+  }
+
+  Future<void> stop() async {
+    _closed = true;
+    await _server.close(force: true);
+    await _operation;
+    _books.clear();
+  }
+
+  Future<void> _handle(HttpRequest req) async {
+    final res = req.response;
+    void status(int code) {
+      res.statusCode = code;
+    }
+
+    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('X-Content-Type-Options', 'nosniff');
+    res.headers.set('Content-Security-Policy',
+        "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+    try {
+      final origin = req.headers.value('origin');
+      if (_closed ||
+          req.headers.value('host') != address.substring(7) ||
+          (origin != null && origin != address) ||
+          (req.method == 'POST' && origin != address)) {
+        return status(403);
+      }
+      final path = req.uri.path;
+      if (path == '/' && req.method == 'GET') {
+        res.headers.contentType = ContentType.html;
+        res.write(html);
+        return;
+      }
+      if (path == '/pair' && req.method == 'POST') {
+        if (DateTime.now().isBefore(_next)) return status(429);
+        if (req.contentLength != 6) return status(400);
+        final code = await utf8.decoder
+            .bind(req.timeout(const Duration(seconds: 8)))
+            .join();
+        if (DateTime.now().isBefore(_next)) return status(429);
+        if (code != pin) {
+          if (++_attempts >= 5) {
+            _next = DateTime.now().add(const Duration(seconds: 30));
+            _attempts = 0;
+          }
+          return status(401);
+        }
+        _attempts = 0;
+        res.cookies.add(Cookie(_cookie, _session)
+          ..httpOnly = true
+          ..sameSite = SameSite.strict
+          ..path = '/');
+        return status(204);
+      }
+      if (!req.cookies.any((c) => c.name == _cookie && c.value == _session)) {
+        return status(401);
+      }
+      if (_busy) return status(503);
+      _busy = true;
+      final done = Completer<void>();
+      _operation = done.future;
+      try {
+        if (path == '/books' && req.method == 'GET') {
+          final items = await scan();
+          items.sort((a, b) => a.time != b.time
+              ? b.time.compareTo(a.time)
+              : a.name.compareTo(b.name));
+          _books.clear();
+          for (final b in items) {
+            if (validBookName(b.name)) {
+              _books[_ids.putIfAbsent(b.ref, _token)] = b;
+            }
+          }
+          res.headers.contentType = ContentType.json;
+          res.write(jsonEncode({
+            'types': transferTypes,
+            'books': [
+              for (final e in _books.entries)
+                {
+                  'id': e.key,
+                  'name': e.value.name,
+                  'title': e.value.title,
+                  'time': e.value.time,
+                  'size': e.value.size
+                }
+            ]
+          }));
+        } else if (path.startsWith('/book/') && req.method == 'GET') {
+          final b = _books[path.substring(6)];
+          if (b == null) return status(404);
+          res.headers.contentType = ContentType.binary;
+          res.headers.set('Content-Disposition',
+              "attachment; filename*=UTF-8''${Uri.encodeComponent(b.name)}");
+          if (b.size > 0) res.contentLength = b.size;
+          await res.addStream(read(b));
+        } else if (path == '/upload' && req.method == 'POST') {
+          final name = req.uri.queryParameters['name'] ?? '';
+          if (!validBookName(name) || utf8.encode(name).length > 255) {
+            return status(415);
+          }
+          if (req.contentLength <= 0 || req.contentLength > maxBookBytes) {
+            return status(413);
+          }
+          if ((await scan())
+              .any((b) => b.name.toLowerCase() == name.toLowerCase())) {
+            return status(409);
+          }
+          await save(name, _checked(req));
+          status(201);
+        } else {
+          status(404);
+        }
+      } finally {
+        _busy = false;
+        done.complete();
+      }
+    } catch (_) {
+      try {
+        status(500);
+      } catch (_) {}
+    } finally {
+      try {
+        await res.close();
+      } catch (_) {}
+    }
+  }
+
+  Stream<List<int>> _checked(HttpRequest req) async* {
+    var n = 0;
+    await for (final chunk in req.timeout(const Duration(seconds: 30))) {
+      n += chunk.length;
+      if (_closed || n > req.contentLength) {
+        throw const HttpException('Aborted');
+      }
+      yield chunk;
+    }
+    if (_closed || n != req.contentLength) {
+      throw const HttpException('Incomplete');
+    }
+  }
+}

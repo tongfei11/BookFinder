@@ -138,4 +138,9 @@
     <string name="lite_waiting_mirrors">登入失敗，正在等待備用鏡像檢測結果…</string>
     <string name="lite_no_mirrors">暫無可用鏡像</string>
     <string name="lite_no_catalogue">鏡像清單更新失敗</string>
+    <string name="transfer_title">Wi-Fi 傳書</string>
+    <string name="transfer_wifi">請先連接 Wi-Fi</string>
+    <string name="transfer_message">在同一 Wi-Fi 下用瀏覽器開啟\n%1$s\n\n連線碼　%2$s\n\n傳輸未加密，請僅在可信網路中使用。關閉視窗或切換至背景將停止傳輸。</string>
+    <string name="transfer_stop">停止傳書</string>
+    <string name="transfer_error">無法啟動 Wi-Fi 傳書</string>
 </resources>

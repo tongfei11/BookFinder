@@ -2155,5 +2155,13 @@
   "libraryDeleteFailed": "Could not delete the book. Check storage permissions.",
   "@libraryDeleteFailed": {"description": "Could not delete the book. Check storage permissions."},
   "proxyRecoveryFailed": "Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again.",
-  "@proxyRecoveryFailed": {"description": "Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again."}
+  "@proxyRecoveryFailed": {"description": "Proxy settings could not be restored. The proxy is disabled. Re-enter your settings and save again."},
+  "wifiTransfer": "Wi-Fi transfer",
+  "wifiTransferError": "Unable to start Wi-Fi transfer",
+  "@wifiTransfer": {
+    "description": "Wi-Fi transfer"
+  },
+  "@wifiTransferError": {
+    "description": "Unable to start Wi-Fi transfer"
+  }
 }

@@ -131,8 +131,8 @@ void main() {
           .toList();
       expect(
         assetEntries,
-        everyElement(equals('assets/icons/sources/')),
-        reason: 'only compact source favicon assets may be bundled',
+        unorderedEquals(['assets/icons/sources/', 'assets/transfer/index.html']),
+        reason: 'only source icons and the offline Wi-Fi transfer page may be bundled',
       );
       for (final entity in Directory('assets').listSync(recursive: true)) {
         if (entity is! File) continue;
