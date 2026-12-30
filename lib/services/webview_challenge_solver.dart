@@ -64,7 +64,7 @@ class WebviewChallengeSolver {
   static bool get _isMobile =>
       overrideIsMobile ??
       (PlatformUtils.isMobile ||
-          (PlatformUtils.isMacOS &&
+          ((PlatformUtils.isMacOS || PlatformUtils.isWindows) &&
               !Platform.environment.containsKey('FLUTTER_TEST')));
 
   /// Callers discard captured pages shorter than this. The solver must not

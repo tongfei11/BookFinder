@@ -192,8 +192,10 @@ class _ZlibraryLoginPageState extends ConsumerState<ZlibraryLoginPage> {
     final scheme = theme.colorScheme;
     final credsAsync = ref.watch(zlibCredentialsProvider);
     final quotaAsync = ref.watch(zlibQuotaProvider);
-    final webSupported =
-        Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+    final webSupported = Platform.isAndroid ||
+        Platform.isIOS ||
+        Platform.isMacOS ||
+        Platform.isWindows;
 
     return DefaultTabController(
       length: 3,

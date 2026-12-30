@@ -259,13 +259,15 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (PlatformUtils.isAndroid)
+        if (PlatformUtils.isAndroid ||
+            PlatformUtils.isMacOS ||
+            PlatformUtils.isWindows)
           IconButton(
             tooltip: l10n.wifiTransfer,
             icon: Icon(Icons.wifi, color: iconColor),
             onPressed: () async {
               try {
-                await WifiTransfer.show();
+                await WifiTransfer.show(context: context);
               } catch (_) {
                 if (context.mounted) {
                   showSnackBar(context: context, message: l10n.wifiTransferError);

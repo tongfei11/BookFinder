@@ -449,7 +449,7 @@ Future<String> get getBookStorageDefaultDirectory async {
   if (Platform.isAndroid) {
     final directory = await getExternalStorageDirectory();
     return directory!.path;
-  } else if (Platform.isMacOS &&
+  } else if ((Platform.isMacOS || Platform.isWindows) &&
       !Platform.environment.containsKey('FLUTTER_TEST')) {
     final downloads = await getDownloadsDirectory();
     if (downloads != null) {

@@ -36,7 +36,7 @@ SecureStorageBackend createPlatformSecureStorageBackend({
     return AndroidKeystoreBackend(strictReads: strictReads);
   }
   if (!kIsWeb &&
-      Platform.isMacOS &&
+      (Platform.isMacOS || Platform.isWindows) &&
       !Platform.environment.containsKey('FLUTTER_TEST')) {
     return FileSecureStorageBackend(strictReads: strictReads);
   }

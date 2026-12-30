@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
+import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/services/database.dart';
 import 'package:openlib/services/files.dart';
 import 'package:openlib/services/library_history_manifest.dart';
@@ -10,12 +13,45 @@ const _platform = MethodChannel('bookfinder/platform');
 
 class WifiTransfer {
   static bool _running = false;
-  static Future<void> show() async {
+
+  static Future<String?> _resolveLocalIpv4() async {
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      String? fallback;
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          if (ip.startsWith('192.168.') || ip.startsWith('10.')) {
+            return ip;
+          }
+          if (ip.startsWith('172.')) {
+            final parts = ip.split('.');
+            final second = parts.length > 1 ? int.tryParse(parts[1]) ?? -1 : -1;
+            if (second >= 16 && second <= 31) return ip;
+          }
+          fallback ??= ip;
+        }
+      }
+      return fallback;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> show({BuildContext? context}) async {
     if (_running) return;
     _running = true;
     try {
-      final ip = await _platform.invokeMethod<String>('transferAddress');
-      if (ip == null) return;
+      final isAndroid = Platform.isAndroid;
+      final ip = isAndroid
+          ? await _platform.invokeMethod<String>('transferAddress')
+          : await _resolveLocalIpv4();
+      if (ip == null) {
+        throw const SocketException('No local network IPv4 address available');
+      }
       final db = MyLibraryDb.instance;
       var dir =
           (await db.getPreference('bookStorageDirectory'))?.toString() ?? '';
@@ -31,14 +67,80 @@ class WifiTransfer {
           save: storage.save);
       await server.start(InternetAddress(ip));
       try {
-        await _platform.invokeMethod<void>(
-            'showTransfer', {'address': server.address, 'pin': server.pin});
+        if (isAndroid) {
+          await _platform.invokeMethod<void>(
+              'showTransfer', {'address': server.address, 'pin': server.pin});
+        } else if (context != null && context.mounted) {
+          await _showDesktopDialog(context, server.address, server.pin);
+        }
       } finally {
         await server.stop();
       }
     } finally {
       _running = false;
     }
+  }
+
+  static Future<void> _showDesktopDialog(
+    BuildContext context,
+    String address,
+    String pin,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    var copied = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.wifi),
+              const SizedBox(width: 8),
+              Expanded(child: Text(l10n.wifiTransfer)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(
+                address,
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('PIN: '),
+                  SelectableText(
+                    pin,
+                    style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 4,
+                        ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: address));
+                setState(() => copied = true);
+              },
+              child: Text(copied ? '✓' : l10n.copyLink),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.close),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -84,7 +186,7 @@ class TransferStorage {
 
   Stream<List<int>> read(TransferBook book) async* {
     if (!saf) {
-      final file = File('$directory/${book.name}');
+      final file = File(p.join(directory, book.name));
       if (await FileSystemEntity.type(file.path, followLinks: false) !=
           FileSystemEntityType.file) {
         throw const FileSystemException();
@@ -107,7 +209,7 @@ class TransferStorage {
   Future<void> save(String name, Stream<List<int>> bytes) async {
     final id = 'wifi_${DateTime.now().microsecondsSinceEpoch}';
     final temp =
-        File('${saf ? Directory.systemTemp.path : directory}/.$id.part');
+        File(p.join(saf ? Directory.systemTemp.path : directory, '.$id.part'));
     await temp.create(exclusive: true);
     try {
       final sink = temp.openWrite();
@@ -117,7 +219,7 @@ class TransferStorage {
         await sink.close();
       }
       String saved = name;
-      final dest = File('$directory/$name');
+      final dest = File(p.join(directory, name));
       if (saf) {
         final uri = await AndroidPlatformBridge.copyFileToSaf(
             treeUri: directory,
@@ -126,6 +228,10 @@ class TransferStorage {
             sourcePath: temp.path);
         if (uri == null || uri.isEmpty) throw const FileSystemException();
         saved = uri;
+      } else if (Platform.isWindows) {
+        if (await dest.exists()) {
+          throw const FileSystemException('File already exists');
+        }
       } else {
         await dest.create(exclusive: true);
       }

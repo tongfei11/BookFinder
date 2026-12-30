@@ -112,6 +112,18 @@ class ReaderApps {
         message: result.stderr.toString(),
       );
     }
+    if (!kIsWeb &&
+        Platform.isWindows &&
+        !Platform.environment.containsKey('FLUTTER_TEST')) {
+      final result = await Process.run('cmd', ['/c', 'start', '', path]);
+      if (result.exitCode == 0) return;
+      final reveal = await Process.run('explorer', ['/select,$path']);
+      if (reveal.exitCode == 0) return;
+      throw PlatformException(
+        code: 'open_failed',
+        message: result.stderr.toString(),
+      );
+    }
     try {
       await _channel.invokeMethod<void>('open', {
         'path': path,
