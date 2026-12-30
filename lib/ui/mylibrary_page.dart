@@ -341,21 +341,6 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
               ],
             ),
           ),
-        if (PlatformUtils.isDesktop)
-          IconButton(
-            onPressed: _isRefreshing ? null : _refreshLibrary,
-            tooltip: l10n.reloadHealthData,
-            icon: (_isRefreshing && !noMotion)
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: iconColor,
-                    ),
-                  )
-                : Icon(Icons.sync, color: iconColor),
-          ),
       ],
     );
   }
