@@ -6,7 +6,7 @@ BookFinder searches multiple e-book catalogs and downloads books for use with ex
 
 BookFinder is independent of the listed catalogs. It provides no books or shared accounts. Access only material you are authorized to use.
 
-## BookFinder v0.3.0 (build 0097)
+## BookFinder v0.3.0 (build 0098)
 
 Download the Windows x64 ZIP or universal macOS ZIP (Apple silicon and Intel) from [Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.0). Extract before running.
 
@@ -22,9 +22,9 @@ Choose an APK from [GitHub Releases](https://github.com/tongfei11/BookFinder/rel
 
 | Artifact | Architecture |
 | --- | --- |
-| `BookFinder-0.3.0+97-arm64-v8a.apk` | 64-bit ARM |
-| `BookFinder-0.3.0+97-armeabi-v7a.apk` | 32-bit ARM |
-| `BookFinder-0.3.0+97-x86_64.apk` | 64-bit x86 |
+| `BookFinder-0.3.0+98-arm64-v8a.apk` | 64-bit ARM |
+| `BookFinder-0.3.0+98-armeabi-v7a.apk` | 32-bit ARM |
+| `BookFinder-0.3.0+98-x86_64.apk` | 64-bit x86 |
 | `SHA256SUMS.txt` | SHA-256 checksums for all packages |
 
 ### Display modes

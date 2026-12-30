@@ -8,7 +8,7 @@ BookFinder 是一款多书源电子书检索与下载工具，支持调用外部
 
 ![商店封面](store-assets/cover-1200x675.png)
 
-## BookFinder v0.3.0（构建 0097）
+## BookFinder v0.3.0（构建 0098）
 
 从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.0) 下载 Windows x64 或 macOS 通用版（Apple 芯片和 Intel）压缩包，解压后运行。
 
@@ -24,9 +24,9 @@ BookFinder 是一款多书源电子书检索与下载工具，支持调用外部
 
 | 安装包 | 系统架构 |
 | --- | --- |
-| `BookFinder-0.3.0+97-arm64-v8a.apk` | 64 位 ARM |
-| `BookFinder-0.3.0+97-armeabi-v7a.apk` | 32 位 ARM |
-| `BookFinder-0.3.0+97-x86_64.apk` | 64 位 x86 |
+| `BookFinder-0.3.0+98-arm64-v8a.apk` | 64 位 ARM |
+| `BookFinder-0.3.0+98-armeabi-v7a.apk` | 32 位 ARM |
+| `BookFinder-0.3.0+98-x86_64.apk` | 64 位 x86 |
 | `SHA256SUMS.txt` | 各安装包 SHA-256 校验值 |
 
 ### 显示模式

@@ -38,12 +38,12 @@ $('up').onclick=()=>tab(true);$('down').onclick=()=>tab(false);
 function size(n){return n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB'}
 function render(){
 const filter=$('q').value.trim().toLowerCase(), list=books.filter(b=>(b.title+' '+b.name).toLowerCase().includes(filter));
-$('count').textContent='共 '+list.length+' 本';$('books').replaceChildren();$('empty').hidden=!!list.length;$('empty').textContent=filter?'未找到匹配的书籍':'书库暂无电子书';
+$('count').textContent='共 '+list.length+' 本';$('books').textContent='';$('empty').hidden=!!list.length;$('empty').textContent=filter?'未找到匹配的书籍':'书库暂无电子书';
 for(const b of list){
  const row=el('div','row'),badge=el('div','book'),ext=b.name.split('.').pop().toUpperCase(),meta=el('div','meta'),link=el('a','get');
  const colors=({EPUB:['#c5e0ff','#1c5287'],PDF:['#ffdad4','#8c392d'],TXT:['#c5eddd','#225945'],MOBI:['#e7ddff','#5f4395']})[ext]||['#ffe3b5','#714909'];
  badge.style.setProperty('--t',colors[0]);badge.style.setProperty('--c',colors[1]);badge.append(icon('book'),el('span','',ext));
- const date=new Date(b.time),pad=n=>String(n).padStart(2,'0');
+ const date=new Date(b.time),pad=n=>('0'+n).slice(-2);
  const stamp=b.time?date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes()):'时间未知';
  meta.append(el('strong','',b.title),el('small','',size(b.size)+'  ·  '+stamp));meta.title=b.name;link.href='/book/'+b.id;link.download=b.name;link.setAttribute('aria-label','下载 '+b.name);link.append(icon('down'));
  row.append(badge,meta,link);$('books').append(row)
@@ -51,8 +51,9 @@ for(const b of list){
 $('q').oninput=render;$('refresh').onclick=load;
 async function load(){
  try{const r=await fetch('/books');if(!r.ok)throw Error();
- const data=await r.json();books=data.books;$('pick').accept=data.types.map(t=>'.'+t).join(',');$('types').textContent=data.types.join(' · ').toUpperCase()+'　单本 ≤ 512 MB';$('notice').textContent='';render()
- }catch{$('notice').textContent='无法读取书库，请检查设备连接和目录权限。'}}
+ const data=await r.json();books=data.books;$('pick').accept=data.types.map(t=>'.'+t).join(',');$('types').textContent=data.types.join(' · ').toUpperCase()+'　单本 ≤ 512 MB';$('notice').textContent=''
+ }catch{$('notice').textContent='无法读取书库，请检查设备连接和目录权限。';return}
+ try{render()}catch{$('notice').textContent='已读取书库，但此浏览器无法显示书目，请更换浏览器。'}}
 function upload(file){return new Promise(done=>{
  const row=el('div','queue'),meta=el('div','meta'),p=el('progress',''),status=el('span','','上传中');p.max=100;p.value=0;meta.append(el('strong','',file.name),p);row.append(meta,status);$('jobs').prepend(row);
  function end(msg){status.textContent=msg;p.hidden=true;done()}
