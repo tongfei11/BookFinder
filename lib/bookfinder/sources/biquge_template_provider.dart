@@ -3,6 +3,7 @@ import 'dart:convert';
 
 // Package imports:
 import 'package:dio/dio.dart';
+import 'package:html/dom.dart' show Document;
 import 'package:html/parser.dart' as html_parser;
 
 // Project imports:
@@ -116,6 +117,37 @@ class WebNovelHtmlProvider implements SearchProvider {
     return parseSearchHtml(body, _baseUrl, finalUrl: finalUrl);
   }
 
+  static String _cleanTitle(Document doc, String title) {
+    final linkedTitle = doc.querySelector('.itemtxt h1 a')?.text.trim();
+    if (linkedTitle != null && linkedTitle.isNotEmpty) return linkedTitle;
+    if (doc.querySelector('.itemtxt h1, .itemimg') == null) return title;
+    return title.replaceFirst(RegExp(r'^\s*[\d.,]*\s*万字\s*'), '').trim();
+  }
+
+  static String? _detailCover(Document doc, String url) {
+    final base = Uri.tryParse(url);
+    if (base == null) return null;
+    final img = doc.querySelector(
+        '.item > a[href*="#dir"] img, .itemimg img, #fmimg img, .book-img img, img[itemprop="image"], .book-info img') ??
+        doc.querySelector('.list2 img, img[src*="/files/article/image/"]');
+    for (final candidate in [
+      doc.querySelector('meta[property="og:image"], meta[name="og:image"]')?.attributes['content'],
+      img?.attributes['data-original'],
+      img?.attributes['data-src'],
+      img?.attributes['src'],
+    ]) {
+      final raw = candidate?.trim() ?? '';
+      if (raw.isEmpty || raw.toLowerCase().contains('nocover')) continue;
+      final ref = Uri.tryParse(raw);
+      if (ref == null) continue;
+      final link = base.resolveUri(ref);
+      if ((link.scheme == 'https' || link.scheme == 'http') && link.host.isNotEmpty) {
+        return link.toString();
+      }
+    }
+    return null;
+  }
+
   List<BookData> parseSearchHtml(
     String html,
     String baseUrl, {
@@ -135,27 +167,11 @@ class WebNovelHtmlProvider implements SearchProvider {
           junk.remove();
         }
       }
-      final title = (doc
-                  .querySelector('meta[property="og:title"]')
-                  ?.attributes['content']
-                  ?.trim() ??
-              h1?.text.trim() ??
-              '')
-          .replaceFirst(RegExp(r'^.*?万字'), '')
-          .trim();
+      final title = _cleanTitle(doc,
+          doc.querySelector('meta[property="og:title"]')?.attributes['content']?.trim() ??
+              h1?.text.trim() ?? '');
       if (title.isNotEmpty) {
-        final rawImg = doc
-            .querySelector('meta[property="og:image"]')
-            ?.attributes['content']
-            ?.trim() ??
-            doc.querySelector('.itemimg img, img[src*="/files/article/image/"]')?.attributes['src']?.trim();
-        final thumb = (rawImg != null && rawImg.isNotEmpty)
-            ? (rawImg.startsWith('http')
-                ? rawImg
-                : (rawImg.startsWith('//')
-                    ? 'https:$rawImg'
-                    : '$baseUrl${rawImg.startsWith('/') ? '' : '/'}$rawImg'))
-            : null;
+        final thumb = _detailCover(doc, finalUrl);
         final authorText = doc
             .querySelector('meta[property="og:novel:author"]')
             ?.attributes['content']
@@ -381,14 +397,13 @@ class WebNovelHtmlProvider implements SearchProvider {
     if (resp.statusCode != 200 || resp.data == null) return null;
     final doc = html_parser.parse(resp.data!);
     final uri = Uri.tryParse(url);
-    final origin = uri != null ? '${uri.scheme}://${uri.authority}' : '';
 
     String? meta(String prop) => doc
         .querySelector('meta[property="$prop"], meta[name="$prop"]')
         ?.attributes['content']
         ?.trim();
 
-    final h1El = doc.querySelector('h1');
+    final h1El = doc.querySelector('.itemtxt h1') ?? doc.querySelector('h1');
     if (h1El != null) {
       for (final junk in h1El.querySelectorAll('script, style, span')) {
         junk.remove();
@@ -398,13 +413,15 @@ class WebNovelHtmlProvider implements SearchProvider {
         h1El?.text.trim() ??
         doc.querySelector('title')?.text.split('_').first.trim() ??
         '';
-    final title = rawTitle
+    final title = _cleanTitle(doc, rawTitle)
         .replaceFirst(RegExp(r'最新章节.*$'), '')
         .replaceFirst(RegExp(r'^\[[^\]]*\]\s*'), '')
         .trim();
     if (title.isEmpty) return null;
 
     final author = meta('og:novel:author') ??
+        doc.querySelector('.itemtxt a[href*="authorarticle"]')?.text.trim()
+            .replaceFirst(RegExp(r'^作者[：:]\s*'), '') ??
         doc.querySelector('span[itemprop="author"]')?.text.trim() ??
         'Unknown';
     final category = meta('og:novel:category') ??
@@ -412,13 +429,7 @@ class WebNovelHtmlProvider implements SearchProvider {
         '';
     final desc = meta('og:description') ??
         doc.querySelector('.description p, [itemprop="description"]')?.text.trim();
-    final rawImg = meta('og:image') ??
-        doc.querySelector('.list2 img, img[itemprop="image"]')?.attributes['src']?.trim();
-    final cover = (rawImg != null && rawImg.isNotEmpty)
-        ? (rawImg.startsWith('//')
-            ? 'https:$rawImg'
-            : (rawImg.startsWith('http') ? rawImg : '$origin$rawImg'))
-        : null;
+    final cover = _detailCover(doc, resp.realUri.toString());
 
     final toc = parseTocFromHtml(resp.data!, url);
     final hostLabel = uri?.host ?? '网文源';

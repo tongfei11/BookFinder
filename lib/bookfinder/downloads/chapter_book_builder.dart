@@ -189,7 +189,7 @@ p { text-indent: 2em; margin: 0.6em 0; }
   <style type="text/css">
     @page { margin: 0; }
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; line-height: 0; }
-    img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+    img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
   </style>
 </head>
 <body xmlns:epub="http://www.idpf.org/2007/ops" epub:type="cover">

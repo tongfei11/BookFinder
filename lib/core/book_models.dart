@@ -54,4 +54,22 @@ class BookInfoData extends BookData {
     required this.description,
     this.isFastDownload = false,
   });
+
+  BookInfoData withCoverFallback(String? candidate) {
+    final fallback = candidate?.trim() ?? '';
+    if ((thumbnail?.trim().isNotEmpty ?? false) || fallback.isEmpty) return this;
+    return BookInfoData(
+      title: title,
+      author: author,
+      thumbnail: fallback,
+      publisher: publisher,
+      info: info,
+      link: link,
+      md5: md5,
+      format: format,
+      mirror: mirror,
+      description: description,
+      isFastDownload: isFastDownload,
+    );
+  }
 }

@@ -23,6 +23,7 @@ import 'package:openlib/state/state.dart'
     show
         activeDownloadsProvider,
         bookInfoProvider,
+        resultCoverProvider,
         chapterUpdateResultsProvider,
         checkIdExists,
         downloadManagerProvider,
@@ -91,7 +92,13 @@ class BookInfoPage extends ConsumerWidget {
       ),
       body: bookInfo.when(
         skipLoadingOnRefresh: false,
-        data: (data) {
+        data: (detail) {
+          final previewCover = preview?.thumbnail?.trim() ?? '';
+          final data = detail.withCoverFallback(
+            previewCover.isNotEmpty || (detail.thumbnail?.trim().isNotEmpty ?? false)
+                ? previewCover
+                : ref.watch(resultCoverProvider(url)).valueOrNull,
+          );
           return BookInfoWidget(
             data: data,
             heroKey: heroKey,

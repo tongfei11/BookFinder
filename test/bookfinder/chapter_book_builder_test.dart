@@ -49,7 +49,7 @@ void main() {
       final cover = text.substring(start, text.indexOf('</html>', start));
       expect(cover, contains('src="cover.jpg" alt="A &amp; B"'));
       expect(cover, contains('@page { margin: 0; }'));
-      expect(cover, contains('width: 100%; height: 100%; object-fit: cover'));
+      expect(cover, contains('width: 100%; height: 100%; object-fit: contain'));
       expect(cover, isNot(contains('<h1>')));
       expect(cover, isNot(contains('Summary')));
       expect(text, contains('<p class="desc">Summary</p>'));
