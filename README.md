@@ -2,27 +2,31 @@
 
 [English](README.en.md)
 
-BookFinder 是一款多书源电子书检索与下载工具，支持调用外部阅读器打开书籍。项目提供 Android 客户端和独立的阅星瞳 X4 Pro 应用（XTApp）。
+BookFinder 是一款多书源电子书检索与下载工具，支持调用外部阅读器打开书籍。项目提供 Android、Windows、macOS 客户端和独立的阅星瞳 X4 Pro 应用（XTApp）。
 
 本项目与各书源无官方关联，不提供电子书文件或共享账号。请仅访问有权使用的资源。
 
 ![商店封面](store-assets/cover-1200x675.png)
 
-## Android 版 · v0.2.2（构建 0078）
+## BookFinder v0.3.0（构建 0096）
 
-本版新增繁体中文，极速版沿用应用语言设置。修复榜单末页重复加载、书库残留记录和代理设置恢复问题。登录时遇到账号或密码错误会停止重试，切换镜像前会先请求确认。
+从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.0) 下载 Windows x64 或 macOS 通用版（Apple 芯片和 Intel）压缩包，解压后运行。
+
+从书库进入「传书」，在浏览器中打开页面显示的地址即可双向传书。HTTP 传书无需连接码，能访问该地址的设备均可上传和下载书籍，请仅在可信网络使用，退出传书页即停止共享。macOS 将凭据明文保存在权限为 0600 的本地文件中。
+
+### Android
 
 **最低系统要求为 Android 7.0（API 24）。** Kindle 和 Kobo 电子书阅读器须刷入符合要求的 Android 系统才能安装，原厂系统不支持 APK。实际兼容性取决于机型和所用 ROM。
 
 ### 下载与安装
 
-请根据设备当前 Android 系统的架构，从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.2.2) 选择安装包。每个安装包均包含完整版和极速版。
+请根据设备当前 Android 系统的架构，从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.0) 选择安装包。每个安装包均包含完整版和极速版。
 
 | 安装包 | 系统架构 |
 | --- | --- |
-| `BookFinder-0.2.2+78-arm64-v8a.apk` | 64 位 ARM |
-| `BookFinder-0.2.2+78-armeabi-v7a.apk` | 32 位 ARM |
-| `BookFinder-0.2.2+78-x86_64.apk` | 64 位 x86 |
+| `BookFinder-0.3.0+96-arm64-v8a.apk` | 64 位 ARM |
+| `BookFinder-0.3.0+96-armeabi-v7a.apk` | 32 位 ARM |
+| `BookFinder-0.3.0+96-x86_64.apk` | 64 位 x86 |
 | `SHA256SUMS.txt` | 各安装包 SHA-256 校验值 |
 
 ### 显示模式

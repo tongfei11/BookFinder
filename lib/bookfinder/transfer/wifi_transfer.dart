@@ -74,6 +74,7 @@ class WifiTransfer {
         }
       }
     } catch (_) {}
+    ips.removeWhere((ip) => !isTransferAddress(InternetAddress.tryParse(ip)));
     final sorted = ips.toList()
       ..sort((a, b) {
         final cmp = _ipPriority(a).compareTo(_ipPriority(b));

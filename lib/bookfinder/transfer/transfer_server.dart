@@ -17,6 +17,17 @@ const transferTypes = [
 ];
 const maxBookBytes = 512 * 1024 * 1024;
 
+// RFC 1918 and shared address space used by mesh VPNs.
+bool isTransferAddress(InternetAddress? address) {
+  if (address == null || address.type != InternetAddressType.IPv4) return false;
+  final b = address.rawAddress;
+  return address.isLoopback ||
+      b[0] == 10 ||
+      (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+      (b[0] == 192 && b[1] == 168) ||
+      (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+}
+
 bool validBookName(String name) {
   final dot = name.lastIndexOf('.');
   return dot > 0 &&
@@ -150,7 +161,9 @@ class TransferServer {
       final host = req.headers.value('host');
       final origin = req.headers.value('origin');
       final expectedOrigin = host != null ? 'http://$host' : null;
+      final peer = req.connectionInfo;
       if (_closed ||
+          !isTransferAddress(peer?.remoteAddress) ||
           host == null ||
           !_allowedHosts.contains(host) ||
           (origin != null && origin != expectedOrigin) ||

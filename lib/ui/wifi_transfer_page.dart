@@ -80,6 +80,10 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (running) ...[
+                          Text(isZh
+                              ? '仅在可信网络使用。能访问此地址的设备均可上传和下载书籍。'
+                              : 'Use a trusted network. Anyone who can reach this address can upload and download books.'),
+                          const SizedBox(height: 8),
                           Text(
                             isZh
                                 ? (addresses.length > 1

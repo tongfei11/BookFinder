@@ -20,6 +20,30 @@ class _Db extends MyLibraryDb {
 }
 
 void main() {
+  test('transfer only permits local and shared IPv4 ranges', () {
+    for (final ip in [
+      '10.0.0.1',
+      '172.16.0.1',
+      '172.31.255.255',
+      '192.168.0.1',
+      '100.64.0.1',
+      '100.127.255.255'
+    ]) {
+      expect(isTransferAddress(InternetAddress(ip)), isTrue, reason: ip);
+    }
+    for (final ip in [
+      '172.15.255.255',
+      '172.32.0.1',
+      '100.63.255.255',
+      '100.128.0.1',
+      '203.0.113.1',
+      '::1'
+    ]) {
+      expect(isTransferAddress(InternetAddress(ip)), isFalse, reason: ip);
+    }
+    expect(isTransferAddress(null), isFalse);
+  });
+
   test('Pair, list disk books newest first, transfer and reject unsafe writes',
       () async {
     final dir = await Directory.systemTemp.createTemp('bf_transfer');
