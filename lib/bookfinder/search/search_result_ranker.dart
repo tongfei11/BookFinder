@@ -30,6 +30,11 @@ class SearchResultRanker {
     return '';
   }
 
+  static String _formatKey(BookData book) {
+    final ext = book.format?.trim().replaceFirst(RegExp(r'^\.+'), '').toLowerCase();
+    return ext == null || ext.isEmpty ? extractFormatHint(book.info) : ext;
+  }
+
   /// Deduplicates results across providers:
   /// 1. Same non-empty lowercase MD5 -> keep first (or richer record).
   /// 2. Same normalized `(title, author, format)` when both title and author
@@ -59,7 +64,7 @@ class SearchResultRanker {
       final hasAuthor = normAuthor.isNotEmpty &&
           normAuthor != 'unknown' &&
           normAuthor != '佚名';
-      final fmt = extractFormatHint(book.info);
+      final fmt = _formatKey(book);
       final srcKey = (book.source ?? '').trim().toLowerCase();
       // Only collapse title+author duplicates within the same source so
       // switching to another source tab never hides its own result.
@@ -186,7 +191,7 @@ class SearchResultRanker {
 
     // Gentle tie-breakers for richer metadata / reader-friendly formats.
     if ((book.thumbnail ?? '').isNotEmpty) score += 15;
-    final fmt = extractFormatHint(book.info);
+    final fmt = _formatKey(book);
     if (fmt == 'epub') score += 10;
     if (fmt == 'txt') score += 5;
     return score;
@@ -233,6 +238,7 @@ class SearchResultRanker {
           ? ChineseScriptConverter.toSimplified(book.publisher!)
           : null,
       info: book.info,
+      format: book.format,
       source: book.source,
     );
   }

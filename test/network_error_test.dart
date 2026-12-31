@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:openlib/services/network_error.dart';
@@ -6,14 +7,23 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('NetworkError Tests', () {
+    test('classifies a failed host lookup as a DNS error', () {
+      const failure =
+          SocketException('Failed host lookup: bookfinder-test.invalid');
+      expect(
+          NetworkError.fromException(failure).type, NetworkErrorType.dnsError);
+    });
+
     test('a bare HTTP 403 is a refusal, not a DDoS challenge', () {
       // A bare 403 (Anna's Archive download mirrors answer "Link expired
       // or invalid..." like this) must not promise the user a captcha
       // solve. The solver must only run for corroborated challenges.
       final dioException = DioException(
-        requestOptions: RequestOptions(path: 'https://yqrii5.org/search?q=Flutter'),
+        requestOptions:
+            RequestOptions(path: 'https://yqrii5.org/search?q=Flutter'),
         response: Response(
-          requestOptions: RequestOptions(path: 'https://yqrii5.org/search?q=Flutter'),
+          requestOptions:
+              RequestOptions(path: 'https://yqrii5.org/search?q=Flutter'),
           statusCode: 403,
           data: 'Link expired or invalid. Get a new link to continue.',
         ),
@@ -27,9 +37,11 @@ void main() {
 
     test('a corroborated 403 challenge is cloudflareBlock with its URL', () {
       final dioException = DioException(
-        requestOptions: RequestOptions(path: 'https://annas-archive.pk/search?q=Flutter'),
+        requestOptions:
+            RequestOptions(path: 'https://annas-archive.pk/search?q=Flutter'),
         response: Response(
-          requestOptions: RequestOptions(path: 'https://annas-archive.pk/search?q=Flutter'),
+          requestOptions:
+              RequestOptions(path: 'https://annas-archive.pk/search?q=Flutter'),
           statusCode: 403,
           data: '<title>Just a moment...</title> challenges.cloudflare.com',
         ),

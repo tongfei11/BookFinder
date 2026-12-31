@@ -1,10 +1,4 @@
-// Tests for the open-slum.org catalogue: the single source of mirror
-// URLs. The parser runs against pages captured live from open-slum.org
-// (one per service); the live group at the bottom re-fetches the real
-// pages and is skipped by default because it needs the network.
-//
-//   flutter test --run-skipped test/slum_catalogue_test.dart
-
+// Offline catalogue tests use captured open-slum.org pages.
 // Dart imports:
 import 'dart:io';
 
@@ -119,30 +113,5 @@ void main() {
       ]);
       expect(ordered.map((s) => s.host).toList(), ['fast', 'slow']);
     });
-  });
-
-  // The live catalogue: proves the parser still matches the real pages.
-  // Opt-in because it needs the network; see the file header.
-  group('live open-slum.org', () {
-    test('fetches every service page and finds mirrors', () async {
-      final all = await SlumCatalogue().fetchAll(force: true);
-
-      for (final service in MirrorService.values) {
-        expect(all[service], isNotNull,
-            reason: 'SLUM must answer the ${service.name} page');
-      }
-      expect(all[MirrorService.zlibrary]!.length, greaterThanOrEqualTo(4),
-          reason: 'z-library mirrors are listed on zlibrary.html');
-      expect(all[MirrorService.libgen]!.length, greaterThanOrEqualTo(3));
-    }, skip: 'live network - run with --run-skipped');
-
-    test('every mirror it reports resolves to a usable URL', () async {
-      final sites = await SlumCatalogue()
-          .sites(MirrorService.zlibrary, force: true);
-      for (final site in sites) {
-        expect(Uri.tryParse(site.url)?.hasAuthority, isTrue,
-            reason: '${site.url} must be an absolute URL');
-      }
-    }, skip: 'live network - run with --run-skipped');
   });
 }

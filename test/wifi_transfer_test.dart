@@ -20,6 +20,81 @@ class _Db extends MyLibraryDb {
 }
 
 void main() {
+  test('Android transfer waits for a LAN and prefers hotspot over VPN', () {
+    const mobile = ('rmnet_data0', '10.1.2.3');
+    const vpn = ('tun0', '100.64.1.2');
+    expect(androidTransferIps(null, []), isEmpty);
+    expect(androidTransferIps(null, [mobile, vpn]), isEmpty);
+    expect(androidTransferIps(null, [('wlan0', '169.254.1.1')]), isEmpty);
+    for (final name in [
+      'wlan0',
+      'ap0',
+      'swlan0',
+      'softap0',
+      'br-lan',
+      'ap_br_wlan0'
+    ]) {
+      expect(androidTransferIps(null, [mobile, vpn, (name, '192.168.43.1')]),
+          ['192.168.43.1', '100.64.1.2']);
+    }
+    expect(androidTransferIps('192.168.1.2', [('wlan0', '192.168.1.2')]),
+        ['192.168.1.2']);
+  });
+
+  test('reader HTTP pages, direct downloads and rejected visits', () async {
+    final seen = <TransferClient>[];
+    final server = TransferServer(
+      html: 'modern',
+      onClientSeen: seen.add,
+      scan: () async => [
+        for (var n = 0; n < 21; n++)
+          TransferBook('书$n.epub', '$n', n, 3, title: '<b>书$n</b>'),
+      ],
+      read: (_) => Stream.value([1, 2, 3]),
+      save: (_, __) async {},
+    );
+    await server.start(InternetAddress.loopbackIPv4, port: 0);
+    addTearDown(server.stop);
+    final client = HttpClient()..findProxy = (_) => 'DIRECT';
+    addTearDown(() => client.close(force: true));
+    Future<String> get(String path, String ua,
+        {bool head = false, bool reject = false}) async {
+      final req = await client.openUrl(
+          head ? 'HEAD' : 'GET', Uri.parse(server.address + path));
+      req.headers.set('User-Agent', ua);
+      if (reject) req.headers.set('Origin', 'http://other');
+      final res = await req.close();
+      expect(res.statusCode, reject ? 403 : 200);
+      final bytes = await res.fold<List<int>>([], (a, b) => a..addAll(b));
+      if (!reject) {
+        expect(res.contentLength, head ? greaterThan(0) : equals(bytes.length));
+      }
+      return utf8.decode(bytes);
+    }
+
+    await get('/', 'Kobo', reject: true);
+    expect(seen.last.rejected, isTrue);
+    final page = await get('/', 'Kobo eReader');
+    expect(seen.last.rejected, isFalse);
+    expect(page, isNot(contains('<script')));
+    expect(page, contains('&lt;b&gt;书20'));
+    expect(page, isNot(contains('书0')));
+    expect(page, contains('/lite?page=2'));
+    expect(await get('/lite?page=2', 'Unknown'), contains('书0'));
+    expect(page, contains('font:18px'));
+    final kindle = await get('/', 'Kindle/3.0');
+    expect(kindle, contains('font:34px'));
+    expect(kindle, contains('EPUB 转 MOBI'));
+    expect(kindle, isNot(contains('href="/book/')));
+    expect(await get('/lite?page=2', 'Kindle'), contains('font:34px'));
+    expect(await get('/full', 'Kindle'), 'modern');
+    expect(await get('/', 'Chrome'), 'modern');
+    expect(await get('/', 'Kobo', head: true), isEmpty);
+    final link = RegExp(r'href="(/book/[^"]+)"').firstMatch(page)!.group(1)!;
+    expect(await get(link, 'Kobo', head: true), isEmpty);
+    expect((await get(link, 'Kobo')).codeUnits, [1, 2, 3]);
+  });
+
   test('browser and download manager share one IP record', () {
     var clients = <TransferClient>[];
     for (final label in ['Chrome (Android)', 'Browser', 'Browser (Android)']) {

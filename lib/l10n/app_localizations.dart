@@ -1155,10 +1155,28 @@ abstract class AppLocalizations {
   /// **'Automatic Updates'**
   String get automaticUpdates;
 
+  /// Update prompt action: Skip this version
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this version'**
+  String get skipVersion;
+
+  /// Update prompt action: Remind me later
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me later'**
+  String get remindLater;
+
+  /// Update prompt action: Update now
+  ///
+  /// In en, this message translates to:
+  /// **'Update now'**
+  String get updateNow;
+
   /// Onboarding switch title
   ///
   /// In en, this message translates to:
-  /// **'Enable Auto-Updates'**
+  /// **'Automatically check for updates'**
   String get enableAutoUpdates;
 
   /// Onboarding switch subtitle

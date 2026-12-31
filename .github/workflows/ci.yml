@@ -65,7 +65,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
+          cache: false
 
       - name: Enable macOS desktop
         run: flutter config --enable-macos-desktop
@@ -76,8 +76,29 @@ jobs:
       - name: Generate localizations
         run: flutter gen-l10n
 
+      - name: Match WebView Swift package to app minimum macOS 12
+        run: |
+          manifest="$HOME/.pub-cache/hosted/pub.dev/flutter_inappwebview_macos-1.2.0-beta.3/macos/flutter_inappwebview_macos/Package.swift"
+          sed -i '' 's/\.macOS("10\.14")/.macOS("12.0")/' "$manifest"
+          grep -F '.macOS("12.0")' "$manifest"
+
       - name: Build macOS release app
         run: flutter build macos --release
+
+      - name: Verify universal architectures and archive app
+        run: |
+          cd build/macos/Build/Products/Release
+          app=$(find . -maxdepth 1 -name '*.app' -print -quit)
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo "$app/Contents/MacOS/$binary" -verify_arch arm64 x86_64
+          lipo "$app/Contents/Frameworks/App.framework/App" -verify_arch arm64 x86_64
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$GITHUB_WORKSPACE/BookFinder-macos-universal.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BookFinder-macos-universal
+          path: BookFinder-macos-universal.zip
+          retention-days: 3
 
   windows-build:
     name: Windows Release Build

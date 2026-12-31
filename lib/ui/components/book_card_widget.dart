@@ -18,15 +18,9 @@ import 'package:openlib/state/state.dart'
         resultCoverProvider;
 import 'package:openlib/ui/components/md3_transitions.dart';
 
-// Extract file type from book info string
-String? getFileType(String? info) {
-  if (info == null || info.isEmpty) return null;
-  final infoLower = info.toLowerCase();
-  if (infoLower.contains('pdf')) return "PDF";
-  if (infoLower.contains('epub')) return "Epub";
-  if (infoLower.contains('txt')) return "TXT";
-  if (infoLower.contains('cbr')) return "Cbr";
-  if (infoLower.contains('cbz')) return "Cbz";
+String? searchFormatLabel(String? format) {
+  final value = format?.trim().replaceFirst(RegExp(r'^\.+'), '').trim();
+  if (value != null && value.isNotEmpty) return value.toUpperCase();
   return null;
 }
 
@@ -47,6 +41,7 @@ class BookInfoCard extends ConsumerWidget {
     required this.publisher,
     required this.thumbnail,
     required this.info,
+    this.format,
     required this.link,
     required this.onClick,
     this.onLongPress,
@@ -60,6 +55,7 @@ class BookInfoCard extends ConsumerWidget {
   final String publisher;
   final String? thumbnail;
   final String? info;
+  final String? format;
   final String link;
   final VoidCallback onClick;
   final VoidCallback? onLongPress;
@@ -81,7 +77,7 @@ class BookInfoCard extends ConsumerWidget {
     final flatRender = einkMode || lowSpecMode;
     final noMotion = flatRender || ref.watch(reduceAnimationsProvider);
     final hideCovers = flatRender && ref.watch(einkHideCoversProvider);
-    final String? fileType = getFileType(info);
+    final String? fileType = searchFormatLabel(format);
     final String? language = getLanguage(info);
 
     final isDownloaded = md5 != null
@@ -333,6 +329,7 @@ class BookInfoCard extends ConsumerWidget {
                           ],
                           if (fileType != null) ...[
                             Container(
+                              constraints: const BoxConstraints(maxWidth: 88),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(

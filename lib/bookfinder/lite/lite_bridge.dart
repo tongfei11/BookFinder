@@ -15,7 +15,7 @@ import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/bookfinder/mirrors/provider_mirror_summary.dart';
 import 'package:openlib/bookfinder/network/network_config.dart';
 import 'package:openlib/bookfinder/recommendations/locale_recommendations.dart';
-import 'package:openlib/bookfinder/update/app_update_service.dart';
+import 'package:openlib/bookfinder/update/automatic_update.dart';
 import 'package:openlib/core/book_description.dart';
 import 'package:openlib/services/book_detail_routing.dart';
 import 'package:openlib/services/database.dart';
@@ -159,6 +159,16 @@ Future<dynamic> _handleCall(MethodCall call) async {
       return true;
     case 'refreshZlibQuota':
       return _handleRefreshZlibQuota();
+    case 'getAutoUpdate':
+      return AutomaticUpdate.instance.enabled();
+    case 'setAutoUpdate':
+      await AutomaticUpdate.instance.setEnabled(call.arguments as bool);
+      return null;
+    case 'skipUpdate':
+      await AutomaticUpdate.instance.skip(call.arguments as String);
+      return null;
+    case 'autoCheckUpdate':
+      return _handleCheckUpdate(automatic: true);
     case 'checkUpdate':
       return _handleCheckUpdate();
     default:
@@ -829,8 +839,10 @@ Future<Map<String, dynamic>> _handleRefreshZlibQuota() async {
   };
 }
 
-Future<Map<String, dynamic>> _handleCheckUpdate() async {
-  final res = await AppUpdateService.checkForUpdate();
+Future<Map<String, dynamic>> _handleCheckUpdate({bool automatic = false}) async {
+  final updates = AutomaticUpdate.instance;
+  final res = automatic ? await updates.check() : await updates.manual();
+  if (res == null) return {};
   return {
     'hasUpdate': res.hasUpdate,
     'currentVersion': res.currentVersion,

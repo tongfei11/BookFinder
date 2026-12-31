@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/update/automatic_update.dart';
 import 'package:openlib/bookfinder/platform/android_platform_bridge.dart';
 import 'package:openlib/bookfinder/update/app_update_service.dart';
 import 'package:openlib/l10n/app_localizations.dart';
@@ -19,6 +20,21 @@ class AboutPage extends StatefulWidget {
 }
 
 class _AboutPageState extends State<AboutPage> {
+  bool? _auto;
+  Future<void> _loadAuto([bool? value]) async {
+    try {
+      final updates = AutomaticUpdate.instance;
+      if (value != null) await updates.setEnabled(value);
+      final enabled = await updates.enabled();
+      if (mounted) setState(() => _auto = enabled);
+    } catch (e) {
+      if (!mounted) return;
+      showSnackBar(
+          context: context,
+          message: AppLocalizations.of(context).updateCheckFailed('$e'));
+    }
+  }
+
   String _version = '';
   bool _checkingUpdate = false;
 
@@ -26,6 +42,7 @@ class _AboutPageState extends State<AboutPage> {
   void initState() {
     super.initState();
     _loadVersion();
+    _loadAuto();
   }
 
   Future<void> _loadVersion() async {
@@ -50,7 +67,7 @@ class _AboutPageState extends State<AboutPage> {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
     try {
-      final res = await AppUpdateService.checkForUpdate();
+      final res = await AutomaticUpdate.instance.manual();
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
       if (!res.hasUpdate) {
@@ -60,34 +77,7 @@ class _AboutPageState extends State<AboutPage> {
         );
         return;
       }
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(l10n.newVersionAvailable(res.latestVersion)),
-          content: SingleChildScrollView(
-            child: Text(
-              res.releaseNotes.isNotEmpty
-                  ? res.releaseNotes
-                  : '${res.currentVersion} → ${res.latestVersion}',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await AndroidPlatformBridge.openUrl(
-                  res.releaseUrl,
-                );
-              },
-              child: Text(l10n.downloadUpdate),
-            ),
-          ],
-        ),
-      );
+      await showReleaseDialog(context, res);
     } catch (e) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
@@ -147,8 +137,8 @@ class _AboutPageState extends State<AboutPage> {
             child: Column(
               children: [
                 ListTile(
-                  leading: Icon(Icons.system_update_outlined,
-                      color: scheme.primary),
+                  leading:
+                      Icon(Icons.system_update_outlined, color: scheme.primary),
                   title: Text(
                     l10n.checkForUpdates,
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -168,9 +158,15 @@ class _AboutPageState extends State<AboutPage> {
                       : const Icon(Icons.chevron_right),
                   onTap: _checkingUpdate ? null : _checkForUpdates,
                 ),
+                SwitchListTile(
+                  title: Text(l10n.enableAutoUpdates),
+                  value: _auto ?? false,
+                  onChanged: _auto == null ? null : _loadAuto,
+                ),
                 Divider(height: 1, color: scheme.outlineVariant),
                 ListTile(
-                  leading: Icon(Icons.bug_report_outlined, color: scheme.primary),
+                  leading:
+                      Icon(Icons.bug_report_outlined, color: scheme.primary),
                   title: Text(
                     l10n.exportLogs,
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -240,4 +236,44 @@ class _UrlTile extends StatelessWidget {
       },
     );
   }
+}
+
+Future<void> showReleaseDialog(BuildContext context, AppUpdateResult res,
+    {bool automatic = false}) async {
+  final l10n = AppLocalizations.of(context);
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(l10n.newVersionAvailable(res.latestVersion)),
+      content: SingleChildScrollView(
+        child: Text(
+          res.releaseNotes.isNotEmpty
+              ? res.releaseNotes
+              : '${res.currentVersion} → ${res.latestVersion}',
+        ),
+      ),
+      actions: [
+        if (automatic)
+          TextButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await AutomaticUpdate.instance.skip(res.latestVersion);
+              },
+              child: Text(l10n.skipVersion)),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(automatic ? l10n.remindLater : l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () async {
+            Navigator.of(ctx).pop();
+            await AndroidPlatformBridge.openUrl(
+              res.releaseUrl,
+            );
+          },
+          child: Text(automatic ? l10n.updateNow : l10n.downloadUpdate),
+        ),
+      ],
+    ),
+  );
 }

@@ -298,6 +298,7 @@ class LibgenProvider implements SearchProvider {
               : '$baseUrl$fallbackHref'),
       md5: md5Value ?? title,
       publisher: cell(2).isEmpty ? null : cell(2),
+      format: cell(7),
       info: info.isEmpty ? null : info,
     );
   }
@@ -330,6 +331,7 @@ class LibgenProvider implements SearchProvider {
       link: href.startsWith('http') ? href : '$baseUrl$href',
       md5: _md5FromHref([href]) ?? title,
       publisher: cell(3).isEmpty ? null : cell(3),
+      format: cell(8),
       info: info.isEmpty ? null : info,
     );
   }
@@ -977,6 +979,7 @@ class ZlibraryProvider implements SearchProvider {
       ].whereType<String>().where((s) => s.isNotEmpty).join(', ');
 
       books.add(BookData(
+        format: card.attributes['extension'],
         title: title,
         author: author.isEmpty ? 'Unknown' : author,
         thumbnail: cover,

@@ -25,10 +25,38 @@ List<TransferClient> mergeTransferClient(
   return [
     TransferClient(
         deviceLabel: label,
+        rejected: current.rejected,
         remoteIp: current.remoteIp,
         lastSeen: current.lastSeen),
     ...clients.where((c) => c.remoteIp != current.remoteIp).take(29),
   ];
+}
+
+// Android hotspots often have no corresponding ConnectivityManager network.
+// Keep local interfaces ahead of VPNs and avoid advertising cellular addresses.
+List<String> androidTransferIps(
+    String? wifiIp, Iterable<(String, String)> interfaces) {
+  final local = <String>{};
+  final vpn = <String>{};
+  bool usable(String ip) {
+    final address = InternetAddress.tryParse(ip);
+    return isTransferAddress(address) && !address!.isLoopback;
+  }
+
+  if (wifiIp != null && usable(wifiIp)) local.add(wifiIp);
+  for (final (name, ip) in interfaces) {
+    if (!usable(ip)) continue;
+    if (RegExp(
+            r'^(wlan|swlan|ap[\d_-]|softap|wifi|br[\d_-]|eth|en\d|rndis|usb|wlp|wl\d|sap)',
+            caseSensitive: false)
+        .hasMatch(name)) {
+      local.add(ip);
+    } else if (RegExp(r'^(tun|tap|wg|tailscale|zt)', caseSensitive: false)
+        .hasMatch(name)) {
+      vpn.add(ip);
+    }
+  }
+  return local.isEmpty ? [] : [...local, ...vpn.difference(local)];
 }
 
 class WifiTransfer {
@@ -74,10 +102,11 @@ class WifiTransfer {
 
   static Future<List<String>> _resolveLocalIpv4s() async {
     final ips = <String>{};
+    final androidInterfaces = <(String, String)>[];
+    String? wifiIp;
     if (Platform.isAndroid) {
       try {
-        final wifiIp = await _platform.invokeMethod<String>('transferAddress');
-        if (wifiIp != null && wifiIp.isNotEmpty) ips.add(wifiIp);
+        wifiIp = await _platform.invokeMethod<String>('transferAddress');
       } catch (_) {}
     }
     try {
@@ -89,11 +118,18 @@ class WifiTransfer {
         for (final addr in iface.addresses) {
           final ip = addr.address;
           if (ip.isNotEmpty && !ip.startsWith('169.254.')) {
-            ips.add(ip);
+            if (Platform.isAndroid) {
+              androidInterfaces.add((iface.name, ip));
+            } else {
+              ips.add(ip);
+            }
           }
         }
       }
     } catch (_) {}
+    if (Platform.isAndroid) {
+      return androidTransferIps(wifiIp, androidInterfaces);
+    }
     ips.removeWhere((ip) => !isTransferAddress(InternetAddress.tryParse(ip)));
     final sorted = ips.toList()
       ..sort((a, b) {
@@ -117,6 +153,7 @@ class WifiTransfer {
           throw const SocketException(
               'No local network IPv4 address available');
         }
+        await _platform.invokeMethod<void>('transferNoNetwork');
         return null;
       }
       final db = MyLibraryDb.instance;

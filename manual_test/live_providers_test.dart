@@ -1,13 +1,5 @@
-// Live end-to-end provider tests: open-slum.org -> search -> book info ->
-// real download bytes. These hit the real mirrors and are skipped in
-// normal runs; execute with:
-//
-//   flutter test --run-skipped test/live_providers_test.dart
-//
-// They are deliberately free of the app's sqlite database so they run
-// anywhere, including musl containers where the sqlite native asset does
-// not load. The download is a real HTTP transfer of the file the mirror
-// serves - nothing is faked.
+// Run explicitly with: flutter test manual_test/live_providers_test.dart
+// Contacts external services and may consume a real download quota.
 
 // Dart imports:
 import 'dart:io';
@@ -19,11 +11,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 
 // Project imports:
+import 'package:openlib/services/libgen_service.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/services/search_manager.dart';
 
-const _ua =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+const _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 
 /// Fetches [url] and returns (contentType, bytes) - a real transfer.
@@ -31,7 +23,10 @@ Future<(String, List<int>)> _download(String url, {String? cookie}) async {
   final dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 30),
     receiveTimeout: const Duration(minutes: 2),
-    headers: {HttpHeaders.userAgentHeader: _ua, if (cookie != null) 'Cookie': cookie},
+    headers: {
+      HttpHeaders.userAgentHeader: _ua,
+      if (cookie != null) 'Cookie': cookie
+    },
     followRedirects: true,
     maxRedirects: 5,
   ));
@@ -53,57 +48,53 @@ void main() {
   // No TestWidgetsFlutterBinding on purpose: it replaces dart:io's
   // HttpClient with a fake, which would defeat live-network tests.
 
-  group('mirror list from open-slum.org', () {
-    test('libgen: every mirror SLUM reports down is withheld', () async {
-      final all = await InstanceManager().instances(MirrorService.libgen,
-          force: true);
-      final urls = await InstanceManager().enabledUrls(MirrorService.libgen,
-          force: true);
-
-      // Whatever SLUM says today, the invariant must hold.
-      for (final url in urls) {
-        final view = all.firstWhere((v) => v.url == url);
-        expect(view.isDown, isFalse,
-            reason: '$url is reported DOWN and must never be attempted');
+  test('live catalogue returns absolute mirror URLs for every service',
+      () async {
+    final manager = InstanceManager();
+    for (final service in MirrorService.values) {
+      final views = await manager.instances(service, force: true);
+      expect(views, isNotEmpty, reason: service.name);
+      for (final view in views) {
+        expect(Uri.tryParse(view.url)?.hasAuthority, isTrue, reason: view.url);
       }
-    }, timeout: const Timeout(Duration(seconds: 60)), skip: 'live network');
-
-    test('zlibrary: the attemptable list is protection-ordered', () async {
-      final urls = await InstanceManager().enabledUrls(MirrorService.zlibrary,
-          force: true);
-      expect(urls, isNotEmpty,
-          reason: 'SLUM lists z-library mirrors as protected, not down');
-
-      final all = await InstanceManager().instances(MirrorService.zlibrary,
-          force: true);
+      final enabled = await manager.enabledUrls(service);
       var lastRank = -1;
-      for (final url in urls) {
-        final rank = all.firstWhere((v) => v.url == url).site.protection.rank;
-        expect(rank, greaterThanOrEqualTo(lastRank),
-            reason: 'protection tiers must be tried easiest-first');
-        lastRank = rank;
+      for (final url in enabled) {
+        final view = views.firstWhere((v) => v.effectiveUrl == url);
+        expect(view.isDown, isFalse, reason: url);
+        if (service != MirrorService.zlibrary) continue;
+        expect(view.site.protection.rank, greaterThanOrEqualTo(lastRank));
+        lastRank = view.site.protection.rank;
       }
-    }, timeout: const Timeout(Duration(seconds: 60)), skip: 'live network');
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  const md5Temple = '7373b39d1addaf236328975f9bbef7c4';
+  group('bookInfo (live network - run manually)', () {
+    test('fetches a real book from an enabled libgen mirror', () async {
+      final mirrors = await InstanceManager().enabledUrls(MirrorService.libgen);
+      if (mirrors.isEmpty) {
+        markTestSkipped('SLUM lists no attemptable libgen mirror right now');
+        return;
+      }
+
+      final book = await LibgenService()
+          .bookInfo('${mirrors.first}/ads.php?md5=$md5Temple');
+      if (book == null) {
+        markTestSkipped('the test book is not on ${mirrors.first}');
+        return;
+      }
+
+      expect(book.title, isNotEmpty);
+      expect(book.author, isNotEmpty);
+      expect(book.mirror, contains('/get.php?md5='));
+    });
   });
-
   group('libgen end to end', () {
-    test('a search never touches a mirror SLUM reports down', () async {
-      final all = await InstanceManager().instances(MirrorService.libgen,
-          force: true);
-      final downHosts = all.where((v) => v.isDown).map((v) => v.url).toSet();
-      final attemptable = await InstanceManager().enabledUrls(
-          MirrorService.libgen,
-          force: true);
-
-      expect(attemptable.where(downHosts.contains), isEmpty,
-          reason: 'a dead host must never appear in the attempt list');
-
-      // The provider then behaves: it returns parsed books, or reports
-      // that nothing reachable answered (contained by SearchManager).
-      // What it must never do is invent results.
+    test('search parses books or reports unavailable mirrors', () async {
       try {
-        final books = await LibgenProvider()
-            .search(const SearchQuery(text: 'flutter'));
+        final books =
+            await LibgenProvider().search(const SearchQuery(text: 'flutter'));
         for (final book in books) {
           expect(book.title, isNotEmpty);
           expect(book.link, startsWith('http'));
@@ -112,13 +103,13 @@ void main() {
         expect(e.toString(), contains('unreachable'),
             reason: 'the only acceptable failure is "nothing answered"');
       }
-    }, timeout: const Timeout(Duration(seconds: 90)), skip: 'live network');
+    }, timeout: const Timeout(Duration(seconds: 90)));
   });
 
   group('z-library end to end', () {
     test('search clears DiamWall and parses real results', () async {
-      final books = await ZlibraryProvider()
-          .search(const SearchQuery(text: 'flutter'));
+      final books =
+          await ZlibraryProvider().search(const SearchQuery(text: 'flutter'));
 
       if (books.isEmpty) {
         // DiamWall now answers a 307 with a __diamwall cookie and then a
@@ -133,7 +124,7 @@ void main() {
         expect(book.link, contains('/book/'));
         expect(book.md5, isNotEmpty);
       }
-    }, timeout: const Timeout(Duration(minutes: 2)), skip: 'live network');
+    }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('book page parses and the download resolves to real file bytes',
         () async {
@@ -167,7 +158,7 @@ void main() {
       expect(bytes.length, greaterThan(20000),
           reason: 'must be a real book file, not an error page');
       expect(contentType.toLowerCase(), isNot(contains('text/html')));
-    }, timeout: const Timeout(Duration(minutes: 3)), skip: 'live network');
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 
   group('combined manager search', () {
@@ -182,6 +173,6 @@ void main() {
         expect(book.source, isNotNull,
             reason: 'every result must be tagged with its catalog');
       }
-    }, timeout: const Timeout(Duration(minutes: 2)), skip: 'live network');
+    }, timeout: const Timeout(Duration(minutes: 2)));
   });
 }

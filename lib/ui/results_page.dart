@@ -936,6 +936,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 10.0),
                                 child: BookInfoCard(
+                                  format: i.format,
                                   title: i.title,
                                   author: i.author ?? 'unknown',
                                   publisher: i.publisher ?? 'unknown',
@@ -1202,6 +1203,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: BookInfoCard(
+                              format: i.format,
                               title: i.title,
                               author: i.author ?? 'unknown',
                               publisher: i.publisher ?? 'unknown',

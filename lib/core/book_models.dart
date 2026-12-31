@@ -7,6 +7,7 @@ class BookData {
   final String md5;
   final String? publisher;
   final String? info;
+  final String? format;
 
   /// Which catalog produced this result, for UI labelling. Null on
   /// records that predate tagging (trending rows, older caches).
@@ -20,6 +21,7 @@ class BookData {
     required this.md5,
     this.publisher,
     this.info,
+    this.format,
     this.source,
   });
 
@@ -31,6 +33,7 @@ class BookData {
         md5: md5,
         publisher: publisher,
         info: info,
+        format: format,
         source: source ?? this.source,
       );
 }
@@ -38,7 +41,6 @@ class BookData {
 class BookInfoData extends BookData {
   String? mirror;
   final String? description;
-  final String? format;
   bool isFastDownload;
 
   BookInfoData({
@@ -49,7 +51,7 @@ class BookInfoData extends BookData {
     required super.info,
     required super.link,
     required super.md5,
-    required this.format,
+    required super.format,
     required this.mirror,
     required this.description,
     this.isFastDownload = false,

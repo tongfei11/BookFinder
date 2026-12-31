@@ -214,7 +214,9 @@ class _WifiTransferPageState extends State<WifiTransferPage> {
                                                   ),
                                                   const SizedBox(height: 4),
                                                   Text(
-                                                    client.remoteIp,
+                                                    client.rejected
+                                                        ? '${client.remoteIp} · 403 ${isZh ? "请求被拒绝" : "Rejected"}'
+                                                        : client.remoteIp,
                                                     style: theme
                                                         .textTheme.bodyMedium
                                                         ?.copyWith(

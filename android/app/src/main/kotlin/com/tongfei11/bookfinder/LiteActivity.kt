@@ -191,8 +191,23 @@ class LiteActivity : Activity() {
         }
     }
 
+    private val delayedUpdate = Runnable {
+        if (hasWindowFocus() && currentScreen == Screen.TABS) checkForUpdates(automatic = true)
+    }
+
+    private fun scheduleUpdate() {
+        rootLayout.removeCallbacks(delayedUpdate)
+        rootLayout.postDelayed(delayedUpdate, 10_000)
+    }
+
+    override fun onPause() {
+        rootLayout.removeCallbacks(delayedUpdate)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        scheduleUpdate()
         LiteEngineHost.attachActivity(this)
         LiteEngineHost.setEventListener { payload -> handleEngineEvent(payload) }
         if (LiteEngineHost.isReady() && currentScreen == Screen.LIBRARY) {
@@ -488,6 +503,7 @@ class LiteActivity : Activity() {
             LiteModePrefs.setUiMode(this, LiteModePrefs.MODE_LITE)
             LiteModePrefs.setLiteOnboardingDone(this, true)
             showTab(0)
+            scheduleUpdate()
         })
 
         root.addView(makeChoiceCard(
@@ -1032,6 +1048,25 @@ class LiteActivity : Activity() {
         body.addView(makeSettingsNavRow(getString(R.string.lite_about), getString(R.string.lite_version, pkgVer)) {
             checkForUpdates()
         }.first)
+        val auto = CheckBox(this).apply {
+            text = getString(R.string.lite_auto_update)
+            setTextColor(Color.BLACK)
+            isEnabled = false
+        }
+        body.addView(auto)
+        LiteEngineHost.invoke("getAutoUpdate", onSuccess = { enabled ->
+            auto.isChecked = enabled == true
+            auto.isEnabled = true
+            auto.setOnClickListener {
+                auto.isEnabled = false
+                LiteEngineHost.invoke("setAutoUpdate", auto.isChecked,
+                    onSuccess = { auto.isEnabled = true },
+                    onError = {
+                        auto.isChecked = !auto.isChecked
+                        auto.isEnabled = true
+                    })
+            }
+        })
 
         // Interface mode switcher: 极速版 / 完整版
         val modeBox = LinearLayout(this).apply {
@@ -1137,38 +1172,44 @@ class LiteActivity : Activity() {
         )
     }
 
-    private fun checkForUpdates() {
-        Toast.makeText(this, getString(R.string.lite_checking_updates), Toast.LENGTH_SHORT).show()
+    private fun checkForUpdates(automatic: Boolean = false) {
+        if (!automatic) Toast.makeText(this, getString(R.string.lite_checking_updates), Toast.LENGTH_SHORT).show()
         LiteEngineHost.invoke(
-            "checkUpdate",
+            if (automatic) "autoCheckUpdate" else "checkUpdate",
             null,
             onSuccess = { res ->
                 @Suppress("UNCHECKED_CAST")
                 val map = res as? Map<String, Any?> ?: emptyMap()
+                if (isFinishing || isDestroyed || (automatic && (!hasWindowFocus() || currentScreen != Screen.TABS))) return@invoke
                 val hasUpdate = map["hasUpdate"] == true
                 val current = map["currentVersion"]?.toString() ?: ""
                 val latest = map["latestVersion"]?.toString() ?: ""
                 val url = map["releaseUrl"]?.toString() ?: ""
                 val notes = map["releaseNotes"]?.toString() ?: ""
                 if (!hasUpdate) {
-                    Toast.makeText(this, getString(R.string.lite_latest, current), Toast.LENGTH_SHORT).show()
+                    if (!automatic) Toast.makeText(this, getString(R.string.lite_latest, current), Toast.LENGTH_SHORT).show()
                 } else {
                     AlertDialog.Builder(this)
                         .setTitle(getString(R.string.lite_update_available, latest))
                         .setMessage(notes.ifBlank { "$current → $latest" })
-                        .setPositiveButton(getString(R.string.lite_download)) { _, _ ->
+                        .apply {
+                            if (automatic) setNeutralButton(R.string.lite_skip_version) { _, _ ->
+                                LiteEngineHost.invoke("skipUpdate", latest)
+                            }
+                        }
+                        .setPositiveButton(if (automatic) R.string.lite_update_now else R.string.lite_download) { _, _ ->
                             if (url.isNotBlank()) {
                                 runCatching {
                                     startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
                                 }
                             }
                         }
-                        .setNegativeButton(getString(R.string.lite_cancel), null)
+                        .setNegativeButton(if (automatic) R.string.lite_remind_later else R.string.lite_cancel, null)
                         .show()
                 }
             },
             onError = { msg ->
-                Toast.makeText(this, getString(R.string.lite_update_error, msg), Toast.LENGTH_SHORT).show()
+                if (!automatic) Toast.makeText(this, getString(R.string.lite_update_error, msg), Toast.LENGTH_SHORT).show()
             }
         )
     }

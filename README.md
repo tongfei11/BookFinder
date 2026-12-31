@@ -8,11 +8,11 @@ BookFinder 是一款多书源电子书检索与下载工具，支持调用外部
 
 ![商店封面](store-assets/cover-1200x675.png)
 
-## BookFinder v0.3.0（构建 0101）
+## BookFinder v0.3.1（构建 0105）
 
-从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.0) 下载 Windows x64 或 macOS 通用版（Apple 芯片和 Intel）压缩包，解压后运行。
+从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.1) 下载 Windows x64 或 macOS 通用版（Apple 芯片和 Intel）压缩包，解压后运行。
 
-从书库进入「传书」，在浏览器中打开页面显示的地址即可双向传书。HTTP 传书无需连接码，能访问该地址的设备均可上传和下载书籍，请仅在可信网络使用，退出传书页即停止共享。macOS 将凭据明文保存在权限为 0600 的本地文件中。
+从书库进入「传书」，在浏览器中打开页面显示的地址即可双向传书。网页支持将 EPUB 转为双格式 MOBI，停止传书后自动清理转换文件。HTTP 传书无需连接码，能访问该地址的设备均可上传和下载书籍，请仅在可信网络使用，退出传书页即停止共享。macOS 将凭据明文保存在权限为 0600 的本地文件中。
 
 ### Android
 
@@ -20,13 +20,13 @@ BookFinder 是一款多书源电子书检索与下载工具，支持调用外部
 
 ### 下载与安装
 
-请根据设备当前 Android 系统的架构，从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.0) 选择安装包。每个安装包均包含完整版和极速版。
+请根据设备当前 Android 系统的架构，从 [GitHub Releases](https://github.com/tongfei11/BookFinder/releases/tag/v0.3.1) 选择安装包。每个安装包均包含完整版和极速版。
 
 | 安装包 | 系统架构 |
 | --- | --- |
-| `BookFinder-0.3.0+101-arm64-v8a.apk` | 64 位 ARM |
-| `BookFinder-0.3.0+101-armeabi-v7a.apk` | 32 位 ARM |
-| `BookFinder-0.3.0+101-x86_64.apk` | 64 位 x86 |
+| `BookFinder-0.3.1+105-arm64-v8a.apk` | 64 位 ARM |
+| `BookFinder-0.3.1+105-armeabi-v7a.apk` | 32 位 ARM |
+| `BookFinder-0.3.1+105-x86_64.apk` | 64 位 x86 |
 | `SHA256SUMS.txt` | 各安装包 SHA-256 校验值 |
 
 ### 显示模式
@@ -48,7 +48,7 @@ BookFinder 是一款多书源电子书检索与下载工具，支持调用外部
 - **下载与导出**：支持整本下载，或将分章内容合并为 EPUB、TXT 文件。完整版还支持增量更新章节。
 - **书库管理**：查看下载进度和书源信息，调用外部阅读器打开书籍。完整版可从原下载目录恢复历史记录。
 - **书源与账号**：管理书源开关、更新镜像、测试延迟，登录 Z-Library 并查看剩余下载额度。
-- **版本更新**：在「关于」中检查新版本并前往 GitHub Releases 下载。
+- **版本更新**：默认每 24 小时至多自动检查一次，可跳过当前版本或关闭自动检查。也可在「关于」中手动检查。
 
 ### 界面预览
 

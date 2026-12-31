@@ -580,7 +580,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automaticUpdates => 'Automatic Updates';
 
   @override
-  String get enableAutoUpdates => 'Enable Auto-Updates';
+  String get skipVersion => 'Skip this version';
+
+  @override
+  String get remindLater => 'Remind me later';
+
+  @override
+  String get updateNow => 'Update now';
+
+  @override
+  String get enableAutoUpdates => 'Automatically check for updates';
 
   @override
   String get autoUpdatesFdroidNote =>

@@ -139,8 +139,12 @@
     <string name="lite_no_mirrors">No enabled mirrors</string>
     <string name="lite_no_catalogue">Could not refresh the mirror list</string>
     <string name="transfer_title">Wi-Fi transfer</string>
-    <string name="transfer_wifi">Connect to Wi-Fi first</string>
+    <string name="transfer_wifi">Connect to Wi-Fi or turn on your hotspot first</string>
     <string name="transfer_message">Open %1$s on the same Wi-Fi network.\n\nUnencrypted, no pairing required. Anyone with access can upload and download books. Use trusted networks only. Close this window to stop.</string>
     <string name="transfer_stop">Stop</string>
     <string name="transfer_error">Unable to start Wi-Fi transfer</string>
+    <string name="lite_auto_update">Automatically check for updates</string>
+    <string name="lite_skip_version">Skip this version</string>
+    <string name="lite_remind_later">Remind me later</string>
+    <string name="lite_update_now">Update now</string>
 </resources>

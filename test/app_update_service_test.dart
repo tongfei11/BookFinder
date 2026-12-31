@@ -52,6 +52,10 @@ void main() {
     expect(result.currentVersion, '0.2.1+74');
     expect(result.releaseUrl, page);
   });
+  test('same release with a higher build is ignored', () async {
+    expect((await check({'tag_name': 'v0.2.1+99'})).hasUpdate, isFalse);
+  });
+
   test('rejects missing release tags and malformed responses', () async {
     await expectLater(check({}), throwsException);
     await expectLater(check([]), throwsException);

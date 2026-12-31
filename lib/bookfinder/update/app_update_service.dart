@@ -139,7 +139,7 @@ class AppUpdateService {
         decoded['html_url']?.toString().trim() ?? releasesPageUrl;
     final body = formatReleaseNotes(decoded['body']?.toString() ?? '');
 
-    final hasUpdate = compareVersions(currentVer, rawBuild, tagName) > 0;
+    final hasUpdate = compareVersions(currentVer, rawBuild, tagName.split('+').first) > 0;
     return AppUpdateResult(
       hasUpdate: hasUpdate,
       currentVersion: currentLabel,

@@ -139,8 +139,12 @@
     <string name="lite_no_mirrors">暂无可用镜像</string>
     <string name="lite_no_catalogue">镜像列表更新失败</string>
     <string name="transfer_title">Wi-Fi 传书</string>
-    <string name="transfer_wifi">请先连接 Wi-Fi</string>
+    <string name="transfer_wifi">请先连接 Wi-Fi 或开启个人热点</string>
     <string name="transfer_message">在同一 Wi-Fi 下用浏览器打开\n%1$s\n\n传输未加密，无需连接码。能访问此地址的设备均可上传和下载书籍。请仅在可信网络使用，关闭窗口即停止传书。</string>
     <string name="transfer_stop">停止传书</string>
     <string name="transfer_error">无法启动 Wi-Fi 传书</string>
+    <string name="lite_auto_update">开启自动更新检查</string>
+    <string name="lite_skip_version">跳过此版本</string>
+    <string name="lite_remind_later">稍后提醒</string>
+    <string name="lite_update_now">立即更新</string>
 </resources>

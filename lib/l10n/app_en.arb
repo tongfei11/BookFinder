@@ -777,7 +777,13 @@
   "@automaticUpdates": {
     "description": "Onboarding updates page heading"
   },
-  "enableAutoUpdates": "Enable Auto-Updates",
+  "skipVersion": "Skip this version",
+  "@skipVersion": {"description": "Update prompt action: Skip this version"},
+  "remindLater": "Remind me later",
+  "@remindLater": {"description": "Update prompt action: Remind me later"},
+  "updateNow": "Update now",
+  "@updateNow": {"description": "Update prompt action: Update now"},
+  "enableAutoUpdates": "Automatically check for updates",
   "@enableAutoUpdates": {
     "description": "Onboarding switch title"
   },

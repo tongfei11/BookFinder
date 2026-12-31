@@ -1,4 +1,5 @@
 // Dart imports:
+import 'dart:async';
 import 'dart:io' show Platform;
 
 // Flutter imports:
@@ -10,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // Project imports:
+import 'package:openlib/bookfinder/update/automatic_update.dart';
+import 'package:openlib/ui/about_page.dart' show showReleaseDialog;
 import 'package:openlib/bookfinder/display/display_settings.dart';
 import 'package:openlib/bookfinder/downloads/chapter_update_service.dart';
 import 'package:openlib/bookfinder/lite/lite_bridge.dart';
@@ -334,6 +337,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleUpdate();
     InstanceManager().statusRevision.addListener(_onMirrorStatusChanged);
     // Request notification permission after first frame (only on mobile)
     if (PlatformUtils.isMobile) {
@@ -345,6 +349,22 @@ class _MainScreenState extends ConsumerState<MainScreen>
     // not wait on it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshMirrorsOnStartup();
+    });
+  }
+
+  Timer? _updateTimer;
+  bool get _canPrompt => mounted &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      ModalRoute.isCurrentOf(context) == true;
+
+  void _scheduleUpdate() {
+    _updateTimer?.cancel();
+    _updateTimer = Timer(const Duration(seconds: 10), () async {
+      if (!_canPrompt) return;
+      final result = await AutomaticUpdate.instance.check();
+      if (result != null && mounted && _canPrompt) {
+        await showReleaseDialog(context, result, automatic: true);
+      }
     });
   }
 
@@ -363,6 +383,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
     // receiving data"). Coming back to the foreground, every paused or
     // failed download continues from its partial file instead of dying.
     if (state == AppLifecycleState.resumed) {
+      _scheduleUpdate();
       ref.invalidate(installedReadersProvider);
       DownloadManager().resumeInterruptedDownloads();
     }
@@ -370,6 +391,7 @@ class _MainScreenState extends ConsumerState<MainScreen>
 
   @override
   void dispose() {
+    _updateTimer?.cancel();
     InstanceManager().statusRevision.removeListener(_onMirrorStatusChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

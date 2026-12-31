@@ -57,18 +57,20 @@ internal class TransferChannels(private val context: Context, private val activi
             result.success(null)
             return
         }
-        if (call.method == "transferAddress" || call.method == "showTransfer") {
+        if (call.method == "transferAddress") {
+            result.success(runCatching { wifiAddress() }.getOrNull())
+            return
+        }
+        if (call.method == "transferNoNetwork") {
+            Toast.makeText(context, R.string.transfer_wifi, Toast.LENGTH_SHORT).show()
+            result.success(null)
+            return
+        }
+        if (call.method == "showTransfer") {
             try {
                 val host = activity()?.takeUnless { it.isFinishing || it.isDestroyed || !it.hasWindowFocus() }
                     ?: return result.success(null)
-                val ip = wifiAddress()
-                if (ip == null) {
-                    Toast.makeText(host, R.string.transfer_wifi, Toast.LENGTH_LONG).show()
-                    return result.success(null)
-                }
-                if (call.method == "transferAddress") return result.success(ip)
                 val address = call.argument<String>("address")!!
-                if (!address.startsWith("http://$ip:")) return result.success(null)
                 dialog = AlertDialog.Builder(host, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle(R.string.transfer_title)
                     .setMessage(host.getString(R.string.transfer_message, address))

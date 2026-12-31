@@ -385,29 +385,4 @@ void main() {
       }
     });
   });
-
-  group('bookInfo (live network - run manually)', () {
-    test('fetches a real book from an enabled libgen mirror', () async {
-      // Mirrors come from open-slum.org: there is no fixed host to test
-      // against, and SLUM currently reports the whole family DOWN, so a
-      // missing mirror is an honest skip - not a fabricated success.
-      final mirrors = await InstanceManager().enabledUrls(MirrorService.libgen);
-      if (mirrors.isEmpty) {
-        markTestSkipped(
-            'SLUM lists no attemptable libgen mirror right now');
-        return;
-      }
-
-      final book = await LibgenService()
-          .bookInfo('${mirrors.first}/ads.php?md5=$_md5Temple');
-      if (book == null) {
-        markTestSkipped('the test book is not on ${mirrors.first}');
-        return;
-      }
-
-      expect(book.title, isNotEmpty);
-      expect(book.author, isNotEmpty);
-      expect(book.mirror, contains('/get.php?md5='));
-    }, skip: 'live network - run manually');
-  });
 }

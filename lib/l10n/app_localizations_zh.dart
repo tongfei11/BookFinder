@@ -570,6 +570,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automaticUpdates => '自动更新';
 
   @override
+  String get skipVersion => '跳过此版本';
+
+  @override
+  String get remindLater => '稍后提醒';
+
+  @override
+  String get updateNow => '立即更新';
+
+  @override
   String get enableAutoUpdates => '开启自动更新检查';
 
   @override
@@ -2088,6 +2097,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get automaticUpdates => '自動更新';
+
+  @override
+  String get skipVersion => '略過此版本';
+
+  @override
+  String get remindLater => '稍後提醒';
+
+  @override
+  String get updateNow => '立即更新';
 
   @override
   String get enableAutoUpdates => '開啟自動更新檢查';
